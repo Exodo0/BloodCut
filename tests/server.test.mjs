@@ -1727,6 +1727,43 @@ test('El seguimiento local informa oclusiones y recuperaciones en el proyecto', 
   }finally{await cleanup(s,dir);}
 });
 
+test('La automatización de panorama y EQ se exporta y conserva al dividir', {timeout:120000,skip:!fsSync.existsSync(engine)},async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-audio-automation-'));let s;
+  try {
+    const ff=process.env.FFMPEG||'ffmpeg',source=path.join(dir,'tone.wav');
+    await exec(ff,['-v','error','-f','lavfi','-i','aevalsrc=0.1*sin(2*PI*80*t)|0:s=48000:d=2','-c:a','pcm_s16le',source]);
+    s=await startServer(dir);
+    const r=await fetch(s.url+'/api/import?name=tone.wav',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(source)});
+    assert.equal(r.status,200);const m=await r.json();
+    const cmd=async c=>{const v=await request(s,'/api/command',c);assert.equal(v.status,200,JSON.stringify(v.value));return v.value;};
+    await cmd({type:'addClip',clip:{id:'tone',mediaId:m.id,trackId:'audio-1',startMs:0,inMs:0,outMs:2000}});
+    const keys=[{timeMs:0,pan:0,eq:[0,0,0,0,0],easing:'linear'},{timeMs:2000,pan:100,eq:[12,0,0,0,0]}];
+    await cmd({type:'setClipSettings',clipId:'tone',settings:{audioMixKeys:keys}});
+    const render=async name=>{
+      const start=await request(s,'/api/export',{format:'wav'});assert.equal(start.status,200);
+      let job;for(let i=0;i<1000;i++){job=(await request(s,'/api/jobs/'+start.value.id)).value;if(job.status!=='running')break;await delay(100);}
+      assert.equal(job.status,'complete',job.error);const file=path.join(dir,name+'.wav');
+      await fs.writeFile(file,Buffer.from(await (await fetch(s.url+job.download)).arrayBuffer()));return file;
+    };
+    const before=await render('before');
+    const sample=async (file,time)=>{
+      const b=(await exec(ff,['-v','error','-ss',String(time),'-i',file,'-t','0.1','-ac','2','-f','f32le','pipe:1'],{encoding:'buffer'})).stdout;
+      let l=0,r=0,n=0;for(let i=0;i+7<b.length;i+=8){l+=b.readFloatLE(i)**2;r+=b.readFloatLE(i+4)**2;n++;}
+      return [Math.sqrt(l/n),Math.sqrt(r/n)];
+    };
+    const early=await sample(before,.05),late=await sample(before,1.8);
+    assert.ok(early[0]>early[1]*5,'Panorama inicial a la izquierda');
+    assert.ok(late[1]>late[0]*5,'Panorama final a la derecha');
+    assert.ok(Math.hypot(...late)>Math.hypot(...early)*2,'La banda grave aumenta la señal');
+    const split=await cmd({type:'split',clipId:'tone',atMs:1000,newId:'right'});
+    assert.equal(split.clips.find(c=>c.id==='right').audioMixKeys[0].pan,50);
+    const after=await render('after'),shifted=await sample(after,1.8);
+    assert.ok(Math.abs(shifted[1]-late[1])/late[1]<.03,'La mezcla continúa después del corte');
+    const fast=await cmd({type:'setClipSettings',clipId:'right',settings:{speedPct:200}});
+    assert.ok(fast.clips.find(c=>c.id==='right').audioMixKeys.at(-1).timeMs<=500);
+  } finally {await cleanup(s,dir);}
+});
+
 test('Proxies locales conservan duración, usan video ligero y nunca sustituyen el original', {timeout:120000,skip:!fsSync.existsSync(engine)},async()=>{
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-proxy-'));let s;
   try {

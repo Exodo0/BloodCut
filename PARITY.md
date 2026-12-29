@@ -1,8 +1,8 @@
 # Cobertura y próximas fases
 
-BloodCut busca cubrir la edición cotidiana de video corto con una interfaz y gráficos propios. La versión 0.37 no ofrece paridad completa con CapCut. La revisión toma como referencia las funciones descritas en las guías oficiales de [CapCut para PC](https://www.capcut.com/resource/how-to-use-capcut-on-pc) y del [editor de escritorio](https://www.capcut.com/tools/desktop-video-editor). Las funciones de CapCut pueden variar por plataforma y región.
+BloodCut busca cubrir la edición cotidiana de video corto con una interfaz y gráficos propios. La versión 0.38 no ofrece paridad completa con CapCut. La revisión toma como referencia las funciones descritas en las guías oficiales de [CapCut para PC](https://www.capcut.com/resource/how-to-use-capcut-on-pc) y del [editor de escritorio](https://www.capcut.com/tools/desktop-video-editor). Las funciones de CapCut pueden variar por plataforma y región.
 
-## Disponible en 0.37
+## Disponible en 0.38
 
 | Área | Alcance |
 | --- | --- |
@@ -11,7 +11,7 @@ BloodCut busca cubrir la edición cotidiana de video corto con una interfaz y gr
 | Tiempo | Velocidad fija y curvas, inversión de video y audio, congelación y transiciones de disolución, barrido, deslizamiento, zoom, iris, aperturas centrales, giro y paso a negro o blanco. |
 | Imagen | Brillo, contraste, saturación, estilos básicos, curvas RGB, HSL selectivo en ocho gamas, capas de ajuste de color y desenfoque sobre pistas inferiores, fondo de lienzo sólido o desenfocado por clip, estabilización local, reencuadre por movimiento y seguimiento guiado con referencias. Gráficos vinculados a la trayectoria. |
 | Fondo | Segmentación local U²-Net para imágenes y videos, resultado transparente reversible con audio, progreso y cancelación. |
-| Audio | Voz en off, separación de audio en pista independiente, volumen animado, ganancia, fundidos y cruces lineales o de potencia constante, normalización, atenuación de música según la voz, ecualizador de cinco bandas, panorama y compresor por clip. |
+| Audio | Voz en off, separación de audio en pista independiente, volumen animado, ganancia, fundidos y cruces lineales o de potencia constante, normalización, atenuación de música según la voz, ecualizador de cinco bandas, panorama y compresor por clip. Panorama y ecualización admiten claves interpoladas. |
 | Texto y gráficos | Títulos y subtítulos con entradas y salidas independientes, dirección, duración e interpolación. Subtítulos manuales y SRT, movimiento, recorte, división y duplicado directo en la línea de tiempo. Carriles para textos solapados y animación conservada al dividir. Fuentes Plex Sans, Serif y Mono, peso, alineación, contorno, sombra y fondo editables. Siete gráficos originales transformables. |
 | Salida | MP4, MOV, GIF, PNG, WAV y MP3. Exportación completa o por rango de trabajo con entrada y salida editables. GIF con paleta y repetición configurables, captura PNG por tiempo. Video a 24, 30 o 60 fps y GIF también a 10 o 15 fps. Formatos de lienzo predefinidos y dimensiones personalizadas. Paquetes portátiles con medios, proyecto local y operaciones MCP para Codex. |
 | Rendimiento | Proxies locales 540p y 720p, selección automática o manual, cola cancelable, precarga de clips próximos, índices de intervalos y caché limitada de fotogramas procesados en pausa. Medición sintética del visor y de búsquedas en líneas de tiempo largas. Exportación desde originales. |

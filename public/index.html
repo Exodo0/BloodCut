@@ -594,6 +594,16 @@
   <label>Preajuste<select id="audio-eq-preset"><option value="custom" disabled>Personalizado</option></select></label>
   <div id="audio-eq-bands"></div>
   <label>Panorama <output id="audio-pan-value"></output><input id="audio-pan" type="range" min="-100" max="100" step="1"></label>
+  <details class="effect-group" open>
+    <summary>Automatización de panorama y ecualizador</summary>
+    <p class="muted">Añade claves para variar el panorama y las cinco bandas a lo largo del clip.</p>
+    <label>Clave<select id="audio-mix-key"></select></label>
+    <label>Tiempo en clip (s)<input id="audio-mix-time" type="number" min="0" step=".001" value="0"></label>
+    <label>Interpolación<select id="audio-mix-ease"><option value="linear">Lineal</option><option value="easeIn">Acelerar</option><option value="easeOut">Desacelerar</option><option value="easeInOut">Suave</option></select></label>
+    <label>Nuevo tiempo (s)<input id="audio-mix-new-time" type="number" min="0" step=".001" value="0"></label>
+    <div class="dialog-actions"><button id="audio-mix-cursor" type="button">Usar cursor</button><button id="audio-mix-add" type="button">Añadir clave</button></div>
+    <div class="dialog-actions"><button id="audio-mix-remove" type="button">Quitar clave</button><button id="audio-mix-clear" type="button">Quitar animación</button></div>
+  </details>
   <details class="effect-group">
     <summary>Compresor</summary>
     <label>Umbral (dB) <output id="audio-threshold-value"></output><input id="audio-threshold" type="range" min="-36" max="0" step="1"></label>

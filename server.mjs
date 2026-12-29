@@ -31,6 +31,7 @@ import {createProxyCache} from './proxy-cache.mjs';
 import {streamProjectBundle,receiveProjectBundle,importProjectBundle} from './project-bundle.mjs';
 import {renderBackground} from './background-removal.mjs';
 import {audioMixFilters} from './public/audio-mix.js';
+import {sliceAudioMixKeys,validAudioMixKeys,audioMixCommands} from './public/audio-automation.js';
 import {rippleAfterRemoval,removedIntervals} from './public/ripple.js';
 import {magneticPlace,magneticTrim,packTracks,trackBlocks,shiftLinked,planMagneticCuts,canMagneticSplit} from './public/magnetic.js';
 import {adjustmentDefaults,validAdjustment,adjustmentFilters,visualCompare} from './public/adjustments.js';
@@ -225,6 +226,7 @@ async function splitProject(input,clip,atMs,newId) {
   if(clip.cropFrames?.length){left.cropFrames=sliceCrop(clip,0,cut);right.cropFrames=sliceCrop(clip,cut,len);}
   if(clip.maskKeyframes?.length){left.maskKeyframes=sliceMaskKeys(clip,0,cut);right.maskKeyframes=sliceMaskKeys(clip,cut,len);}
   if(clip.maskBoundsKeys?.length){left.maskBoundsKeys=sliceBounds(clip,0,cut);right.maskBoundsKeys=sliceBounds(clip,cut,len);}
+  if(clip.audioMixKeys?.length){left.audioMixKeys=sliceAudioMixKeys(clip,0,cut);right.audioMixKeys=sliceAudioMixKeys(clip,cut,len);}
   if(clip.layerEffectKeys?.length){left.layerEffectKeys=sliceLayerEffectKeys(clip,0,cut);right.layerEffectKeys=sliceLayerEffectKeys(clip,cut,len);}
   return next;
 }
@@ -313,6 +315,7 @@ async function trimProject(input,c) {
   if(original.cropFrames?.length)trimmed.cropFrames=sliceCrop(original,a,b);
   if(original.maskKeyframes?.length)trimmed.maskKeyframes=sliceMaskKeys(original,Math.round(a),Math.round(b));
   if(original.maskBoundsKeys?.length)trimmed.maskBoundsKeys=sliceBounds(original,Math.round(a),Math.round(b));
+  if(original.audioMixKeys?.length)trimmed.audioMixKeys=sliceAudioMixKeys(original,Math.round(a),Math.round(b));
   if(original.layerEffectKeys?.length)trimmed.layerEffectKeys=sliceLayerEffectKeys(original,Math.round(a),Math.round(b));
   trimmed.fadeInMs=Math.min(original.fadeInMs||0,len);
   trimmed.fadeOutMs=Math.min(original.fadeOutMs||0,len-trimmed.fadeInMs);
@@ -690,6 +693,7 @@ async function command(c) {
           cropFrames:clip.cropFrames?.length?[{timeMs:0,...cropAt(clip,cut)}]:[],
           maskKeyframes:clip.maskKeyframes?.length?sliceMaskKeys(clip,cut,cut):[],
           maskBoundsKeys:clip.maskBoundsKeys?.length?sliceBounds(clip,cut,cut):[],
+          audioMixKeys:[],
           layerEffectKeys:clip.layerEffectKeys?.length?sliceLayerEffectKeys(clip,cut,cut):[],
           keyframes:sampled?[{...sampled,timeMs:0}]:[]};
         delete frozen.reverseSource;
@@ -763,6 +767,7 @@ async function command(c) {
       if(clip.speedCurve&&s.speedCurve&&s.speedPct!==(clip.speedPct??100))throw Error('Desactiva la curva para usar velocidad fija');
       const check={...s,maskKeyframes:Object.hasOwn(c.settings,'maskKeyframes')?s.maskKeyframes:[],
         maskBoundsKeys:Object.hasOwn(c.settings,'maskBoundsKeys')?s.maskBoundsKeys:[],
+        audioMixKeys:Object.hasOwn(c.settings,'audioMixKeys')?s.audioMixKeys:[],
         layerEffectKeys:Object.hasOwn(c.settings,'layerEffectKeys')?s.layerEffectKeys:[],
         opacityKeyframes:Object.hasOwn(c.settings,'opacityKeyframes')?s.opacityKeyframes:[]};
       if(!validSettings(check,duration({...clip,...s})))throw Error('Ajustes inválidos o fundidos demasiado largos');
@@ -798,6 +803,10 @@ async function command(c) {
         updated.maskBoundsKeys=[...new Map(clip.maskBoundsKeys.map(k=>{const timeMs=Math.max(0,Math.min(duration(updated),Math.round(sourceToTime(updated,timeToSource(clip,k.timeMs)))));return [timeMs,{...k,timeMs}];})).values()];
       }
       if(!validBoundsKeys(updated.maskBoundsKeys,duration(updated)))throw Error('Claves de límites de máscara incompatibles');
+      if(clip.audioMixKeys?.length&&!Object.hasOwn(c.settings,'audioMixKeys')&&(speed(clip)!==speed(updated)||JSON.stringify(clip.speedCurve??null)!==JSON.stringify(updated.speedCurve??null))) {
+        updated.audioMixKeys=[...new Map(clip.audioMixKeys.map(k=>{const timeMs=Math.max(0,Math.min(duration(updated),Math.round(sourceToTime(updated,timeToSource(clip,k.timeMs)))));return [timeMs,{...k,timeMs}];})).values()];
+      }
+      if(!validAudioMixKeys(updated.audioMixKeys,duration(updated)))throw Error('Claves de mezcla incompatibles');
       if(clip.layerEffectKeys?.length&&!Object.hasOwn(c.settings,'layerEffectKeys')&&(speed(clip)!==speed(updated)||JSON.stringify(clip.speedCurve??null)!==JSON.stringify(updated.speedCurve??null))) {
         updated.layerEffectKeys=[...new Map(clip.layerEffectKeys.map(k=>{const timeMs=Math.max(0,Math.min(duration(updated),Math.round(sourceToTime(updated,timeToSource(clip,k.timeMs)))));return [timeMs,{...k,timeMs}];})).values()];
       }
@@ -809,8 +818,8 @@ async function command(c) {
           JSON.stringify(other.speedCurve??null)!==JSON.stringify(clip.speedCurve??null))
           throw Error('Las fuentes vinculadas tienen velocidades distintas. Desvincúlalas primero.');
         const copy={...other,speedPct:updated.speedPct,speedCurve:updated.speedCurve};
-        if(!validSettings({...clipDefaults(copy),opacityKeyframes:[]},duration(copy)))throw Error('La velocidad excede los ajustes del clip vinculado');
-        for(const key of ['keyframes','volumeKeyframes','duckKeyframes','opacityKeyframes','cropFrames','maskKeyframes','maskBoundsKeys','layerEffectKeys']) {
+        if(!validSettings({...clipDefaults(copy),opacityKeyframes:[],audioMixKeys:[]},duration(copy)))throw Error('La velocidad excede los ajustes del clip vinculado');
+        for(const key of ['keyframes','volumeKeyframes','duckKeyframes','opacityKeyframes','cropFrames','maskKeyframes','maskBoundsKeys','audioMixKeys','layerEffectKeys']) {
           if(!other[key]?.length)continue;
           copy[key]=[...new Map(other[key].map(k=>{
             const timeMs=Math.max(0,Math.min(duration(copy),Math.round(sourceToTime(copy,timeToSource(other,k.timeMs)))));
@@ -854,7 +863,7 @@ async function command(c) {
       const s=clipDefaults(source);
       const audio={id,mediaId:source.mediaId,trackId:track.id,startMs:source.startMs,inMs:source.inMs,outMs:source.outMs,
         label:'Audio · '+medium.name,speedPct:s.speedPct,speedCurve:s.speedCurve,volumePct:s.volumePct,gainDb:s.gainDb,
-        audioMix:s.audioMix,fadeInMs:s.fadeInMs,fadeOutMs:s.fadeOutMs,audioTailMs:s.audioTailMs,
+        audioMix:s.audioMix,audioMixKeys:s.audioMixKeys,fadeInMs:s.fadeInMs,fadeOutMs:s.fadeOutMs,audioTailMs:s.audioTailMs,
         audioFadeInCurve:s.audioFadeInCurve,audioFadeOutCurve:s.audioFadeOutCurve,muted:!!sourceTrack.muted,
         volumeKeyframes:source.volumeKeyframes||[],duckKeyframes:source.duckKeyframes||[]};
       if(c.link===true) {
@@ -1349,7 +1358,7 @@ async function exportVideo(options={}) {
   const exportRange=range==='work'?snapshot.workRange:range;
   if((range!=null&&!validWorkRange(exportRange,timelineExtent(snapshot))))throw Error('Rango de exportación inválido');
   const output=path.join(dir,id+'.'+format), args=['-hide_banner','-y'];
-  const filters=[], videos=[],audios=[],polygonMasks=[],animatedMasks=[],hslFiles=[];let n=0, totalDuration=0,anyVideo=false,anyAudio=false;
+  const filters=[], videos=[],audios=[],polygonMasks=[],animatedMasks=[],hslFiles=[],audioFiles=[];let n=0, totalDuration=0,anyVideo=false,anyAudio=false;
   const {width,height}=exportDimensions(snapshot,resolution);
   const ordered=[...snapshot.clips].sort((a,b)=>snapshot.tracks.findIndex(t=>t.id===a.trackId)-snapshot.tracks.findIndex(t=>t.id===b.trackId)||a.startMs-b.startMs);
   for(const clip of ordered) {
@@ -1459,7 +1468,12 @@ async function exportVideo(options={}) {
     }
     if(!videoOnly&&m.hasAudio&&!settings.muted&&!track?.muted&&(settings.volumePct>0||clip.volumeKeyframes?.some(k=>k.volumePct>0))) {
       let af=clip.speedCurve?rampAudio(filters,n,clip)+'anull':'['+n+':a]aresample=48000,asetpts=PTS-STARTPTS'+tempoFilters(speed(clip));
-      af+=audioMixFilters(settings.audioMix);
+      let automationFile='';
+      if(settings.audioMixKeys.length>1) {
+        automationFile='audio-'+id+'-'+n+'.txt';audioFiles.push(automationFile);
+        await fsp.writeFile(path.join(dir,automationFile),audioMixCommands(settings.audioMix,settings.audioMixKeys,'eq'+n+'_'),'utf8');
+      }
+      af+=audioMixFilters(settings.audioMix,settings.audioMixKeys,automationFile,'eq'+n+'_');
       const gain=Math.pow(10,settings.gainDb/20);
       if(clip.volumeKeyframes?.length||clip.duckKeyframes?.length) {
         const v=clip.volumeKeyframes?.length?curve(clip.volumeKeyframes,'volumePct',0,100):String(settings.volumePct);
@@ -1620,7 +1634,7 @@ async function exportVideo(options={}) {
   child.on('error',e=>{job.status='failed';job.error=e.message;});
   child.on('close',async code=>{
     for(const w of maskWorkers)void w.terminate();for(const s of maskSockets)s.destroy();for(const s of maskServers)s.close();
-    for(const name of [filterScript,...hslFiles,...polygonMasks.map((_,i)=>'mask-'+id+'-'+i+'.pgm')])void fsp.rm(path.join(dir,name),{force:true}).catch(()=>{});
+    for(const name of [filterScript,...hslFiles,...audioFiles,...polygonMasks.map((_,i)=>'mask-'+id+'-'+i+'.pgm')])void fsp.rm(path.join(dir,name),{force:true}).catch(()=>{});
     if(format==='gif') {
       try {
         if(code!==0)throw Error(err||'Falló la composición del GIF');

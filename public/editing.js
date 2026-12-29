@@ -8,6 +8,7 @@ import {validBoundsKeys} from './mask-bounds.js';
 import {transitionTypes} from './transitions.js';
 import {defaultLayerEffects,validLayerEffects,validLayerEffectKeys} from './layer-effects.js';
 import {defaultAudioMix,validAudioMix} from './audio-mix.js';
+import {validAudioMixKeys} from './audio-automation.js';
 import {defaultCanvasBackground,validCanvasBackground} from './canvas-background.js';
 import {validOpacityKeys} from './opacity.js';
 export {canvases} from './canvas-formats.js';
@@ -33,7 +34,7 @@ export const clipDefaults = c => ({
   maskBezier:c.maskBezier??defaultBezier(),maskKeyframes:c.maskKeyframes??[],maskInverted:c.maskInverted??false,maskBoundsKeys:c.maskBoundsKeys??[],
   brightness:c.brightness ?? 0,contrast:c.contrast ?? 100,saturation:c.saturation ?? 100,transitionType:c.transitionType ?? 'dissolve',
   flipX:c.flipX ?? false,flipY:c.flipY ?? false,rotation:c.rotation ?? 0,gainDb:c.gainDb ?? 0,cropX:c.cropX ?? 50,cropY:c.cropY ?? 50,blendMode:c.blendMode??'normal',colorCurves:c.colorCurves??null,hsl:c.hsl??null,
-  layerEffects:c.layerEffects??defaultLayerEffects(),layerEffectKeys:c.layerEffectKeys??[],audioMix:c.audioMix??defaultAudioMix()
+  layerEffects:c.layerEffects??defaultLayerEffects(),layerEffectKeys:c.layerEffectKeys??[],audioMix:c.audioMix??defaultAudioMix(),audioMixKeys:c.audioMixKeys??[]
 });
 export function validSettings(s, len) {
   return Number.isInteger(s.speedPct)&&s.speedPct>=25&&s.speedPct<=400&&
@@ -50,7 +51,7 @@ export function validSettings(s, len) {
     transitionTypes.includes(s.transitionType)&&typeof s.flipX==='boolean'&&typeof s.flipY==='boolean'&&
     Number.isInteger(s.rotation)&&s.rotation>=0&&s.rotation<360&&Number.isFinite(s.gainDb)&&s.gainDb>=-24&&s.gainDb<=24&&
     [s.cropX,s.cropY].every(n=>Number.isInteger(n)&&n>=0&&n<=100)&&Object.hasOwn(blendModes,s.blendMode)&&validColorCurves(s.colorCurves)&&validHsl(s.hsl)&&
-    validLayerEffects(s.layerEffects)&&validLayerEffectKeys(s.layerEffectKeys,len)&&validAudioMix(s.audioMix)&&validCanvasBackground(s.canvasBackground)&&
+    validLayerEffects(s.layerEffects)&&validLayerEffectKeys(s.layerEffectKeys,len)&&validAudioMix(s.audioMix)&&validAudioMixKeys(s.audioMixKeys,len)&&validCanvasBackground(s.canvasBackground)&&
     Number.isFinite(s.opacityPct)&&s.opacityPct>=0&&s.opacityPct<=100&&validOpacityKeys(s.opacityKeyframes,len);
 }
 export function colorFilters(c) {

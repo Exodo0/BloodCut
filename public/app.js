@@ -811,7 +811,8 @@ function syncMedia() {
       audio.set(c.id,{element,chain,gain:chain?.gain,url:audioUrl});
     }
     const entry=audio.get(c.id),{element:a,gain}=entry,elapsed=position-c.startMs;
-    entry.chain?.update(audioMixPreview?.id===c.id?audioMixPreview.settings:c.audioMix);
+    const mix=audioMixPreview?.id===c.id?audioMixPreview.settings:null;
+    entry.chain?.update(mix?.audioMix||c.audioMix,mix?.audioMixKeys??c.audioMixKeys,elapsed);
     if(entry.url!==audioUrl){entry.url=audioUrl;a.src=audioUrl;}
     const source=timeToSource(c,elapsed),target=(source+c.inMs)/1000;
     const level=volumeAt(c,elapsed)/100*duckAt(c,elapsed)*Math.pow(10,(c.gainDb||0)/20)*fadeLevel(c,elapsed,true);
@@ -1062,11 +1063,11 @@ visualEditor=setupVisualTransform({
     return command('setTransform',{clipId:v.id,keyframes:v.keyframes||[],rotation:v.rotation||0});
   },stop
 });
-setupAudioMixEditor({getClip:()=>project?.clips.find(c=>c.id===selected),
+setupAudioMixEditor({getClip:()=>project?.clips.find(c=>c.id===selected),getPosition:()=>position,seekTo:ms=>{stop();seek(ms);},
   preview:(id,settings)=>{audioMixPreview=id?{id,settings}:null;syncMedia();},
   play:()=>{if(playing){stop();return false;}const c=project?.clips.find(x=>x.id===selected);if(!c)return false;
     seek(c.startMs);$('play').click();return playing;},
-  stop,save:(id,audioMix)=>command('setClipSettings',{clipId:id,settings:{audioMix}})});
+  stop,save:(id,settings)=>command('setClipSettings',{clipId:id,settings})});
 setupHslEditor({getClip:()=>project?.clips.find(c=>c.id===selected),preview:(id,settings)=>{hslPreview=id?{id,settings}:null;syncMedia();},
   save:(id,hsl)=>command('setClipSettings',{clipId:id,settings:{hsl}})});
 const proxyController=setupProxies({api,report:status,onChange:()=>{if(project){renderMedia();syncMedia();}}});
