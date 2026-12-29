@@ -1,6 +1,6 @@
 # BloodCut
 
-Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.9 incorpora pistas magnéticas configurables.
+Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.10 incorpora corrección de color selectiva HSL.
 
 ## Funciones
 
@@ -21,6 +21,7 @@ Editor de video local para Windows x64, con interfaz de escritorio WebView2, mot
 - Crear proxies de video y audio a 540p o 720p para el visor. El modo automático los prepara al usar medios de alta resolución o frecuencia. La exportación siempre usa los medios originales.
 - Configurar atajos de teclado y activar el cierre automático de huecos al eliminar clips en cada pista. Los cambios de montaje se pueden deshacer.
 - Activar pistas magnéticas para insertar, mover, recortar y eliminar clips desplazando los cortes siguientes. La guía de arrastre muestra el punto de inserción.
+- Ajustar tono, saturación y luminancia en ocho gamas de color, con vista previa y exportación local.
 - Consultar y editar el proyecto compartido mediante MCP por stdio.
 
 La transcripción automática local queda para una fase posterior. El reencuadre detecta movimiento y puede seguir elementos ajenos al sujeto deseado. La cobertura y las fases pendientes están en [la revisión de funciones](PARITY.md).
@@ -37,6 +38,8 @@ Abre **Atajos** para reasignar o quitar combinaciones y restaurar los valores pr
 
 El botón ◇ activa el magnetismo y cierra los huecos existentes de esa pista. Al arrastrar, la guía señala el borde de inserción. Los clips superpuestos se desplazan como bloques para conservar las transiciones. Los grupos mantienen sus distancias y, si varias pistas magnéticas no comparten un borde compatible, se solicita moverlas por separado. Los títulos, subtítulos y marcadores mantienen sus tiempos absolutos.
 
+En el inspector, abre **Corrección de color → Color selectivo HSL**. Los cambios se previsualizan al ajustar cada gama. Codex puede modificar una gama con `clip_settings`, por ejemplo `{"hsl":{"red":{"hue":20}}}` dentro de `settings`. Los ajustes parciales conservan las demás gamas.
+
 Usa Ctrl o Mayús al pulsar un clip para añadirlo o quitarlo de la selección. Ctrl+A selecciona los clips de pistas desbloqueadas y Escape limpia la selección. Arrastra un clip seleccionado para mover el grupo conservando las distancias. El desplazamiento entre pistas requiere tipos compatibles.
 
 Abre el visor de origen con el botón circular de un medio. Marca el tramo y elige la pista de destino. Insertar desplaza los clips posteriores de esa pista, mientras que sobrescribir reemplaza el intervalo elegido. El inspector permite deslizar el contenido de un clip dentro de los límites del medio.
@@ -47,7 +50,7 @@ En **Reproducción y proxies** puedes elegir el original, preferir proxies o dej
 
 ## Requisitos
 
-Windows 10/11 x64, Node.js 20 o posterior, Microsoft Edge WebView2 Runtime, FFmpeg y ffprobe en PATH. FFmpeg debe incluir libx264, AAC, libmp3lame y los filtros drawtext, geq y atempo. La estabilización requiere los filtros vidstabdetect y vidstabtransform de libvidstab. El motor requiere el redistribuible de Visual C++ x64. Consulta [la guía del motor](blood/README.md).
+Windows 10/11 x64, Node.js 20 o posterior, Microsoft Edge WebView2 Runtime, FFmpeg y ffprobe en PATH. FFmpeg debe incluir libx264, AAC, libmp3lame y los filtros drawtext, geq, atempo y lut3d. La estabilización requiere los filtros vidstabdetect y vidstabtransform de libvidstab. El motor requiere el redistribuible de Visual C++ x64. Consulta [la guía del motor](blood/README.md).
 
 ## Iniciar
 

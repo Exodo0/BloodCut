@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import net from 'node:net';
 import {fileURLToPath} from 'node:url';
+import {defaultHsl} from '../public/hsl.js';
 import fsSync from 'node:fs';
 
 const exec = promisify(execFile);
@@ -118,6 +119,43 @@ test('FFmpeg exports a vertical video with visible captions', {timeout: 120000},
   } finally {await cleanup(s, dir);}
 });
 const engine = process.env.BLOODCUT_ENGINE || path.join(root,'blood','bloodcut-engine.exe');
+test('Color HSL se valida y se aplica a la exportación', {timeout:120000,skip:!fsSync.existsSync(engine)},async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-hsl-'));let s;
+  try {
+    const file=path.join(dir,'red.mp4'),ff=process.env.FFMPEG||'ffmpeg';
+    await exec(ff,['-v','error','-f','lavfi','-i','color=red:s=160x90:r=24:d=0.5','-c:v','libx264',file]);
+    s=await startServer(dir);
+    const imp=await fetch(s.url+'/api/import?name=red.mp4',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(file)});
+    const m=await imp.json();assert.equal(imp.status,200);
+    const cmd=async c=>{const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
+    await cmd({type:'addClip',clip:{id:'c',mediaId:m.id,trackId:'video-1',startMs:0,inMs:0,outMs:500}});
+    const h=defaultHsl();h.red.hue=120;
+    const invalid=structuredClone(h);invalid.red.hue=181;
+    assert.equal((await request(s,'/api/command',{type:'setClipSettings',clipId:'c',settings:{hsl:invalid}})).status,400);
+    await cmd({type:'setCanvas',canvas:'landscape'});
+    await cmd({type:'setClipSettings',clipId:'c',settings:{hsl:h}});
+    const job=await request(s,'/api/export',{resolution:720,fps:24,quality:'high'});
+    let state;for(let i=0;i<1000;i++){state=(await request(s,'/api/jobs/'+job.value.id)).value;if(state.status!=='running')break;await delay(100);}
+    assert.equal(state.status,'complete',state.error);
+    const out=path.join(dir,'out.mp4');await fs.writeFile(out,Buffer.from(await (await fetch(s.url+state.download)).arrayBuffer()));
+    const frame=await exec(ff,['-v','error','-i',out,'-frames:v','1','-vf','scale=2:2,format=rgb24','-f','rawvideo','pipe:1'],{encoding:'buffer'});
+    assert.ok(frame.stdout[1]>150&&frame.stdout[1]>frame.stdout[0]+80,'El rojo debe pasar a verde: '+[...frame.stdout]);
+    const png=path.join(dir,'overlay.png');
+    await exec(ff,['-v','error','-f','lavfi','-i','color=red@0.5:s=160x90,format=rgba','-frames:v','1','-threads','1',png]);
+    const pi=await fetch(s.url+'/api/import?name=overlay.png',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(png)});
+    const pm=await pi.json();assert.equal(pi.status,200);
+    const tracks=await cmd({type:'addTrack',kind:'video',name:'Overlay'});
+    const tid=tracks.tracks.at(-1).id;
+    await cmd({type:'addClip',clip:{id:'overlay',mediaId:pm.id,trackId:tid,startMs:0,inMs:0,outMs:500,fit:'cover'}});
+    const h2=defaultHsl();h2.red.hue=-120;await cmd({type:'setClipSettings',clipId:'overlay',settings:{hsl:h2}});
+    const mixed=await request(s,'/api/export',{resolution:720,fps:24,quality:'high'});
+    for(let i=0;i<1000;i++){state=(await request(s,'/api/jobs/'+mixed.value.id)).value;if(state.status!=='running')break;await delay(100);}
+    assert.equal(state.status,'complete',state.error);
+    const out2=path.join(dir,'mixed.mp4');await fs.writeFile(out2,Buffer.from(await (await fetch(s.url+state.download)).arrayBuffer()));
+    const pixel=await exec(ff,['-v','error','-i',out2,'-frames:v','1','-vf','scale=2:2,format=rgb24','-f','rawvideo','pipe:1'],{encoding:'buffer'});
+    assert.ok(pixel.stdout[1]>60&&pixel.stdout[2]>60&&pixel.stdout[2]<220,'HSL debe conservar alfa: '+[...pixel.stdout]);
+  }finally{await cleanup(s,dir);}
+});
 test('Pistas magnéticas integran inserción, movimiento y deshacer en el proyecto', {timeout:30000,skip:!fsSync.existsSync(engine)},async()=>{
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-magnetic-'));let s;
   try {

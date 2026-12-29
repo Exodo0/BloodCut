@@ -61,6 +61,12 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     await rpc('tools/call',{name:'project_undo',arguments:{}});
     const masked=await rpc('tools/call',{name:'clip_settings',arguments:{clipId:clip.id,settings:{maskType:'polygon',maskPoints:[{x:100,y:100},{x:900,y:100},{x:500,y:900}]}}});
     assert.ok(!masked.result.isError,JSON.stringify(masked));
+    const hsl=await rpc('tools/call',{name:'clip_settings',arguments:{clipId:clip.id,settings:{hsl:{red:{hue:45},blue:{saturation:-20}}}}});
+    assert.ok(!hsl.result.isError,JSON.stringify(hsl));
+    const partial=await rpc('tools/call',{name:'clip_settings',arguments:{clipId:clip.id,settings:{hsl:{red:{luminance:10}}}}});
+    assert.ok(!partial.result.isError,JSON.stringify(partial));
+    const colors=JSON.parse(partial.result.content[0].text).clips.find(c=>c.id===clip.id).hsl;
+    assert.equal(colors.red.hue,45);assert.equal(colors.red.luminance,10);assert.equal(colors.blue.saturation,-20);
     const invalid=await rpc('tools/call',{name:'clip_split',arguments:{clipId:'x',atMs:-1}});
     assert.equal(invalid.result.isError,true);
     const inspect=await rpc('tools/call',{name:'project_inspect',arguments:{}});

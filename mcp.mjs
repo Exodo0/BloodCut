@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {hslBands} from './public/hsl.js';
 const root=path.dirname(fileURLToPath(import.meta.url));
 const version=JSON.parse(fs.readFileSync(path.join(root,'package.json'),'utf8')).version;
 const base='http://127.0.0.1:'+(process.env.BLOODCUT_PORT||4317);
@@ -30,6 +31,9 @@ const str={type:'string'},num={type:'integer',minimum:0};
 const style={type:'string',enum:['classic','bold','highlight']};
 const frame={type:'object',properties:{timeMs:num,scale:{type:'number',minimum:0.1,maximum:4},x:{type:'number',minimum:-2,maximum:2},y:{type:'number',minimum:-2,maximum:2},easing:{type:'string',enum:['linear','easeIn','easeOut','easeInOut']},easeFrom:{type:'number',minimum:0,maximum:1},easeTo:{type:'number',minimum:0,maximum:1}},required:['timeMs','scale','x','y'],additionalProperties:false};
 const rev={expectedRevision:num};
+const hslBand=schema({hue:{type:'integer',minimum:-180,maximum:180},saturation:{type:'integer',minimum:-100,maximum:100},
+  luminance:{type:'integer',minimum:-100,maximum:100}});
+const hslFields=Object.fromEntries(hslBands.map(b=>[b.id,hslBand]));
 const colorCurvePoints={type:'array',minItems:2,maxItems:8,items:{type:'object',properties:{x:{type:'integer',minimum:0,maximum:255},y:{type:'integer',minimum:0,maximum:255}},required:['x','y'],additionalProperties:false}};
 const titleFields={text:str,startMs:num,endMs:num,size:{type:'integer',minimum:24,maximum:160},x:{type:'number',minimum:0,maximum:1},y:{type:'number',minimum:0,maximum:1},color:{type:'string',enum:['white','yellow','coral','black']},box:{type:'boolean'}};
 const titleMotionFields={animation:{type:'string',enum:['none','fade','rise','slide']},animationMs:{type:'integer',minimum:100,maximum:5000}};
@@ -64,6 +68,7 @@ const tools=[
     muted:{type:'boolean'},look:{type:'string',enum:['normal','mono','vivid','bright','soft']},fadeInMs:num,fadeOutMs:num,audioTailMs:num,
     blendMode:{type:'string',enum:['normal','multiply','screen','overlay','darken','lighten','difference']},
     colorCurves:{anyOf:[{type:'null'},schema({master:colorCurvePoints,r:colorCurvePoints,g:colorCurvePoints,b:colorCurvePoints},['master','r','g','b'])]},
+    hsl:{anyOf:[{type:'null'},schema(hslFields)]},
     keyColor:{type:'string',enum:['none','green','blue']},keySimilarity:{type:'integer',minimum:1,maximum:100},keyBlend:{type:'integer',minimum:0,maximum:100},
     fit:{type:'string',enum:['contain','cover']},
     maskType:{type:'string',enum:['none','rectangle','ellipse','polygon']},

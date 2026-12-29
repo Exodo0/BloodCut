@@ -1,5 +1,6 @@
-// Preview the same chroma distance used by the export filter.
-export function drawKeyed(canvas,source,color,similarity,blend,fit='contain',crop={x:50,y:50}) {
+import {applyHslPixels,hasHsl} from './hsl.js';
+// Process chroma and selective color together to avoid a second canvas read.
+export function drawProcessed(canvas,source,color,similarity,blend,fit='contain',crop={x:50,y:50},hsl=null) {
   const width=source.videoWidth||source.naturalWidth,height=source.videoHeight||source.naturalHeight;
   const box=canvas.parentElement;
   if(!width||!height||!box?.clientWidth||!box.clientHeight)return;
@@ -11,16 +12,19 @@ export function drawKeyed(canvas,source,color,similarity,blend,fit='contain',cro
   try {
     ctx.clearRect(0,0,w,h);ctx.drawImage(source,fit==='cover'?(w-dw)*crop.x/100:(w-dw)/2,fit==='cover'?(h-dh)*crop.y/100:(h-dh)/2,dw,dh);
     const image=ctx.getImageData(0,0,w,h),p=image.data;
-    const uKey=color==='green'?-0.331264*255:0.5*255;
-    const vKey=color==='green'?-0.418688*255:-0.081312*255;
-    for(let i=0;i<p.length;i+=4) {
-      if(!p[i+3])continue;
-      const r=p[i],g=p[i+1],b=p[i+2];
-      const u=-0.168736*r-0.331264*g+0.5*b,v=0.5*r-0.418688*g-0.081312*b;
-      const distance=Math.hypot(u-uKey,v-vKey)/(255*Math.SQRT2);
-      const alpha=blend?Math.max(0,Math.min(1,(distance-similarity/100)/(blend/100))):Number(distance>similarity/100);
-      p[i+3]=Math.round(p[i+3]*alpha);
+    if(color==='green'||color==='blue') {
+      const uKey=color==='green'?-0.331264*255:0.5*255;
+      const vKey=color==='green'?-0.418688*255:-0.081312*255;
+      for(let i=0;i<p.length;i+=4) {
+        if(!p[i+3])continue;
+        const r=p[i],g=p[i+1],b=p[i+2];
+        const u=-0.168736*r-0.331264*g+0.5*b,v=0.5*r-0.418688*g-0.081312*b;
+        const distance=Math.hypot(u-uKey,v-vKey)/(255*Math.SQRT2);
+        const alpha=blend?Math.max(0,Math.min(1,(distance-similarity/100)/(blend/100))):Number(distance>similarity/100);
+        p[i+3]=Math.round(p[i+3]*alpha);
+      }
     }
+    if(hasHsl(hsl))applyHslPixels(p,hsl);
     ctx.putImageData(image,0,0);
   } catch {}
 }

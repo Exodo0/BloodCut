@@ -59,6 +59,14 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:30000,skip:!
       await waitFor(()=>evaluate("document.querySelectorAll('#tracks .clip').length === 0"));
       await evaluate("document.querySelector('#media-list .media-item button').click(); true");
       await waitFor(()=>evaluate("document.querySelectorAll('#tracks .clip').length === 1"));
+      await evaluate("document.getElementById('hsl-open').click();document.getElementById('hsl-hue').value='120';document.getElementById('hsl-hue').dispatchEvent(new Event('input'));true");
+      await waitFor(()=>evaluate("document.querySelector('#preview-layers canvas') !== null"));
+      await evaluate("document.getElementById('hsl-save').click();true");
+      await waitFor(()=>evaluate("!document.getElementById('hsl-dialog').open"));
+      await evaluate("document.getElementById('hsl-open').click();true");
+      assert.equal(await evaluate("document.getElementById('hsl-hue').value"),'120');
+      await evaluate("document.getElementById('hsl-reset-all').click();document.getElementById('hsl-save').click();true");
+      await waitFor(()=>evaluate("!document.getElementById('hsl-dialog').open"));
       await evaluate("document.querySelector('#tracks button[title=\"Activar pista magnética y cerrar huecos\"]').click();true");
       await waitFor(()=>evaluate("document.querySelector('#tracks button[title=\"Desactivar pista magnética\"]')?.getAttribute('aria-pressed') === 'true'"));
       await evaluate("(()=>{const d=new DataTransfer(),item=document.querySelector('#media-list .media-item'),lane=document.querySelector('#tracks .track-lane');item.dispatchEvent(new DragEvent('dragstart',{bubbles:true,dataTransfer:d}));const r=lane.getBoundingClientRect();lane.dispatchEvent(new DragEvent('dragover',{bubbles:true,dataTransfer:d,clientX:r.left+r.width/2}));return true;})()");

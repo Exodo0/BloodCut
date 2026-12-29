@@ -1,5 +1,7 @@
 import {canvases,speed,duration,clipDefaults,fadeLevel,colorFilters,volumeAt,duckAt,cropAt} from './editing.js';
-import {drawKeyed} from './chroma.js';
+import {drawProcessed} from './chroma.js';
+import {hasHsl} from './hsl.js';
+import {setupHslEditor} from './hsl-editor.js';
 import {maskStyle,previewWipe} from './masks.js';
 import {timeToSource,sourceToTime,rateAtSource,sliceCurve} from './retiming.js';
 import {titleMotion} from './title-motion.js';
@@ -27,6 +29,8 @@ const el = (tag, cls, text) => {
   return node;
 };
 let token = '', project = null, selected = null, position = 0, playing = false;
+let hslPreview=null;
+const clipHsl=c=>hslPreview?.id===c.id?hslPreview.settings:c.hsl;
 const selection=new Set();
 let dragContext=null;
 function clearDropGuide(){document.querySelectorAll('.drop-guide').forEach(n=>n.remove());}
@@ -496,7 +500,7 @@ function syncMedia() {
       if(video.tagName==='VIDEO'){video.playsInline=true;video.muted=true;video.preload='auto';}
       if(!video.getAttribute('src'))video.src=previewUrl;
       const entry={layer,video,mediaId:previewId,url:previewUrl,canvas:null};
-      const repaint=()=>{entry.keyedSignature='';const clip=project?.clips.find(x=>x.id===c.id);if(entry.canvas&&clip)drawKeyed(entry.canvas,video,clip.keyColor,clip.keySimilarity??20,clip.keyBlend??10,clip.fit,cropAt(clip,position-clip.startMs));};
+      const repaint=()=>{entry.keyedSignature='';const clip=project?.clips.find(x=>x.id===c.id);if(entry.canvas&&clip)drawProcessed(entry.canvas,video,clip.keyColor,clip.keySimilarity??20,clip.keyBlend??10,clip.fit,cropAt(clip,position-clip.startMs),clipHsl(clip));};
       video.addEventListener('loadeddata',repaint);video.addEventListener('seeked',repaint);video.addEventListener('load',repaint);
       layer.append(video);$('preview-layers').append(layer);videos.set(c.id,entry);
     }
@@ -524,14 +528,15 @@ function syncMedia() {
     const crop=cropAt(c,elapsed);video.style.objectPosition=crop.x+'% '+crop.y+'%';
     const orientation='rotate('+(c.rotation||0)+'deg) scale('+(c.flipX?-1:1)+','+(c.flipY?-1:1)+')';
     video.style.transform=orientation;if(entry.canvas)entry.canvas.style.transform=orientation;
-    if(c.keyColor&&c.keyColor!=='none') {
+    const hsl=clipHsl(c);
+    if((c.keyColor&&c.keyColor!=='none')||hasHsl(hsl)) {
       if(!entry.canvas){entry.canvas=el('canvas','keyed-preview');layer.append(entry.canvas);}
       entry.canvas.style.transform=orientation;
       video.style.visibility='hidden';entry.canvas.style.filter=look;
       const mediaTime=video.tagName==='VIDEO'?Math.floor(video.currentTime*(media(previewId)?.fps||30)):0;
-      const keyedSignature=[mediaTime,c.keyColor,c.keySimilarity,c.keyBlend,c.fit,crop.x.toFixed(2),crop.y.toFixed(2),layer.clientWidth,layer.clientHeight].join('|');
+      const keyedSignature=[mediaTime,c.keyColor,c.keySimilarity,c.keyBlend,JSON.stringify(hsl),c.fit,crop.x.toFixed(2),crop.y.toFixed(2),layer.clientWidth,layer.clientHeight].join('|');
       if(entry.keyedSignature!==keyedSignature&&(video.videoWidth||video.naturalWidth)) {
-        drawKeyed(entry.canvas,video,c.keyColor,c.keySimilarity??20,c.keyBlend??10,c.fit,crop);entry.keyedSignature=keyedSignature;
+        drawProcessed(entry.canvas,video,c.keyColor,c.keySimilarity??20,c.keyBlend??10,c.fit,crop,hsl);entry.keyedSignature=keyedSignature;
       }
     } else {
       entry.canvas?.remove();entry.canvas=null;entry.keyedSignature='';video.style.visibility='';video.style.filter=look;
@@ -700,6 +705,8 @@ setupPolygonEditor({
   save:points=>command('setClipSettings',{clipId:selected,settings:{maskType:'polygon',maskPoints:points}})
 });
 setupColorCurves({getClip:()=>project?.clips.find(c=>c.id===selected),save:curves=>command('setClipSettings',{clipId:selected,settings:{colorCurves:curves}})});
+setupHslEditor({getClip:()=>project?.clips.find(c=>c.id===selected),preview:(id,settings)=>{hslPreview=id?{id,settings}:null;syncMedia();},
+  save:(id,hsl)=>command('setClipSettings',{clipId:id,settings:{hsl}})});
 const proxyController=setupProxies({api,report:status,onChange:()=>{if(project){renderMedia();syncMedia();}}});
 const openSource=setupSourceEditor({getProject:()=>project,getSelected:()=>project?.clips.find(c=>c.id===selected),getPosition:()=>position,prepare:()=>stop(),
   insert:async args=>{const clipId=uid();if(!await command('insertMedia',{...args,clipId}))return false;selectOnly(clipId);position=project.clips.find(c=>c.id===clipId)?.startMs??args.startMs;render();return true;}});

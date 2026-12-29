@@ -16,6 +16,7 @@ import {easings,interpolationFactor,interpolationExpression} from './public/inte
 import {stickers} from './public/stickers.js';
 import {blendFilter} from './public/blending.js';
 import {colorCurveFilter} from './public/color-curves.js';
+import {hasHsl,hslCube,mergeHsl} from './public/hsl.js';
 import {transitionTypes,transitionScale,slideOffset,isZoom,isSlide} from './public/transitions.js';
 import {validTrackingAnchors,validTrackingFrames} from './public/subject-tracking.js';
 import {subjectOverlayFrames} from './public/subject-projection.js';
@@ -398,6 +399,7 @@ async function command(c) {
       if(!clip||!c.settings||typeof c.settings!=='object')throw Error('Clip inválido');
       if(Object.keys(c.settings).some(k=>!Object.hasOwn(clipDefaults(clip),k)))throw Error('Ajuste desconocido');
       const s={...clipDefaults(clip),...c.settings};
+      if(Object.hasOwn(c.settings,'hsl'))s.hsl=mergeHsl(clip.hsl,c.settings.hsl);
       if(!validCurve(s.speedCurve))throw Error('Curva de velocidad inválida');
       if(clip.speedCurve&&s.speedCurve&&s.speedPct!==(clip.speedPct??100))throw Error('Desactiva la curva para usar velocidad fija');
       if(!validSettings(s,duration({...clip,...s})))throw Error('Ajustes inválidos o fundidos demasiado largos');
@@ -858,7 +860,7 @@ async function exportVideo(options={}) {
   const audioOnly=['wav','mp3'].includes(format);
   const snapshot=structuredClone(project), id=randomUUID(), dir=path.join(data,'exports');await fsp.mkdir(dir,{recursive:true});
   const output=path.join(dir,id+'.'+format), args=['-hide_banner','-y'];
-  const filters=[], videos=[],audios=[],polygonMasks=[];let n=0, totalDuration=0;
+  const filters=[], videos=[],audios=[],polygonMasks=[],hslFiles=[];let n=0, totalDuration=0;
   const canvas=canvases[snapshot.canvas]||canvases.vertical;
   const width=Math.round(canvas.width*resolution/1080),height=Math.round(canvas.height*resolution/1080);
   const ordered=[...snapshot.clips].sort((a,b)=>snapshot.tracks.findIndex(t=>t.id===a.trackId)-snapshot.tracks.findIndex(t=>t.id===b.trackId)||a.startMs-b.startMs);
@@ -885,6 +887,11 @@ async function exportVideo(options={}) {
       if(settings.flipX)vf+=',hflip';
       if(settings.flipY)vf+=',vflip';
       if(settings.rotation)vf+=',format=yuva420p,rotate='+settings.rotation+'*PI/180:ow=iw:oh=ih:c=black@0';
+      if(hasHsl(settings.hsl)) {
+        const name='hsl-'+id+'-'+n+'.cube';
+        await fsp.writeFile(path.join(dir,name),hslCube(settings.hsl),'utf8');hslFiles.push(name);
+        vf+=',format=gbrap,lut3d=file='+name+':interp=trilinear';
+      }
       const look=colorFilters(settings).ffmpeg;if(look)vf+=','+look;
       const curves=colorCurveFilter(settings.colorCurves);if(curves)vf+=','+curves;
       vf+=',format=yuva420p';
@@ -991,7 +998,7 @@ async function exportVideo(options={}) {
   child.stdout.on('data',d=>{for(const match of d.toString().matchAll(/out_time_us=(\d+)/g)) job.progress=Math.min(.99,+match[1]/1e6/totalDuration);});
   let err='';child.stderr.on('data',d=>{err=(err+d).slice(-4000);});
   child.on('error',e=>{job.status='failed';job.error=e.message;});
-  child.on('close',code=>{for(const [i] of polygonMasks.entries())fsp.rm(path.join(dir,'mask-'+id+'-'+i+'.pgm'),{force:true}).catch(()=>{});if(job.status==='cancelled')return;job.status=code===0?'complete':'failed';job.progress=code===0?1:job.progress;if(code)job.error=err;});
+  child.on('close',code=>{for(const name of [...hslFiles,...polygonMasks.map((_,i)=>'mask-'+id+'-'+i+'.pgm')])fsp.rm(path.join(dir,name),{force:true}).catch(()=>{});if(job.status==='cancelled')return;job.status=code===0?'complete':'failed';job.progress=code===0?1:job.progress;if(code)job.error=err;});
   return {id,status:job.status};
 }
 function publicJob(j){return j&&{id:j.id,kind:j.kind||'export',format:j.format,status:j.status,progress:j.progress,error:j.error,clipId:j.clipId,quality:j.quality,mediaId:j.mediaId,profile:j.profile,

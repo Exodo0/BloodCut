@@ -2,6 +2,7 @@ import {sourceToTime,validCurve} from './retiming.js';
 import {defaultPolygon,validPolygon} from './masks.js';
 import {blendModes} from './blending.js';
 import {validColorCurves} from './color-curves.js';
+import {validHsl} from './hsl.js';
 import {transitionTypes} from './transitions.js';
 // Shared timeline calculations for the editor and local service.
 export const canvases = {
@@ -25,7 +26,7 @@ export const clipDefaults = c => ({
   maskType:c.maskType ?? 'none',maskX:c.maskX ?? 50,maskY:c.maskY ?? 50,
   maskWidth:c.maskWidth ?? 80,maskHeight:c.maskHeight ?? 80,maskFeather:c.maskFeather ?? 0,maskPoints:c.maskPoints ?? defaultPolygon(),speedCurve:c.speedCurve ?? null,
   brightness:c.brightness ?? 0,contrast:c.contrast ?? 100,saturation:c.saturation ?? 100,transitionType:c.transitionType ?? 'dissolve',
-  flipX:c.flipX ?? false,flipY:c.flipY ?? false,rotation:c.rotation ?? 0,gainDb:c.gainDb ?? 0,cropX:c.cropX ?? 50,cropY:c.cropY ?? 50,blendMode:c.blendMode??'normal',colorCurves:c.colorCurves??null
+  flipX:c.flipX ?? false,flipY:c.flipY ?? false,rotation:c.rotation ?? 0,gainDb:c.gainDb ?? 0,cropX:c.cropX ?? 50,cropY:c.cropY ?? 50,blendMode:c.blendMode??'normal',colorCurves:c.colorCurves??null,hsl:c.hsl??null
 });
 export function validSettings(s, len) {
   return Number.isInteger(s.speedPct)&&s.speedPct>=25&&s.speedPct<=400&&
@@ -40,7 +41,7 @@ export function validSettings(s, len) {
     [s.contrast,s.saturation].every(n=>Number.isInteger(n)&&n>=0&&n<=200)&&
     transitionTypes.includes(s.transitionType)&&typeof s.flipX==='boolean'&&typeof s.flipY==='boolean'&&
     Number.isInteger(s.rotation)&&s.rotation>=0&&s.rotation<360&&Number.isFinite(s.gainDb)&&s.gainDb>=-24&&s.gainDb<=24&&
-    [s.cropX,s.cropY].every(n=>Number.isInteger(n)&&n>=0&&n<=100)&&Object.hasOwn(blendModes,s.blendMode)&&validColorCurves(s.colorCurves);
+    [s.cropX,s.cropY].every(n=>Number.isInteger(n)&&n>=0&&n<=100)&&Object.hasOwn(blendModes,s.blendMode)&&validColorCurves(s.colorCurves)&&validHsl(s.hsl);
 }
 export function colorFilters(c) {
   const s={brightness:c.brightness??0,contrast:c.contrast??100,saturation:c.saturation??100,look:c.look??'normal'},base=looks[s.look]||looks.normal,css=base.css==='none'?'':base.css,ff=base.ffmpeg;
