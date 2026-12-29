@@ -475,6 +475,29 @@ async function command(c) {
       const next=await runEngine({type:'addClip',clip:copy});
       return save({...magneticPlace(project,next,[copy.id],copy.id),revision:project.revision+1});
     }
+    if(c.type==='detachAudio') {
+      const source=project.clips.find(x=>x.id===c.clipId),sourceTrack=project.tracks.find(t=>t.id===source?.trackId);
+      const medium=project.media.find(m=>m.id===source?.mediaId);
+      if(!source||sourceTrack?.kind!=='video'||sourceTrack.locked||sourceTrack.hidden||!medium?.hasAudio||source.muted)throw Error('Selecciona un video con audio activo en una pista visible y desbloqueada');
+      const id=c.audioClipId??randomUUID();
+      if(typeof id!=='string'||!id||project.clips.some(x=>x.id===id))throw Error('Identificador de audio inválido');
+      const end=source.startMs+duration(source);
+      const available=t=>t.kind==='audio'&&!t.locked&&!t.muted&&!t.magnetic&&
+        !project.clips.some(x=>x.trackId===t.id&&x.startMs<end&&x.startMs+duration(x)>source.startMs);
+      let track=c.trackId?project.tracks.find(t=>t.id===c.trackId):project.tracks.find(available),next=project;
+      if(c.trackId&&(!track||!available(track)))throw Error('La pista de audio debe estar libre y desbloqueada');
+      if(!track) {
+        track={id:randomUUID(),kind:'audio',name:'Audio separado'};
+        next={...next,tracks:[...next.tracks,track]};
+      }
+      const s=clipDefaults(source);
+      const audio={id,mediaId:source.mediaId,trackId:track.id,startMs:source.startMs,inMs:source.inMs,outMs:source.outMs,
+        label:'Audio · '+medium.name,speedPct:s.speedPct,speedCurve:s.speedCurve,volumePct:s.volumePct,gainDb:s.gainDb,
+        audioMix:s.audioMix,fadeInMs:s.fadeInMs,fadeOutMs:s.fadeOutMs,audioTailMs:s.audioTailMs,muted:!!sourceTrack.muted,
+        volumeKeyframes:source.volumeKeyframes||[],duckKeyframes:source.duckKeyframes||[]};
+      next=await runEngine({type:'addClip',clip:audio},next);
+      return save({...next,revision:project.revision+1,clips:next.clips.map(x=>x.id===source.id?{...x,muted:true}:x)});
+    }
     if(c.type==='crossfade') {
       const incoming=project.clips.find(x=>x.id===c.clipId);
       const track=project.tracks.find(t=>t.id===incoming?.trackId);

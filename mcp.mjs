@@ -117,6 +117,7 @@ const tools=[
   ['job_cancel','Cancelar un trabajo local',schema({id:str},['id'])],
   ['clip_reverse','Invertir un clip de video y su audio',schema({clipId:str},['clipId'])],
   ['audio_normalize','Medir sonoridad y ajustar la ganancia del clip',schema({clipId:str,target:{type:'integer',enum:[-14,-16,-23]}},['clipId','target'])],
+  ['audio_detach','Separar el audio de un video en una pista libre',schema({clipId:str,trackId:str,audioClipId:str,...rev},['clipId'])],
   ['audio_duck','Atenuar música según la voz de otro clip',schema({clipId:str,voiceId:str,depth:{type:'integer',enum:[12,18,24]}},['clipId','voiceId','depth'])],
   ['clip_reframe','Reencuadrar siguiendo movimiento en el video',schema({clipId:str},['clipId'])],
   ['subject_track','Seguir un sujeto definido por referencias de origen',schema({clipId:str,mode:{type:'string',enum:['reframe','track']},anchors:{type:'array',minItems:1,maxItems:16,items:{type:'object',properties:{sourceMs:num,x:{type:'integer',minimum:0,maximum:1000},y:{type:'integer',minimum:0,maximum:1000},width:{type:'integer',minimum:30,maximum:1000},height:{type:'integer',minimum:30,maximum:1000}},required:['sourceMs','x','y','width','height'],additionalProperties:false}}},['clipId','anchors'])],
@@ -174,6 +175,7 @@ async function call(name,a={}) {
   if(name==='job_cancel')return api('/api/cancel/'+encodeURIComponent(a.id),'POST');
   if(name==='clip_reverse')return api('/api/reverse','POST',a);
   if(name==='audio_normalize')return api('/api/normalize','POST',a);
+  if(name==='audio_detach')return api('/api/command','POST',{type:'detachAudio',...a});
   if(name==='audio_duck')return api('/api/duck','POST',a);
   if(name==='clip_reframe')return api('/api/reframe','POST',a);
   if(name==='subject_track')return api('/api/track-subject','POST',a);

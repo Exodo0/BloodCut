@@ -43,7 +43,7 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:60000,skip:!
     const engine=process.env.BLOODCUT_ENGINE||path.join(root,'blood','bloodcut-engine.exe');
     if(fsSync.existsSync(engine)) {
       const clip=path.join(dir,'sample.mp4');
-      await exec(process.env.FFMPEG||'ffmpeg',['-v','error','-f','lavfi','-i','color=red:s=320x180:r=30:d=2','-c:v','libx264','-pix_fmt','yuv420p',clip]);
+      await exec(process.env.FFMPEG||'ffmpeg',['-v','error','-f','lavfi','-i','color=red:s=320x180:r=30:d=2','-f','lavfi','-i','sine=frequency=440:duration=2','-c:v','libx264','-pix_fmt','yuv420p','-c:a','aac','-shortest',clip]);
       const doc=await send('DOM.getDocument');
       const input=await send('DOM.querySelector',{nodeId:doc.root.nodeId,selector:'#files'});
       await send('DOM.setFileInputFiles',{nodeId:input.nodeId,files:[clip]});
@@ -86,6 +86,12 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:60000,skip:!
       await evaluate("document.getElementById('visual-enable').checked=false;document.getElementById('visual-enable').dispatchEvent(new Event('change'));document.getElementById('undo').click();true");
       await waitFor(()=>evaluate("document.getElementById('revision').textContent !== "+JSON.stringify(rotatedRevision)));
       await evaluate("document.getElementById('seek').value='0';document.getElementById('seek').dispatchEvent(new Event('input'));true");
+      await evaluate("document.querySelector('#tracks .clip').click();document.getElementById('audio-detach').click();true");
+      await waitFor(()=>evaluate("document.querySelectorAll('#tracks .clip').length===2 && document.querySelector('#tracks').textContent.includes('Audio · sample.mp4')"));
+      const detachedRevision=await evaluate("document.getElementById('revision').textContent");
+      await evaluate("document.getElementById('undo').click();true");
+      await waitFor(()=>evaluate("document.getElementById('revision').textContent !== "+JSON.stringify(detachedRevision)+" && document.querySelectorAll('#tracks .clip').length===1"));
+      await evaluate("document.querySelector('#tracks .clip').click();true");
       await evaluate("document.querySelector('#media-list .media-item button').click();true");
       await waitFor(()=>evaluate("document.querySelectorAll('#tracks .clip').length === 2 && !document.getElementById('transition-form').hidden"));
       await evaluate("document.getElementById('transition-type').value='iris';document.getElementById('transition-form').requestSubmit();true");

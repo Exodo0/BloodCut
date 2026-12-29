@@ -1053,6 +1053,45 @@ test('Giro animado se exporta y conserva interpolación al dividir y recortar', 
   }finally{await cleanup(s,dir);}
 });
 
+test('Separar audio conserva sincronía, mezcla y deshacer sin duplicar sonido', {timeout:120000,skip:!fsSync.existsSync(engine)},async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-detach-'));let s;
+  try {
+    const ffmpeg=process.env.FFMPEG||'ffmpeg',file=path.join(dir,'source.mp4');
+    await exec(ffmpeg,['-v','error','-f','lavfi','-i','color=red:s=320x180:r=24:d=2','-f','lavfi','-i','sine=frequency=440:sample_rate=48000:duration=2','-c:v','libx264','-preset','ultrafast','-c:a','aac','-shortest',file]);
+    s=await startServer(dir);
+    const upload=await fetch(s.url+'/api/import?name=source.mp4',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(file)});
+    const m=await upload.json();assert.equal(upload.status,200);
+    const cmd=async c=>{const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
+    await cmd({type:'addClip',clip:{id:'video',mediaId:m.id,trackId:'video-1',startMs:300,inMs:200,outMs:1400}});
+    await cmd({type:'setClipSettings',clipId:'video',settings:{speedPct:150,volumePct:80,gainDb:-3,fadeInMs:100,fadeOutMs:100,
+      audioMix:{eq:[0,0,3,0,0],pan:25,compressor:{thresholdDb:-18,ratio:2,attackMs:10,releaseMs:200}}}});
+    await cmd({type:'setVolumeKeyframes',clipId:'video',keyframes:[{timeMs:0,volumePct:80},{timeMs:800,volumePct:120}]});
+    const render=async name=>{
+      const start=await request(s,'/api/export',{format:'wav'});
+      let job;for(let i=0;i<1200;i++){job=(await request(s,'/api/jobs/'+start.value.id)).value;if(job.status!=='running')break;await delay(100);}
+      assert.equal(job.status,'complete',job.error);const out=path.join(dir,name+'.wav');
+      await fs.writeFile(out,Buffer.from(await (await fetch(s.url+job.download)).arrayBuffer()));
+      return (await exec(ffmpeg,['-v','error','-i',out,'-ar','48000','-ac','2','-f','f32le','pipe:1'],{encoding:'buffer'})).stdout;
+    };
+    const before=await render('before');
+    await cmd({type:'setTrack',trackId:'audio-1',muted:false,hidden:false,locked:true});
+    assert.equal((await request(s,'/api/command',{type:'detachAudio',clipId:'video',trackId:'audio-1'})).status,400);
+    const state=await cmd({type:'detachAudio',clipId:'video',audioClipId:'audio'});
+    const video=state.clips.find(c=>c.id==='video'),audio=state.clips.find(c=>c.id==='audio');
+    assert.equal(video.muted,true);assert.equal(audio.startMs,300);assert.equal(audio.inMs,200);assert.equal(audio.outMs,1400);
+    assert.equal(audio.speedPct,150);assert.deepEqual(audio.audioMix,video.audioMix);assert.deepEqual(audio.volumeKeyframes,video.volumeKeyframes);
+    assert.equal(state.tracks.find(t=>t.id===audio.trackId).kind,'audio');assert.notEqual(audio.trackId,'audio-1');
+    assert.equal((await request(s,'/api/command',{type:'detachAudio',clipId:'video'})).status,400);
+    const after=await render('after'),rms=b=>{let sum=0;for(let i=0;i<b.length;i+=4)sum+=b.readFloatLE(i)**2;return Math.sqrt(sum/(b.length/4));};
+    assert.ok(Math.abs(rms(after)/rms(before)-1)<.02,'La separación conserva el nivel sin duplicarlo');
+    await cmd({type:'setClipSettings',clipId:'audio',settings:{gainDb:-9}});
+    const quieter=await render('quieter');assert.ok(rms(quieter)<rms(after)*.55,'El audio separado se edita de forma independiente');
+    await cmd({type:'undo'});const undone=await cmd({type:'undo'});
+    assert.equal(undone.clips.length,1);assert.ok(!undone.clips[0].muted);
+    const redone=await cmd({type:'redo'});assert.equal(redone.clips.length,2);
+  }finally{await cleanup(s,dir);}
+});
+
 test('Seguimiento guiado local usa el sujeto elegido y guarda referencias reutilizables', {timeout:120000,skip:!fsSync.existsSync(engine)},async()=>{
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-subject-'));let s;
   try {

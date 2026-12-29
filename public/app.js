@@ -295,7 +295,7 @@ function renderTracks() {
     for (const c of project.clips.filter(c => c.trackId === t.id)) {
       const clip = el('div','clip' + (selection.has(c.id) ? ' selected' : ''));
       const medium=media(c.mediaId);
-      if(medium?.hasAudio) {
+      if(medium?.hasAudio&&!c.muted&&!t.muted) {
         const canvas=el('canvas','clip-wave');canvas.width=512;canvas.height=30;clip.append(canvas);
         if(!waveforms.has(medium.id))waveforms.set(medium.id,api('/api/waveform/'+medium.id).catch(()=>null));
         waveforms.get(medium.id).then(bins=>{
@@ -309,7 +309,7 @@ function renderTracks() {
           }
         });
       }
-      clip.append(el('span','clip-name',medium?.name||'Clip'));
+      clip.append(el('span','clip-name',c.label||medium?.name||'Clip'));
       if(!t.locked)clip.append(trimHandle(clip,c,lane,scale,'left'),trimHandle(clip,c,lane,scale,'right'));
       clip.style.setProperty('--clip-start',c.startMs / scale * 100 + '%');
       clip.style.setProperty('--clip-width',duration(c) / scale * 100 + '%');
@@ -414,6 +414,8 @@ function renderInspector() {
   $('background-clear').hidden=!c?.backgroundSource;
   $('background-clear').disabled=!!stabilizationJob||!!c?.reverseSource||!!c?.stabilizedId;
   $('audio-mix-open').hidden=!c||!media(c.mediaId)?.hasAudio;
+  $('audio-detach').hidden=!c||trackIndex.get(c.trackId)?.kind!=='video'||!media(c.mediaId)?.hasAudio;
+  $('audio-detach').disabled=!!c?.muted||!!trackIndex.get(c?.trackId)?.locked||!!trackIndex.get(c?.trackId)?.hidden;
   $('reframe-panel').hidden=$('stabilize-panel').hidden;
   $('reframe-start').disabled=!!stabilizationJob;$('reframe-clear').hidden=!c?.cropFrames?.length&&!c?.trackingFrames?.length;
   $('subject-open').disabled=!!stabilizationJob;
@@ -854,6 +856,11 @@ $('duplicate').onclick = async () => {
   if(!selected)return;
   const newId=uid();
   if(await command('duplicate',{clipId:selected,newId})){selectOnly(newId);render();}
+};
+$('audio-detach').onclick=async()=>{
+  if(!selected)return;
+  const audioClipId=uid();
+  if(await command('detachAudio',{clipId:selected,audioClipId})){selectOnly(audioClipId);render();status('Audio separado en su propia pista');}
 };
 $('effects-form').onsubmit = async e => {
   e.preventDefault();if(!selected)return;

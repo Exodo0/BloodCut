@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {spawn} from 'node:child_process';
+import {spawn,execFile} from 'node:child_process';
+import {promisify} from 'node:util';
 import {createInterface} from 'node:readline';
 import * as fs from 'node:fs/promises';
 import os from 'node:os';
@@ -40,7 +41,7 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     assert.ok(list.result.tools.find(t=>t.name==='transition_dissolve').inputSchema.properties.transitionType.enum.includes('iris'));
     assert.ok(list.result.tools.find(t=>t.name==='clip_settings').inputSchema.properties.settings.properties.layerEffectKeys);
     assert.ok(list.result.tools.find(t=>t.name==='clip_settings').inputSchema.properties.settings.properties.audioMix);
-    for(const name of ['background_remove','background_clear','job_status','job_cancel'])assert.ok(list.result.tools.some(t=>t.name===name));
+    for(const name of ['background_remove','background_clear','job_status','job_cancel','audio_detach'])assert.ok(list.result.tools.some(t=>t.name===name));
     assert.equal(list.result.tools.find(t=>t.name==='project_inspect').annotations.readOnlyHint,true);
     assert.equal(list.result.tools.find(t=>t.name==='clip_delete').annotations.destructiveHint,true);
     const added=await rpc('tools/call',{name:'caption_add',arguments:{startMs:0,endMs:1000,text:'Hola MCP'}});
@@ -89,6 +90,19 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     assert.equal(inspected.canvas,'square');assert.equal(inspected.titles[0].text,'Título MCP');
     assert.equal(inspected.clips.length,1);
     assert.ok(inspected.revision>state.revision);
+    const file=path.join(dir,'av.mp4');
+    await promisify(execFile)(process.env.FFMPEG||'ffmpeg',['-v','error','-f','lavfi','-i','color=red:s=160x90:r=24:d=1','-f','lavfi','-i','sine=frequency=440:duration=1','-c:v','libx264','-preset','ultrafast','-c:a','aac','-shortest',file]);
+    const base='http://127.0.0.1:'+p,headers={'x-bloodcut-token':token};
+    const uploaded=await fetch(base+'/api/import?name=av.mp4',{method:'POST',headers,body:await fs.readFile(file)});
+    assert.equal(uploaded.status,200);const medium=await uploaded.json();
+    const addedVideo=await fetch(base+'/api/command',{method:'POST',headers:{...headers,'content-type':'application/json'},
+      body:JSON.stringify({type:'addClip',clip:{id:'av',mediaId:medium.id,trackId:'video-1',startMs:0,inMs:0,outMs:1000}})});
+    assert.equal(addedVideo.status,200);
+    const detached=await rpc('tools/call',{name:'audio_detach',arguments:{clipId:'av',audioClipId:'av-audio'}});
+    assert.ok(!detached.result.isError,JSON.stringify(detached));
+    const separated=JSON.parse(detached.result.content[0].text);
+    assert.equal(separated.clips.find(c=>c.id==='av').muted,true);
+    assert.ok(separated.clips.some(c=>c.id==='av-audio'));
   } finally {
     reader?.close();mcp?.kill();server.kill();
     await new Promise(r=>server.exitCode!==null?r():server.once('close',r));
