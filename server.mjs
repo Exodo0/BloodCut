@@ -446,7 +446,7 @@ async function command(c) {
       return save({...project,canvas:c.canvas,...(size?{canvasSize:size}:{}),revision:project.revision+1});
     }
     if(c.type==='marker'||c.type==='updateMarker') {
-      const end=Math.max(0,...project.clips.map(x=>x.startMs+duration(x)),...(project.captions||[]).map(x=>x.endMs),...(project.titles||[]).map(x=>x.endMs));
+      const end=timelineExtent(project);
       if(!Number.isSafeInteger(c.timeMs)||c.timeMs<0||c.timeMs>end||typeof c.label!=='string'||c.label.length>80)throw Error('Marcador inválido');
       const markers=project.markers||[];
       if(c.type==='updateMarker'&&!markers.some(m=>m.id===c.id))throw Error('Marcador no encontrado');

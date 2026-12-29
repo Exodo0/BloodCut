@@ -10,3 +10,7 @@ test('El rango se valida contra el montaje y se ajusta al acortarlo',()=>{
   assert.deepEqual(fitWorkRange({startMs:100,endMs:900},500),{startMs:100,endMs:500});
   assert.equal(fitWorkRange({startMs:100,endMs:900},100),null);
 });
+test('La extensión admite proyectos con más de cien mil clips',()=>{
+  const clips=Array.from({length:150000},(_,i)=>({startMs:i*1000,inMs:0,outMs:500}));
+  assert.equal(timelineExtent({clips}),149999500);
+});

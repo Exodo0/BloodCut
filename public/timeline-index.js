@@ -1,9 +1,13 @@
 import {duration} from './editing.js';
-export class TimelineIndex {
-  constructor(clips) {
-    this.entries=clips.map(clip=>({clip,start:clip.startMs,end:clip.startMs+duration(clip)})).sort((a,b)=>a.start-b.start);
-    let max=0;this.prefix=this.entries.map(e=>max=Math.max(max,e.end));this.end=max;
-    this.lengths=new Map(this.entries.map(e=>[e.clip.id,e.end-e.start]));
+export class IntervalIndex {
+  constructor(items,endOf=item=>item.endMs) {
+    this.entries=items.map((clip,order)=>({clip,order,start:clip.startMs,end:endOf(clip)})).sort((a,b)=>a.start-b.start);
+    this.order=new Map(items.map((item,i)=>[item.id,i]));
+    let size=1;while(size<this.entries.length)size*=2;
+    this.size=size;this.maxEnd=new Float64Array(size*2);
+    for(let i=0;i<this.entries.length;i++)this.maxEnd[size+i]=this.entries[i].end;
+    for(let i=size-1;i>0;i--)this.maxEnd[i]=Math.max(this.maxEnd[i*2],this.maxEnd[i*2+1]);
+    this.end=this.maxEnd[1];
   }
   after(time) {
     let lo=0,hi=this.entries.length;
@@ -11,13 +15,30 @@ export class TimelineIndex {
     return lo;
   }
   active(time) {
-    const out=[];
-    for(let i=this.after(time)-1;i>=0&&this.prefix[i]>time;i--)if(this.entries[i].end>time)out.push(this.entries[i].clip);
-    return out.reverse();
+    const out=[],limit=this.after(time);
+    // Subtrees ending before the playhead can be skipped even when a long clip
+    // overlaps thousands of shorter clips.
+    const visit=(node,left,right)=>{
+      if(left>=limit||this.maxEnd[node]<=time)return;
+      if(right-left===1){out.push(this.entries[left].clip);return;}
+      const mid=(left+right)>>>1;
+      visit(node*2,left,mid);visit(node*2+1,mid,right);
+    };
+    if(limit)visit(1,0,this.size);
+    return out;
+  }
+  activeInOrder(time) {
+    return this.active(time).sort((a,b)=>this.order.get(a.id)-this.order.get(b.id));
   }
   upcoming(time,lookahead) {
     const out=[];
     for(let i=this.after(time);i<this.entries.length&&this.entries[i].start<=time+lookahead;i++)out.push(this.entries[i].clip);
     return out;
+  }
+}
+export class TimelineIndex extends IntervalIndex {
+  constructor(clips) {
+    super(clips,c=>c.startMs+duration(c));
+    this.lengths=new Map(this.entries.map(e=>[e.clip.id,e.end-e.start]));
   }
 }

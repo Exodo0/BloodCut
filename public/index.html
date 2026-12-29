@@ -55,7 +55,7 @@
         </select>
       </label>
       <button id="canvas-custom-open" type="button" hidden>Editar dimensiones</button>
-      <details class="proxy-controls">
+      <details class="proxy-controls" id="playback-settings">
         <summary>Reproducción y proxies</summary>
         <div class="proxy-fields">
           <label>Medios del visor<select id="proxy-mode"><option value="auto">Automático</option><option value="proxy">Preferir proxy</option><option value="original">Original</option></select></label>
@@ -64,6 +64,11 @@
           <button type="button" id="proxy-cancel" hidden>Cancelar cola</button>
           <button type="button" id="proxy-clear">Vaciar caché de proxies</button>
           <span id="proxy-status" class="muted" role="status"></span>
+          <button type="button" id="frame-cache-clear">Vaciar caché de fotogramas</button>
+          <span id="frame-cache-status" class="muted"></span>
+          <button type="button" id="preview-benchmark">Medir procesamiento del visor</button>
+          <output id="preview-benchmark-result" class="muted" aria-live="polite"></output>
+          <output id="playback-metrics" class="muted">Reproduce el proyecto para medir el visor.</output>
         </div>
       </details>
       <div class="preview-stage">

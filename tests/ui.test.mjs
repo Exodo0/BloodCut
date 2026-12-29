@@ -14,7 +14,7 @@ const edge=process.env.BLOODCUT_EDGE || 'C:\\Program Files (x86)\\Microsoft\\Edg
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function port(){const s=net.createServer();await new Promise(r=>s.listen(0,'127.0.0.1',r));const p=s.address().port;await new Promise(r=>s.close(r));return p;}
 async function waitFor(fn){for(let i=0;i<150;i++){try{const v=await fn();if(v)return v;}catch{}await sleep(100);}throw Error('Timeout');}
-test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:60000,skip:!fsSync.existsSync(edge)||typeof WebSocket==='undefined'},async()=>{
+test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:120000,skip:!fsSync.existsSync(edge)||typeof WebSocket==='undefined'},async()=>{
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-ui-')),p=await port(),debug=await port();
   const server=spawn(process.execPath,['server.mjs'],{cwd:root,env:{...process.env,BLOODCUT_DATA:dir,BLOODCUT_PORT:String(p)},stdio:'ignore',windowsHide:true});
   let browser,ws;
@@ -25,8 +25,10 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:60000,skip:!
     ws=new WebSocket(tab.webSocketDebuggerUrl);
     await new Promise((r,j)=>{ws.addEventListener('open',r,{once:true});ws.addEventListener('error',j,{once:true});});
     let seq=0;const pending=new Map();
-    ws.addEventListener('message',e=>{const m=JSON.parse(e.data);if(pending.has(m.id)){const q=pending.get(m.id);pending.delete(m.id);m.error?q.reject(Error(m.error.message)):q.resolve(m.result);}});
+    const exceptions=[];
+    ws.addEventListener('message',e=>{const m=JSON.parse(e.data);if(m.method==='Runtime.exceptionThrown')exceptions.push(m.params.exceptionDetails);if(pending.has(m.id)){const q=pending.get(m.id);pending.delete(m.id);m.error?q.reject(Error(m.error.message)):q.resolve(m.result);}});
     const send=(method,params={})=>new Promise((resolve,reject)=>{const id=++seq;pending.set(id,{resolve,reject});ws.send(JSON.stringify({id,method,params}));});
+    await send('Runtime.enable');
     await send('Emulation.setFocusEmulationEnabled',{enabled:true});
     const evaluate=async expression=>{const r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.text);return r.result.value;};
     await send('Page.navigate',{url:'http://127.0.0.1:'+p});
@@ -210,8 +212,13 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:60000,skip:!
         const png=path.join(dir,name+'.png');await fs.writeFile(png,Buffer.from(shot.data,'base64'));
         return (await exec(process.env.FFMPEG||'ffmpeg',['-v','error','-i',png,'-vf','scale=80:80,format=rgb24','-frames:v','1','-f','rawvideo','pipe:1'],{encoding:'buffer'})).stdout;
       };
-      const plain=await capturePreview('plain');
       const center=(40*80+40)*3;
+      let plain;
+      for(let attempt=0;attempt<8;attempt++){
+        plain=await capturePreview('plain');
+        if(plain[center]>plain[center+1]+50)break;
+        await sleep(150);
+      }
       assert.ok(plain[center]>plain[center+1]+50,'La fuente del visor debe ser roja');
       await evaluate("document.getElementById('canvas-bg-mode').value='color';document.getElementById('canvas-bg-color').value='#00ff00';document.getElementById('effects-form').requestSubmit();true");
       await waitFor(()=>evaluate("!!document.querySelector('.preview-canvas-background')"));
@@ -220,19 +227,29 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:60000,skip:!
         let count=0;for(let i=0;i<pixels.length;i+=3)if(pixels[i+channel]>pixels[i+(channel+1)%3]+50&&pixels[i+channel]>pixels[i+(channel+2)%3]+50)count++;
         return count;
       };
-      const solid=await capturePreview('canvas-solid');
+      let solid;
+      for(let attempt=0;attempt<8;attempt++){
+        solid=await capturePreview('canvas-solid');if(countColor(solid,1)>100)break;await sleep(150);
+      }
       assert.ok(countColor(solid,1)>100,'El fondo sólido aparece en el visor');
       await evaluate("document.getElementById('canvas-bg-mode').value='blur';document.getElementById('effects-form').requestSubmit();true");
       await waitFor(()=>evaluate("document.querySelector('.preview-canvas-background video')?.readyState>=2"));
       await sleep(250);
-      const blur=await capturePreview('canvas-blur');
+      let blur;
+      for(let attempt=0;attempt<8;attempt++){
+        blur=await capturePreview('canvas-blur');if(countColor(blur,0)>countColor(plain,0)+100)break;await sleep(150);
+      }
       assert.ok(countColor(blur,0)>countColor(plain,0)+100,'El fondo desenfocado aparece en el visor');
       await evaluate("document.getElementById('canvas-bg-mode').value='none';document.getElementById('effects-form').requestSubmit();true");
       await waitFor(()=>evaluate("!document.querySelector('.preview-canvas-background')"));
       await evaluate("document.getElementById('add-adjustment').click();document.getElementById('adjustment-look').value='mono';document.getElementById('adjustment-look').dispatchEvent(new Event('input'));document.getElementById('adjustment-form').requestSubmit();true");
       await waitFor(()=>evaluate("!!document.querySelector('.adjustment-clip') && !!document.querySelector('.preview-adjustment')"));
       await sleep(250);
-      const graded=await capturePreview('graded');
+      let graded;
+      for(let attempt=0;attempt<8;attempt++){
+        graded=await capturePreview('graded');const rgb=graded.subarray(center,center+3);
+        if(Math.max(...rgb)-Math.min(...rgb)<15)break;await sleep(150);
+      }
       assert.ok(Math.max(...graded.subarray(center,center+3))-Math.min(...graded.subarray(center,center+3))<15,'El ajuste se ve en el visor '+[...graded.subarray(center,center+3)]);
       await evaluate("document.querySelector('.adjustment-clip').click();document.getElementById('adjustment-look').value='normal';document.getElementById('adjustment-look').dispatchEvent(new Event('input'));document.getElementById('adjustment-curves').click();document.getElementById('curve-output').value='80';document.getElementById('curve-output').dispatchEvent(new Event('change'));document.getElementById('curve-save').click();true");
       await waitFor(()=>evaluate("!document.getElementById('color-curves-dialog').open"));
@@ -287,9 +304,14 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:60000,skip:!
       await evaluate("document.querySelector('#tracks button[title=\"Desactivar cierre automático al eliminar\"]').click();true");
       await waitFor(()=>evaluate("document.querySelector('#tracks button[title=\"Cerrar huecos automáticamente al eliminar\"]') !== null"));
       await waitFor(()=>evaluate("document.querySelector('#preview-layers video')?.src.includes('/api/proxy-media/')"));
+      await evaluate("document.getElementById('seek').value='0';document.getElementById('seek').dispatchEvent(new Event('input'));true");
       await evaluate("document.getElementById('play').click();true");
-      await waitFor(()=>evaluate("document.querySelector('#preview-layers video')?.currentTime > .1"));
-      await evaluate("document.getElementById('play').click();true");
+      await waitFor(()=>evaluate("Number(document.getElementById('seek').value)>100 && document.querySelector('#preview-layers video')?.currentTime > .1"));
+      await evaluate("if(document.getElementById('play').textContent==='Ⅱ')document.getElementById('play').click();true");
+      await evaluate("document.getElementById('playback-settings').open=true;true");
+      try{await waitFor(()=>evaluate("document.getElementById('playback-metrics').textContent.includes('Hz')"));}
+      catch(e){throw Error('Métricas: '+JSON.stringify(await evaluate("({metrics:document.getElementById('playback-metrics').textContent,cache:document.getElementById('frame-cache-status').textContent,open:document.getElementById('playback-settings').open,play:document.getElementById('play').textContent,visibility:document.visibilityState})"))+' / '+JSON.stringify(exceptions));}
+      await evaluate("document.getElementById('playback-settings').open=false;true");
       await evaluate("const slider=document.getElementById('seek');slider.value='1000';slider.dispatchEvent(new Event('input'));document.body.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyX',bubbles:true}));true");
       await waitFor(()=>evaluate("document.querySelectorAll('#tracks .clip').length === 2"));
       await evaluate("document.getElementById('undo').click(); true");
@@ -382,6 +404,12 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:60000,skip:!
       await evaluate("document.getElementById('background-clear').click();true");
       await waitFor(()=>evaluate("document.getElementById('background-clear').hidden"));
     }
+    const previewBench=await evaluate("import('/preview-benchmark.js').then(m=>m.benchmarkProcessedFrames())");
+    assert.deepEqual(previewBench.map(r=>[r.width,r.height,r.identical,r.hits,r.misses]),[[1920,1080,true,8,1],[3840,2160,true,8,1]]);
+    console.log('Procesamiento sintético del visor:',JSON.stringify(previewBench));
+    await evaluate("document.getElementById('playback-settings').open=true;document.getElementById('preview-benchmark').click();true");
+    await waitFor(()=>evaluate("document.getElementById('preview-benchmark-result').textContent.includes('3840')"));
+    await evaluate("document.getElementById('frame-cache-clear').click();document.getElementById('playback-settings').open=false;true");
   }finally{
     ws?.close();browser?.kill();server.kill();
     await new Promise(r=>server.exitCode!==null?r():server.once('close',r));

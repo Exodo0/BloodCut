@@ -1,8 +1,10 @@
 import {duration} from './editing.js';
 
 export function timelineExtent(p) {
-  return Math.max(0,...(p.clips||[]).map(c=>c.startMs+duration(c)),...(p.titles||[]).map(t=>t.endMs),
-    ...(p.captions||[]).map(t=>t.endMs),...(p.adjustments||[]).map(t=>t.endMs));
+  let end=0;
+  for(const c of p.clips||[])end=Math.max(end,c.startMs+duration(c));
+  for(const items of [p.titles,p.captions,p.adjustments])for(const item of items||[])end=Math.max(end,item.endMs);
+  return end;
 }
 export function validWorkRange(r,end) {
   return !!r&&typeof r==='object'&&Number.isSafeInteger(r.startMs)&&Number.isSafeInteger(r.endMs)&&r.startMs>=0&&r.endMs>r.startMs&&r.endMs<=end;

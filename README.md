@@ -1,6 +1,6 @@
 # BloodCut
 
-Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.32 permite mover grupos entre pistas magnéticas con cortes distintos.
+Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.33 mejora la búsqueda de intervalos y reutiliza fotogramas procesados al explorar el visor.
 
 ## Funciones
 
@@ -35,6 +35,10 @@ Editor de video local para Windows x64, con interfaz de escritorio WebView2, mot
 - Definir un rango de entrada y salida para exportar una parte del montaje en video o audio.
 - Guardar y abrir paquetes `.bloodcut` con el proyecto y todos los medios de la biblioteca, incluidos los derivados. También se pueden abrir proyectos JSON antiguos si sus medios siguen en la biblioteca local.
 - Crear proxies de video y audio a 540p o 720p para el visor. El modo automático los prepara al usar medios de alta resolución o frecuencia. La exportación siempre usa los medios originales.
+- Reutilizar fotogramas procesados con clave de color o HSL al volver a un punto del visor en pausa. La caché en memoria tiene un límite de 48 MiB y se puede vaciar desde «Reproducción y proxies».
+- Medir el procesamiento del visor con imágenes sintéticas 1080p y 4K desde el mismo panel. `npm run benchmark:timeline` compara búsquedas en una línea de tiempo sintética de 100 001 clips.
+- Durante la reproducción, consultar la frecuencia de actualización de la interfaz, el percentil 95 de sus intervalos y los fotogramas de video descartados que comunica el navegador.
+- Medir la decodificación con `npm run benchmark:media -- archivo.mp4` o generar muestras con `npm run benchmark:media -- --synthetic`. La medición usa FFmpeg y tres pasadas de hasta 60 fotogramas, incluidos los tiempos de inicio del proceso.
 - Configurar atajos de teclado y activar el cierre automático de huecos al eliminar clips en cada pista. Los cambios de montaje se pueden deshacer.
 - Activar pistas magnéticas para insertar, mover, recortar y eliminar clips desplazando los cortes siguientes. La guía de arrastre muestra el punto de inserción.
 - Ajustar tono, saturación y luminancia en ocho gamas de color, con vista previa y exportación local.
