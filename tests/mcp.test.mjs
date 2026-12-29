@@ -42,6 +42,13 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     assert.ok(list.result.tools.find(t=>t.name==='clip_settings').inputSchema.properties.settings.properties.layerEffectKeys);
     assert.ok(list.result.tools.find(t=>t.name==='clip_settings').inputSchema.properties.settings.properties.audioMix);
     for(const name of ['background_remove','background_clear','job_status','job_cancel','audio_detach','clip_link','clip_unlink'])assert.ok(list.result.tools.some(t=>t.name===name));
+    for(const name of ['adjustment_add','adjustment_update','adjustment_delete'])assert.ok(list.result.tools.some(t=>t.name===name));
+    const adjustment=await rpc('tools/call',{name:'adjustment_add',arguments:{id:'grade',settings:{startMs:0,endMs:1000,look:'mono'}}});
+    assert.ok(!adjustment.result.isError,JSON.stringify(adjustment));
+    const adjusted=await rpc('tools/call',{name:'adjustment_update',arguments:{id:'grade',settings:{brightness:20}}});
+    assert.equal(JSON.parse(adjusted.result.content[0].text).adjustments[0].brightness,20);
+    const removed=await rpc('tools/call',{name:'adjustment_delete',arguments:{id:'grade'}});
+    assert.ok(!removed.result.isError,JSON.stringify(removed));
     assert.equal(list.result.tools.find(t=>t.name==='project_inspect').annotations.readOnlyHint,true);
     assert.equal(list.result.tools.find(t=>t.name==='clip_delete').annotations.destructiveHint,true);
     const added=await rpc('tools/call',{name:'caption_add',arguments:{startMs:0,endMs:1000,text:'Hola MCP'}});

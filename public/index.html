@@ -295,6 +295,7 @@
       <button id="marker-add">＋ Marcador</button>
       <button id="add-video-track">＋ Vídeo</button>
       <button id="add-audio-track">＋ Audio</button>
+        <button id="add-adjustment">＋ Capa de ajuste</button>
       <span class="muted">Selecciona un clip o arrástralo en su pista</span>
       <label class="check-label"><input id="snap" type="checkbox" checked> Ajustar</label>
       <label class="zoom-control">Zoom <input id="timeline-zoom" type="range" min="1" max="8" step="1" value="1"></label>
@@ -430,6 +431,25 @@
   </div>
   <p id="curve-status" class="muted" role="status"></p>
   <div class="dialog-actions"><button type="button" id="curve-close">Cancelar</button><button type="button" id="curve-save" class="primary">Guardar curvas</button></div>
+</dialog>
+<dialog id="adjustment-dialog" aria-labelledby="adjustment-heading">
+  <h2 id="adjustment-heading" class="panel-title">Capa de ajuste</h2>
+  <p class="muted">Aplica color y desenfoque a las pistas de video situadas debajo.</p>
+  <form id="adjustment-form" class="inspector-fields">
+    <label>Nombre<input id="adjustment-name" maxlength="80" required></label>
+    <label>Pista<select id="adjustment-trackId"></select></label>
+    <label class="check-label"><input id="adjustment-enabled" type="checkbox"> Activar capa</label>
+    <label>Inicio (s)<input id="adjustment-startMs" type="number" min="0" step=".001" required></label>
+    <label>Final (s)<input id="adjustment-endMs" type="number" min=".001" step=".001" required></label>
+    <label>Estilo<select id="adjustment-look"><option value="normal">Original</option><option value="mono">Blanco y negro</option><option value="vivid">Vívido</option><option value="bright">Luminoso</option><option value="soft">Suave</option></select></label>
+    <label>Brillo<input id="adjustment-brightness" type="range" min="-100" max="100" step="1"></label>
+    <label>Contraste (%)<input id="adjustment-contrast" type="range" min="0" max="200" step="1"></label>
+    <label>Saturación (%)<input id="adjustment-saturation" type="range" min="0" max="200" step="1"></label>
+    <label>Desenfoque (%)<input id="adjustment-blur" type="range" min="0" max="100" step="1"></label>
+    <button type="button" id="adjustment-curves">Editar curvas de color</button>
+    <p id="adjustment-status" role="status" class="muted"></p>
+    <div class="dialog-actions"><button type="button" id="adjustment-delete">Eliminar</button><button type="button" id="adjustment-close">Cancelar</button><button class="primary" type="submit">Guardar capa</button></div>
+  </form>
 </dialog>
 <dialog id="layer-effects-dialog" aria-labelledby="layer-effects-heading">
   <h2 id="layer-effects-heading" class="panel-title">Efectos de capa</h2>

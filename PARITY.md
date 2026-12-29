@@ -1,15 +1,15 @@
 # Cobertura y próximas fases
 
-BloodCut busca cubrir la edición cotidiana de video corto con una interfaz y gráficos propios. La versión 0.22 no ofrece paridad completa con CapCut. La revisión toma como referencia las funciones descritas en las guías oficiales de [CapCut para PC](https://www.capcut.com/resource/how-to-use-capcut-on-pc) y del [editor de escritorio](https://www.capcut.com/tools/desktop-video-editor). Las funciones de CapCut pueden variar por plataforma y región.
+BloodCut busca cubrir la edición cotidiana de video corto con una interfaz y gráficos propios. La versión 0.23 no ofrece paridad completa con CapCut. La revisión toma como referencia las funciones descritas en las guías oficiales de [CapCut para PC](https://www.capcut.com/resource/how-to-use-capcut-on-pc) y del [editor de escritorio](https://www.capcut.com/tools/desktop-video-editor). Las funciones de CapCut pueden variar por plataforma y región.
 
-## Disponible en 0.22
+## Disponible en 0.23
 
 | Área | Alcance |
 | --- | --- |
 | Montaje | Pistas de video y audio, selección y movimiento de grupos, clips vinculados con edición sincronizada, bloqueo de pistas, recorte, división, duplicación, cierre manual o automático de huecos por pista, marcadores, historial y ajuste a bordes. Pistas magnéticas con guía de inserción, desplazamiento y recorte de clips. Visor de origen, inserción, sobrescritura y deslizamiento de contenido. Atajos configurables y navegación por fotogramas. |
 | Composición | Escala, posición y giro animados, interpolación suave, espejo, recorte, máscaras rectangulares, elípticas, poligonales y Bézier animables, suavizado, clave verde o azul, siete modos de mezcla, desenfoque, nitidez, viñeta y grano animables. Movimiento y escala visuales de clips y títulos, giro de clips desde el visor. |
 | Tiempo | Velocidad fija y curvas, inversión de video y audio, congelación y transiciones de disolución, barrido, deslizamiento, zoom, iris, aperturas centrales, giro y paso a negro o blanco. |
-| Imagen | Brillo, contraste, saturación, estilos básicos, curvas RGB, HSL selectivo en ocho gamas, estabilización local, reencuadre por movimiento y seguimiento guiado con referencias. Gráficos vinculados a la trayectoria. |
+| Imagen | Brillo, contraste, saturación, estilos básicos, curvas RGB, HSL selectivo en ocho gamas, capas de ajuste de color y desenfoque sobre pistas inferiores, estabilización local, reencuadre por movimiento y seguimiento guiado con referencias. Gráficos vinculados a la trayectoria. |
 | Fondo | Segmentación local U²-Net para imágenes y videos, resultado transparente reversible con audio, progreso y cancelación. |
 | Audio | Voz en off, separación de audio en pista independiente, volumen animado, ganancia, fundidos, normalización, atenuación de música según la voz, ecualizador de cinco bandas, panorama y compresor por clip. |
 | Texto y gráficos | Títulos animados, subtítulos manuales y SRT, fuentes Plex Sans, Serif y Mono, peso, alineación, contorno, sombra y fondo editables. Siete gráficos originales transformables. |

@@ -31,6 +31,7 @@ import {renderBackground} from './background-removal.mjs';
 import {audioMixFilters} from './public/audio-mix.js';
 import {rippleAfterRemoval} from './public/ripple.js';
 import {magneticPlace,magneticTrim,packTracks} from './public/magnetic.js';
+import {adjustmentDefaults,validAdjustment,adjustmentFilters,visualCompare} from './public/adjustments.js';
 const exec = promisify(execFile);
 const root = path.dirname(fileURLToPath(import.meta.url));
 const data = path.resolve(process.env.BLOODCUT_DATA || path.join(root,'.bloodcut'));
@@ -38,7 +39,7 @@ const mediaDir = path.join(data,'media');
 const projectFile = path.join(data,'project.json');
 const port = Number(process.env.BLOODCUT_PORT || 4317);
 const token = randomBytes(32).toString('hex');
-const initial = () => ({version:1,revision:0,media:[],tracks:[{id:'video-1',kind:'video',name:'Video 1'},{id:'audio-1',kind:'audio',name:'Audio 1'}],clips:[],captions:[],titles:[],markers:[]});
+const initial = () => ({version:1,revision:0,media:[],tracks:[{id:'video-1',kind:'video',name:'Video 1'},{id:'audio-1',kind:'audio',name:'Audio 1'}],clips:[],captions:[],titles:[],markers:[],adjustments:[]});
 function validTitle(t) {
   return t&&typeof t.text==='string'&&t.text.trim().length>0&&t.text.length<=500&&
     Number.isSafeInteger(t.startMs)&&Number.isSafeInteger(t.endMs)&&t.startMs>=0&&t.endMs>t.startMs&&
@@ -127,19 +128,34 @@ function refreshSubjectLinks(next,previous) {
 }
 async function save(next, remember=true, replaceProject=false) {
   validateClipLinks(next);
+  validateAdjustments(next);
   if(!replaceProject)next=refreshSubjectLinks(next,project);
   if(!replaceProject) {
     for(const track of project.tracks.filter(t=>t.locked)) {
       if(next.tracks.find(t=>t.id===track.id)?.locked===false)continue;
       const before=project.clips.filter(c=>c.trackId===track.id);
       const after=next.clips.filter(c=>c.trackId===track.id);
-      if(JSON.stringify(before)!==JSON.stringify(after))throw Error('La pista está bloqueada: '+track.name);
+      const oldAdjust=(project.adjustments||[]).filter(a=>a.trackId===track.id),newAdjust=(next.adjustments||[]).filter(a=>a.trackId===track.id);
+      if(JSON.stringify(before)!==JSON.stringify(after)||JSON.stringify(oldAdjust)!==JSON.stringify(newAdjust))throw Error('La pista está bloqueada: '+track.name);
     }
   }
   const temp=projectFile+'.tmp';
   await fsp.writeFile(temp,JSON.stringify(next,null,2)); await fsp.rename(temp,projectFile);
   if(remember) {history.push(project); if(history.length>100) history.shift(); future.length=0;}
   project=next; return project;
+}
+function validateAdjustments(p) {
+  if(p.adjustments==null)return;
+  if(!Array.isArray(p.adjustments)||p.adjustments.length>500)throw Error('Capas de ajuste inválidas');
+  const ids=new Set();
+  for(const a of p.adjustments) {
+    if(!validAdjustment(a)||ids.has(a.id)||p.clips.some(c=>c.id===a.id)||!p.tracks.some(t=>t.id===a.trackId&&t.kind==='video'&&!t.magnetic))
+      throw Error('Capa de ajuste inválida');
+    ids.add(a.id);
+    if(p.adjustments.some(b=>b!==a&&b.trackId===a.trackId&&b.startMs<a.endMs&&b.endMs>a.startMs)||
+      p.clips.some(c=>c.trackId===a.trackId&&c.startMs<a.endMs&&c.startMs+duration(c)>a.startMs))
+      throw Error('La capa de ajuste se superpone en su pista');
+  }
 }
 function linkedClips(input,ids) {
   const selected=new Set(ids),links=new Set(input.clips.filter(c=>selected.has(c.id)&&c.linkId).map(c=>c.linkId));
@@ -216,6 +232,31 @@ async function command(c) {
     if(c.expectedRevision!=null && c.expectedRevision!==project.revision) throw Error('Conflicto de revisión. Recarga el proyecto.');
     if(c.type==='undo') {if(!history.length) throw Error('No hay cambios para deshacer'); const prev=history.pop(); future.push(project); return save({...prev,revision:project.revision+1},false,true);}
     if(c.type==='redo') {if(!future.length) throw Error('No hay cambios para rehacer'); const next=future.pop(); history.push(project); return save({...next,revision:project.revision+1},false,true);}
+    if(['addAdjustment','updateAdjustment','deleteAdjustment'].includes(c.type)) {
+      const adjustments=project.adjustments||[];
+      if(c.type==='deleteAdjustment') {
+        if(!adjustments.some(a=>a.id===c.id))throw Error('Capa no encontrada');
+        return save({...project,revision:project.revision+1,adjustments:adjustments.filter(a=>a.id!==c.id)});
+      }
+      const fields=['name','enabled','look','brightness','contrast','saturation','blur','colorCurves','startMs','endMs','trackId'];
+      if(!c.settings||typeof c.settings!=='object'||Array.isArray(c.settings)||Object.keys(c.settings).some(k=>!fields.includes(k)))
+        throw Error('Ajustes de capa inválidos');
+      let next=project,layer;
+      if(c.type==='addAdjustment') {
+        const id=c.id??randomUUID();
+        if(typeof id!=='string'||!id||adjustments.some(a=>a.id===id))throw Error('Identificador de capa inválido');
+        layer={...adjustmentDefaults(),...c.settings,id};
+        if(!layer.trackId) {
+          const track={id:randomUUID(),kind:'video',name:'Capas de ajuste',role:'adjustments'};
+          next={...next,tracks:[...next.tracks,track]};layer.trackId=track.id;
+        }
+      } else {
+        const old=adjustments.find(a=>a.id===c.id);if(!old)throw Error('Capa no encontrada');
+        layer={...old,...c.settings};
+      }
+      return save({...next,revision:project.revision+1,adjustments:c.type==='addAdjustment'?[...adjustments,layer]:
+        adjustments.map(a=>a.id===layer.id?layer:a)});
+    }
     if(c.type==='linkClips'||c.type==='unlinkClips') {
       if(!Array.isArray(c.clipIds)||!c.clipIds.length||c.clipIds.length>200||
         new Set(c.clipIds).size!==c.clipIds.length||c.clipIds.some(id=>!project.clips.some(x=>x.id===id)))
@@ -1159,7 +1200,7 @@ async function exportVideo(options={}) {
       vf+=',setpts=PTS+'+start+'/TB';
       const zoom=transitionScale(settings,start);
       if(clip.keyframes?.length||zoom) {const s='('+curve(clip.keyframes,'scale',start,1)+')'+(zoom?'*'+zoom:'');vf+=",scale=w='max(2,trunc("+width+"*("+s+")/2)*2)':h='max(2,trunc("+height+"*("+s+")/2)*2)':eval=frame";}
-      filters.push(vf+'[v'+n+']');videos.push({n,start,end,keyframes:clip.keyframes,blendMode:settings.blendMode,settings});
+      filters.push(vf+'[v'+n+']');videos.push({n,id:clip.id,trackId:clip.trackId,startMs:clip.startMs,start,end,keyframes:clip.keyframes,blendMode:settings.blendMode,settings});
     }
     if(m.hasAudio&&!settings.muted&&!track?.muted&&(settings.volumePct>0||clip.volumeKeyframes?.some(k=>k.volumePct>0))) {
       let af=clip.speedCurve?rampAudio(filters,n,clip)+'anull':'['+n+':a]aresample=48000,asetpts=PTS-STARTPTS'+tempoFilters(speed(clip));
@@ -1211,8 +1252,22 @@ async function exportVideo(options={}) {
   if(audioOnly&&!audios.length)throw Error('No hay audio activo para exportar');
   if(!audioOnly) {
   for(const text of [...(snapshot.captions||[]),...(snapshot.titles||[])])totalDuration=Math.max(totalDuration,text.endMs/1000);
+  for(const a of snapshot.adjustments||[])totalDuration=Math.max(totalDuration,a.endMs/1000);
   filters.unshift('color=c=black:s='+width+'x'+height+':r='+fps+':d='+totalDuration+'[base]');
-  let last='base';for(const v of videos){const next='o'+v.n;let pos='';
+  const order=new Map(snapshot.tracks.map((t,i)=>[t.id,i]));
+  const adjustments=(snapshot.adjustments||[]).filter(a=>a.enabled&&!snapshot.tracks.find(t=>t.id===a.trackId)?.hidden)
+    .map(a=>({...a,adjustment:true}));
+  let last='base';for(const v of [...videos,...adjustments].sort((a,b)=>visualCompare(order,a,b))){
+    if(v.adjustment) {
+      const filter=adjustmentFilters(v,width,height);
+      if(!filter)continue;
+      const k=adjustments.indexOf(v),next='adjustout'+k;
+      filters.push('['+last+']format=yuv420p,split=2[adjustbase'+k+'][adjustsrc'+k+']');
+      filters.push('[adjustsrc'+k+']'+filter+',format=yuv420p[adjustfx'+k+']');
+      filters.push("[adjustbase"+k+"][adjustfx"+k+"]blend=all_expr='if(between(T,"+v.startMs/1000+","+v.endMs/1000+"),B,A)':shortest=1["+next+"]");
+      last=next;continue;
+    }
+    const next='o'+v.n;let pos='';
     if(v.keyframes?.length||((v.settings.fadeInMs||0)>0&&(isSlide(v.settings.transitionType)||hasScaleMotion(v.settings.transitionType)))) {
       const x=curve(v.keyframes,'x',v.start,0),y=curve(v.keyframes,'y',v.start,0),offset=slideOffset(v.settings,v.start);
       pos="x='(W-w)/2+W*(("+x+")+ ("+offset.x+"))':y='(H-h)/2+H*(("+y+")+ ("+offset.y+"))':";

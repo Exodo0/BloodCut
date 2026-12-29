@@ -9,6 +9,7 @@ import net from 'node:net';
 import {fileURLToPath} from 'node:url';
 import {defaultHsl} from '../public/hsl.js';
 import {bezierFromPoints} from '../public/bezier.js';
+import {defaultCurves} from '../public/color-curves.js';
 import fsSync from 'node:fs';
 import {ZipFile} from 'yazl';
 
@@ -142,6 +143,52 @@ test('Los clips vinculados se mueven, recortan y dividen juntos de forma atómic
     p=await cmd({type:'undo'});assert.equal(p.clips.length,4);
     const independent=p.clips.filter(c=>!c.linkId);
     assert.equal((await request(s,'/api/command',{type:'linkClips',clipIds:independent.map(c=>c.id)})).status,400);
+  }finally{await cleanup(s,dir);}
+});
+
+test('Las capas de ajuste afectan solo las pistas inferiores durante su intervalo', {timeout:120000},async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-adjust-'));let s;
+  try {
+    const ff=process.env.FFMPEG||'ffmpeg';
+    for(const [name,color,d] of [['red','red',2],['blue','blue',.5]]) {
+      await exec(ff,['-v','error','-f','lavfi','-i','color='+color+':s=160x90:r=24:d='+d,'-c:v','libx264','-pix_fmt','yuv420p',path.join(dir,name+'.mp4')]);
+    }
+    s=await startServer(dir);
+    const cmd=async c=>{const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
+    const upload=async name=>{
+      const r=await fetch(s.url+'/api/import?name='+name+'.mp4',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(path.join(dir,name+'.mp4'))});
+      assert.equal(r.status,200);return r.json();
+    };
+    const red=await upload('red'),blue=await upload('blue');
+    await cmd({type:'setCanvas',canvas:'landscape'});
+    await cmd({type:'addClip',clip:{id:'red',mediaId:red.id,trackId:'video-1',startMs:0,inMs:0,outMs:2000}});
+    let p=await cmd({type:'addAdjustment',id:'grade',settings:{startMs:500,endMs:1500,look:'mono'}});
+    const grade=p.adjustments[0];assert.equal(grade.id,'grade');
+    p=await cmd({type:'addTrack',kind:'video'});const top=p.tracks.at(-1).id;
+    await cmd({type:'addClip',clip:{id:'blue',mediaId:blue.id,trackId:top,startMs:1000,inMs:0,outMs:500}});
+    assert.equal((await request(s,'/api/command',{type:'updateAdjustment',id:'grade',settings:{endMs:400}})).status,400);
+    assert.equal((await request(s,'/api/command',{type:'updateAdjustment',id:'grade',settings:{trackId:'video-1'}})).status,400);
+    await cmd({type:'setTrack',trackId:grade.trackId,muted:false,hidden:false,locked:true});
+    assert.equal((await request(s,'/api/command',{type:'deleteAdjustment',id:'grade'})).status,400);
+    await cmd({type:'setTrack',trackId:grade.trackId,muted:false,hidden:false,locked:false});
+    const render=await request(s,'/api/export',{resolution:720,fps:24,quality:'small'});assert.equal(render.status,200);
+    let job;for(let i=0;i<1000;i++){job=(await request(s,'/api/jobs/'+render.value.id)).value;if(job.status!=='running')break;await delay(100);}
+    assert.equal(job.status,'complete',job.error);
+    const out=path.join(dir,'grade.mp4');await fs.writeFile(out,Buffer.from(await (await fetch(s.url+job.download)).arrayBuffer()));
+    const pixel=async t=>(await exec(ff,['-v','error','-ss',String(t),'-i',out,'-frames:v','1','-vf','crop=2:2:iw/2:ih/2,format=rgb24','-f','rawvideo','pipe:1'],{encoding:'buffer'})).stdout.subarray(0,3);
+    const before=await pixel(.2),graded=await pixel(.75),above=await pixel(1.2),after=await pixel(1.8);
+    assert.ok(before[0]>before[1]+100);assert.ok(Math.max(...graded)-Math.min(...graded)<12,JSON.stringify([...graded]));
+    assert.ok(above[2]>above[0]+100,JSON.stringify([...above]));assert.ok(after[0]>after[1]+100);
+    const curves=defaultCurves();curves.master[0].y=80;
+    await cmd({type:'updateAdjustment',id:'grade',settings:{look:'normal',colorCurves:curves,blur:20}});
+    const rerender=await request(s,'/api/export',{resolution:720,fps:24,quality:'small'});
+    for(let i=0;i<1000;i++){job=(await request(s,'/api/jobs/'+rerender.value.id)).value;if(job.status!=='running')break;await delay(100);}
+    assert.equal(job.status,'complete',job.error);
+    await fs.writeFile(out,Buffer.from(await (await fetch(s.url+job.download)).arrayBuffer()));
+    const curved=await pixel(.75);assert.ok(curved[1]>before[1]+35,JSON.stringify([...curved]));
+    p=await cmd({type:'updateAdjustment',id:'grade',settings:{enabled:false}});assert.equal(p.adjustments[0].enabled,false);
+    p=await cmd({type:'deleteAdjustment',id:'grade'});assert.equal(p.adjustments.length,0);
+    p=await cmd({type:'undo'});assert.equal(p.adjustments.length,1);
   }finally{await cleanup(s,dir);}
 });
 test('API requires authentication, validates captions and rejects stale revisions', async () => {

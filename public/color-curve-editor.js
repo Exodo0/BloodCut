@@ -2,6 +2,7 @@ import {channels,defaultCurves,identityCurve,curveSegments,curveValue} from './c
 export function setupColorCurves({getClip,save}) {
   const $=id=>document.getElementById(id),dialog=$('color-curves-dialog'),graph=$('color-curve-graph'),ns='http://www.w3.org/2000/svg';
   let curves=defaultCurves(),channel='master',selected=0,drag=null;
+  let saveCurrent=save;
   const node=(tag,attrs)=>{const n=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);return n;};
   function render() {
     const points=curves[channel],segments=curveSegments(points);graph.replaceChildren();
@@ -27,11 +28,13 @@ export function setupColorCurves({getClip,save}) {
     old.x=i===0?0:i===a.length-1?255:Math.max(a[i-1].x+1,Math.min(a[i+1].x-1,p.x));
     old.y=Math.max(0,Math.min(255,p.y));render();
   }
-  $('color-curves-open').onclick=()=>{
-    const clip=getClip();if(!clip)return;
+  function open(clip,handler=save) {
+    if(!clip)return;
+    saveCurrent=handler;
     curves=structuredClone(clip.colorCurves||defaultCurves());channel='master';selected=0;$('curve-channel').value=channel;
     render();dialog.showModal();graph.focus();
-  };
+  }
+  $('color-curves-open').onclick=()=>open(getClip());
   graph.tabIndex=0;
   graph.onpointerdown=e=>{
     if(e.button!==0)return;
@@ -61,6 +64,7 @@ export function setupColorCurves({getClip,save}) {
   $('curve-close').onclick=()=>dialog.close();
   $('curve-save').onclick=async()=>{
     const value=JSON.stringify(curves)===JSON.stringify(defaultCurves())?null:structuredClone(curves);
-    if(await save(value))dialog.close();
+    if(await saveCurrent(value))dialog.close();
   };
+  return open;
 }

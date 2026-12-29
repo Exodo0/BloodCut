@@ -29,6 +29,8 @@ import {TimelineIndex} from './timeline-index.js';
 import {transitionMotion,shapePreview} from './transitions.js';
 import {setupShortcuts} from './shortcuts.js';
 import {magneticPlace} from './magnetic.js';
+import {adjustmentCss,visualCompare} from './adjustments.js';
+import {setupAdjustmentEditor} from './adjustment-editor.js';
 const $ = id => document.getElementById(id);
 const titleType=setupTypographyFields('title'),captionType=setupTypographyFields('caption');
 $('title-color').onchange=()=>{$('title-custom-color-row').hidden=$('title-color').value!=='custom';};
@@ -42,6 +44,8 @@ const el = (tag, cls, text) => {
 let token = '', project = null, selected = null, position = 0, playing = false;
 let hslPreview=null;
 let layerPreview=null;
+let adjustmentDraft=null,openAdjustment=null;
+const adjustmentOverlays=new Map();
 let audioMixPreview=null;
 let visualEditor=null,visualDraft=null,visualTitleId=null;
 const clipHsl=c=>hslPreview?.id===c.id?hslPreview.settings:c.hsl;
@@ -105,7 +109,7 @@ function indexProject() {
   indexOwner=project;mediaIndex=new Map((project?.media||[]).map(m=>[m.id,m]));
   trackIndex=new Map((project?.tracks||[]).map(t=>[t.id,t]));trackOrder=new Map((project?.tracks||[]).map((t,i)=>[t.id,i]));
   timelineIndex=new TimelineIndex(project?.clips||[]);
-  projectEnd=Math.max(timelineIndex.end,...(project?.captions||[]).map(c=>c.endMs),...(project?.titles||[]).map(c=>c.endMs),...(project?.markers||[]).map(c=>c.timeMs));
+  projectEnd=Math.max(timelineIndex.end,...(project?.captions||[]).map(c=>c.endMs),...(project?.titles||[]).map(c=>c.endMs),...(project?.markers||[]).map(c=>c.timeMs),...(project?.adjustments||[]).map(c=>c.endMs));
 }
 const uid = () => crypto.randomUUID();
 const status = message => { $('status').textContent = message; };
@@ -287,9 +291,14 @@ function renderTracks() {
       const raw = Math.round((e.clientX-lane.getBoundingClientRect().left)/lane.clientWidth*scale);
       const mid = e.dataTransfer.getData('application/bloodcut-media');
       const cid = e.dataTransfer.getData('application/bloodcut-clip');
+      const aid = e.dataTransfer.getData('application/bloodcut-adjustment');
       const offset=Number(e.dataTransfer.getData('application/bloodcut-offset')||0);
       const at=snapTime(raw-offset,cid,e.altKey);
-      if (mid) addMedia(mid,t.id,at).catch(fail);
+      if(aid) {
+        const a=project.adjustments?.find(x=>x.id===aid);
+        if(a)command('updateAdjustment',{id:aid,settings:{trackId:t.id,startMs:at,endMs:at+a.endMs-a.startMs}});
+      }
+      else if (mid) addMedia(mid,t.id,at).catch(fail);
       else if (cid) {
         const ids=JSON.parse(e.dataTransfer.getData('application/bloodcut-group')||'[]');
         if(ids.length>1)command('moveGroup',{clipIds:ids,anchorId:cid,trackId:t.id,startMs:at});
@@ -333,6 +342,22 @@ function renderTracks() {
       clip.addEventListener('click',select);
       clip.addEventListener('keydown',e => {if (e.key === 'Enter') select(e);});
       lane.append(clip);
+    }
+    for(const a of (project.adjustments||[]).filter(a=>a.trackId===t.id)) {
+      const block=el('div','clip adjustment-clip',a.name);
+      block.style.setProperty('--clip-start',a.startMs/scale*100+'%');
+      block.style.setProperty('--clip-width',(a.endMs-a.startMs)/scale*100+'%');
+      block.title='Capa de ajuste · '+a.name+(a.enabled?'':' · Desactivada');
+      block.tabIndex=t.locked?-1:0;block.draggable=!t.locked;
+      const edit=()=>{if(!t.locked){seek(a.startMs);openAdjustment?.(a);}};
+      block.onclick=edit;block.onkeydown=e=>{if(e.key==='Enter')edit();};
+      block.ondragstart=e=>{
+        const offset=Math.round((e.clientX-block.getBoundingClientRect().left)/lane.clientWidth*scale);
+        dragContext={clipId:a.id,offset};
+        e.dataTransfer.setData('application/bloodcut-adjustment',a.id);
+        e.dataTransfer.setData('application/bloodcut-offset',String(offset));
+      };
+      lane.append(block);
     }
     row.append(label,lane); container.append(row);
   }
@@ -523,10 +548,16 @@ function syncMedia() {
   const active = timelineIndex.active(position).filter(c=>!track(c)?.hidden);
   const visible = active.filter(c => track(c)?.kind === 'video' && media(c.mediaId)?.hasVideo)
     .sort((a,b)=>trackOrder.get(a.trackId)-trackOrder.get(b.trackId)||a.startMs-b.startMs);
+  const order=new Map(trackOrder);order.set('__adjustment',project.tracks.length);
+  const layers=(project.adjustments||[]).filter(a=>a.id!==adjustmentDraft?.id);
+  if(adjustmentDraft)layers.push({...adjustmentDraft,trackId:adjustmentDraft.trackId||'__adjustment'});
+  const activeAdjustments=layers.filter(a=>a.enabled&&!track(a)?.hidden&&position>=a.startMs&&position<a.endMs);
+  const visualOrder=[...visible,...activeAdjustments].sort((a,b)=>visualCompare(order,a,b));
+  const z=new Map(visualOrder.map((c,i)=>[c.id,i*2+2]));
   const upcoming=timelineIndex.upcoming(position,2000).filter(c=>!track(c)?.hidden&&track(c)?.kind==='video'&&media(c.mediaId)?.hasVideo&&!media(c.mediaId)?.hasImage);
   proxyController.ensure([...visible,...upcoming.slice(0,3)].map(c=>c.stabilizedId||c.mediaId));
   const wantedVideos=new Set();
-  for(const [index,original] of visible.entries()) {
+  for(const original of visible) {
     const c=visualDraft?.type==='clip'&&visualDraft.value.id===original.id?visualDraft.value:original;
     wantedVideos.add(c.id);
     const previewId=media(c.stabilizedId)?.derivedFrom===c.mediaId?c.stabilizedId:c.mediaId;
@@ -542,7 +573,7 @@ function syncMedia() {
     }
     const entry=videos.get(c.id),{layer,video}=entry;
     if(entry.url!==previewUrl){entry.mediaId=previewId;entry.url=previewUrl;video.src=previewUrl;}
-    layer.style.zIndex=String(index*2+2);
+    layer.style.zIndex=String(z.get(c.id));
     const keys=(c.keyframes||[]).slice().sort((a,b)=>a.timeMs-b.timeMs);
     const elapsed=position-c.startMs;
     const before=keys.filter(k=>k.timeMs<=elapsed).at(-1) || keys[0];
@@ -556,7 +587,7 @@ function syncMedia() {
     layer.style.opacity=String(fadeLevel(c,elapsed)*motion.enter);
     if(motion.dip) {
       if(!entry.dip){entry.dip=el('div','transition-dip');$('preview-layers').append(entry.dip);}
-      entry.dip.style.zIndex=String(index*2+1);entry.dip.style.background=motion.dip.color;entry.dip.style.opacity=String(motion.dip.opacity);
+      entry.dip.style.zIndex=String(z.get(c.id)-1);entry.dip.style.background=motion.dip.color;entry.dip.style.opacity=String(motion.dip.opacity);
     } else if(entry.dip){entry.dip.remove();entry.dip=null;}
     layer.style.mixBlendMode=c.blendMode||'normal';
     const effects=layerEffectsAt(layerPreview?.id===c.id?{...c,...layerPreview.settings}:c,elapsed);
@@ -598,6 +629,15 @@ function syncMedia() {
   for(const [id,{layer,video,dip,effectFilter}] of videos)if(!wantedVideos.has(id)){
     if(video.tagName==='VIDEO')previewCache.release(video);layer.remove();dip?.remove();effectFilter?.destroy();videos.delete(id);
   }
+  const wantedAdjustments=new Set();
+  for(const a of activeAdjustments) {
+    wantedAdjustments.add(a.id);
+    let overlay=adjustmentOverlays.get(a.id);
+    if(!overlay){overlay=el('div','preview-adjustment');$('preview-layers').append(overlay);adjustmentOverlays.set(a.id,overlay);}
+    overlay.style.zIndex=String(z.get(a.id));
+    overlay.style.backdropFilter=adjustmentCss(a,$('preview-layers').clientWidth,$('preview-layers').clientHeight);
+  }
+  for(const [id,overlay] of adjustmentOverlays)if(!wantedAdjustments.has(id)){overlay.remove();adjustmentOverlays.delete(id);}
   previewCache.update(upcoming.slice(0,3).map(c=>({id:c.id,url:proxyController.url(c.stabilizedId||c.mediaId),time:c.inMs/1000})));
   $('preview-empty').hidden=!!visible.length;
   const wanted = new Set();
@@ -769,7 +809,9 @@ setupPolygonEditor({
 setupBezierEditor({getClip:()=>project?.clips.find(c=>c.id===selected),getCanvas:()=>canvases[project.canvas]||canvases.vertical,
   getSource:c=>videos.get(c.id)?.video,getPosition:()=>position,seekTo:ms=>{stop();seek(ms);},
   save:(id,settings)=>command('setClipSettings',{clipId:id,settings})});
-setupColorCurves({getClip:()=>project?.clips.find(c=>c.id===selected),save:curves=>command('setClipSettings',{clipId:selected,settings:{colorCurves:curves}})});
+const openCurves=setupColorCurves({getClip:()=>project?.clips.find(c=>c.id===selected),save:curves=>command('setClipSettings',{clipId:selected,settings:{colorCurves:curves}})});
+openAdjustment=setupAdjustmentEditor({getProject:()=>project,getPosition:()=>position,command,openCurves,
+  preview:draft=>{adjustmentDraft=draft;if(project)syncMedia();}});
 setupLayerEffectEditor({getClip:()=>{const c=project?.clips.find(c=>c.id===selected);return c&&{...c,timelineDuration:duration(c)};},
   getPosition:()=>position,seekTo:ms=>{stop();seek(ms);},preview:(id,settings)=>{layerPreview=id?{id,settings}:null;syncMedia();},
   save:(id,settings)=>command('setClipSettings',{clipId:id,settings})});
