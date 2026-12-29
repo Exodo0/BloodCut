@@ -57,6 +57,70 @@ async function cleanup(s, dir) {
   await fs.rm(dir, {recursive: true, force: true, maxRetries: 5, retryDelay: 100});
 }
 
+test('Sincronización por audio mueve los ángulos y permite deshacer',{timeout:120000,skip:!fsSync.existsSync(path.join(root,'blood','bloodcut-engine.exe'))},async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-sync-'));let s;
+  try {
+    const file=path.join(dir,'noise.mp4');
+    await exec(process.env.FFMPEG||'ffmpeg',['-v','error','-f','lavfi','-i','color=blue:s=160x90:r=25:d=3',
+      '-f','lavfi','-i','anoisesrc=color=pink:seed=123:duration=3','-c:v','libx264','-pix_fmt','yuv420p','-c:a','aac','-shortest',file]);
+    s=await startServer(dir);
+    const cmd=async c=>{const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
+    const r=await fetch(s.url+'/api/import?name=noise.mp4',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(file)});
+    assert.equal(r.status,200);const m=await r.json();
+    const p=await cmd({type:'addTrack',kind:'video'}),track=p.tracks.at(-1).id;
+    await cmd({type:'addClip',clip:{id:'a',mediaId:m.id,trackId:'video-1',startMs:0,inMs:0,outMs:3000}});
+    await cmd({type:'addClip',clip:{id:'b',mediaId:m.id,trackId:track,startMs:0,inMs:1000,outMs:3000}});
+    const synced=await cmd({type:'syncAudio',clipIds:['a','b']});
+    assert.equal(synced.clips.find(c=>c.id==='a').startMs,0);
+    assert.ok(Math.abs(synced.clips.find(c=>c.id==='b').startMs-1000)<=2);
+    const undone=await cmd({type:'undo'});assert.equal(undone.clips.find(c=>c.id==='b').startMs,0);
+  } finally {await cleanup(s,dir);}
+});
+
+test('Montaje multicámara exporta los ángulos y un audio continuo, con deshacer',{timeout:120000,skip:!fsSync.existsSync(path.join(root,'blood','bloodcut-engine.exe'))},async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-multicam-'));let s;
+  try {
+    const ff=process.env.FFMPEG||'ffmpeg';s=await startServer(dir);
+    const cmd=async c=>{const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
+    await cmd({type:'setCanvas',canvas:'custom',canvasSize:{width:320,height:180}});
+    const tracks=await cmd({type:'addTrack',kind:'video',name:'Ángulo B'}),bTrack=tracks.tracks.at(-1).id;
+    for(const [color,hz,seconds,trackId,id,startMs] of [['red',440,1.5,'video-1','a',0],['green',880,1,bTrack,'b',250]]) {
+      const file=path.join(dir,color+'.mp4');
+      await exec(ff,['-v','error','-f','lavfi','-i',`color=${color}:s=320x180:r=30:d=${seconds}`,
+        '-f','lavfi','-i',`sine=frequency=${hz}:duration=${seconds}`,'-c:v','libx264','-pix_fmt','yuv420p','-c:a','aac','-shortest',file]);
+      const r=await fetch(s.url+'/api/import?name='+color+'.mp4',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(file)});
+      assert.equal(r.status,200);const m=await r.json();
+      await cmd({type:'addClip',clip:{id,mediaId:m.id,trackId,startMs,inMs:0,outMs:seconds*1000}});
+    }
+    const before=(await request(s,'/api/state')).value;
+    const state=await cmd({type:'multicamCut',expectedRevision:before.revision,clipIds:['a','b'],audioClipId:'b',
+      cuts:[{timeMs:250,clipId:'a'},{timeMs:750,clipId:'b'}]});
+    assert.equal(state.revision,before.revision+1);
+    assert.equal(state.clips.filter(c=>c.trackId==='video-1'&&c.muted).length,2);
+    assert.equal(state.clips.filter(c=>state.tracks.find(t=>t.id===c.trackId)?.name==='Audio multicámara').length,1);
+    const render=async(options,name)=>{
+      const r=await request(s,'/api/export',{resolution:'canvas',...options});assert.equal(r.status,200,JSON.stringify(r.value));
+      let job;for(let i=0;i<600;i++){job=(await request(s,'/api/jobs/'+r.value.id)).value;if(job.status!=='running')break;await delay(100);}
+      assert.equal(job.status,'complete',job.error);const file=path.join(dir,name);
+      await fs.writeFile(file,Buffer.from(await (await fetch(s.url+job.download)).arrayBuffer()));return file;
+    };
+    for(const [ms,red] of [[100,true],[400,true],[900,false],[1300,true]]) {
+      const file=await render({format:'png',frameMs:ms},ms+'.png');
+      const rgb=(await exec(ff,['-v','error','-i',file,'-vf','scale=1:1,format=rgb24','-frames:v','1','-f','rawvideo','pipe:1'],{encoding:'buffer'})).stdout;
+      assert.ok(red?rgb[0]>150&&rgb[1]<80:rgb[1]>70&&rgb[0]<80,`Fotograma ${ms}: ${[...rgb]}`);
+    }
+    const wav=await render({format:'wav'},'master.wav');
+    const pcm=(await exec(ff,['-v','error','-i',wav,'-ac','1','-ar','8000','-f','s16le','pipe:1'],{encoding:'buffer'})).stdout;
+    function energy(hz,ms) {
+      let re=0,im=0;for(let i=0;i<1600;i++){const v=pcm.readInt16LE((Math.round(ms*8)+i)*2),phase=2*Math.PI*hz*i/8000;
+        re+=v*Math.cos(phase);im+=v*Math.sin(phase);}return Math.hypot(re,im);
+    }
+    assert.ok(energy(880,400)>energy(440,400)*5,'El audio maestro debe continuar sobre el primer ángulo');
+    assert.ok(energy(880,900)>energy(440,900)*5,'El audio maestro debe continuar después del corte');
+    const undone=await cmd({type:'undo'});assert.deepEqual(undone.clips,before.clips);assert.deepEqual(undone.tracks,before.tracks);
+  } finally {await cleanup(s,dir);}
+});
+
 test('Los compuestos conservan transparencia, audio, fuentes y se pueden desagrupar',{timeout:120000},async()=>{
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-compound-'));let s;
   try {

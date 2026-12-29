@@ -62,6 +62,8 @@ import {validWordHighlight,makeWordHighlight,scaleWordHighlight} from './public/
 import {captionWordsAss} from './caption-words-ass.mjs';
 import {parseWebVttDocument,validWebVttMetadata,validWebVttBlocks} from './public/webvtt.js';
 import {validCompoundLibrary,planCompound,unpackCompound,editCompoundDefinition} from './public/compound-clips.js';
+import {planMulticam} from './public/multicam.js';
+import {syncClipsByAudio} from './audio-sync.mjs';
 import {createFilmFrameCache} from './film-frame.mjs';
 import {createProjectRecovery,validProjectId,readableProject} from './project-recovery.mjs';
 import {createExportQueue} from './export-queue.mjs';
@@ -468,6 +470,40 @@ async function command(c) {
     if(c.type==='setWorkRange') {
       if(c.range!=null&&!validWorkRange(c.range,timelineExtent(project)))throw Error('Rango de trabajo inválido');
       return save({...project,revision:project.revision+1,workRange:c.range?{startMs:c.range.startMs,endMs:c.range.endMs}:null});
+    }
+    if(c.type==='syncAudio') {
+      const next=await syncClipsByAudio(project,c.clipIds);
+      return save({...next,revision:project.revision+1});
+    }
+    if(c.type==='multicamCut') {
+      const plan=planMulticam(project,c.clipIds,c.cuts,c.audioClipId??null);
+      let next=project;
+      async function makePart(part) {
+        const original=project.clips.find(x=>x.id===part.clipId),id=randomUUID();
+        next={...next,clips:[...next.clips,{...structuredClone(original),id}]};
+        if(part.inMs!==original.inMs||part.outMs!==original.outMs)
+          next=await trimProject(next,{clipId:id,inMs:part.inMs,outMs:part.outMs,startMs:part.startMs});
+        else next={...next,clips:next.clips.map(x=>x.id===id?{...x,startMs:part.startMs}:x)};
+        return id;
+      }
+      for(const part of plan.outside)await makePart(part);
+      for(const part of plan.video) {
+        const id=await makePart(part);
+        next={...next,clips:next.clips.map(x=>x.id===id?{...x,trackId:plan.target,muted:true}:x)};
+      }
+      if(plan.audio) {
+        const id=await makePart(plan.audio),source=next.clips.find(x=>x.id===id);
+        const originalTrack=project.tracks.find(t=>t.id===source.trackId);
+        const track={id:randomUUID(),kind:'audio',name:'Audio multicámara',...(originalTrack.audio?{audio:structuredClone(originalTrack.audio)}:{})};
+        const s=clipDefaults(source),medium=project.media.find(m=>m.id===source.mediaId);
+        const audio={id,mediaId:source.mediaId,trackId:track.id,startMs:source.startMs,inMs:source.inMs,outMs:source.outMs,
+          label:'Audio · '+medium.name,speedPct:s.speedPct,speedCurve:s.speedCurve,volumePct:s.volumePct,gainDb:s.gainDb,
+          audioMix:s.audioMix,audioMixKeys:s.audioMixKeys,fadeInMs:0,fadeOutMs:0,audioTailMs:0,
+          audioFadeInCurve:s.audioFadeInCurve,audioFadeOutCurve:s.audioFadeOutCurve,muted:false,
+          volumeKeyframes:source.volumeKeyframes||[],duckKeyframes:source.duckKeyframes||[]};
+        next={...next,tracks:[...next.tracks,track],clips:next.clips.map(x=>x.id===id?audio:x)};
+      }
+      return save({...next,revision:project.revision+1,clips:next.clips.filter(x=>!c.clipIds.includes(x.id))});
     }
     if(c.type==='unpackCompound') {
       const wrapper=project.clips.find(x=>x.id===c.clipId);

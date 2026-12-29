@@ -354,7 +354,10 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     const exportedVtt=await rpc('tools/call',{name:'caption_export_vtt',arguments:{}});
     assert.match(JSON.parse(exportedVtt.result.content[0].text).text,/<b>Hola VTT<\/b>/);
     assert.equal(list.result.tools.find(t=>t.name==='caption_export_vtt').annotations.readOnlyHint,true);
-    for(const name of ['compound_create','compound_edit','compound_unpack'])assert.ok(list.result.tools.some(t=>t.name===name));
+    for(const name of ['compound_create','compound_edit','compound_unpack','multicam_cut','clips_sync_audio'])assert.ok(list.result.tools.some(t=>t.name===name));
+    assert.equal(list.result.tools.find(t=>t.name==='multicam_cut').annotations.destructiveHint,true);
+    const invalidSync=await rpc('tools/call',{name:'clips_sync_audio',arguments:{clipIds:['missing-a','missing-b']}});
+    assert.equal(invalidSync.result.isError,true);
     const local=async body=>{const r=await fetch(base+'/api/command',{method:'POST',headers:{...headers,'content-type':'application/json'},body:JSON.stringify(body)});assert.equal(r.status,200,await r.clone().text());return r.json();};
     await local({type:'setCanvas',canvas:'custom',canvasSize:{width:320,height:180}});
     const tracks=await local({type:'addTrack',kind:'video',name:'Compuestos MCP'}),track=tracks.tracks.at(-1).id;
@@ -367,6 +370,13 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     assert.ok(!edited.result.isError,JSON.stringify(edited));await waitCompound(JSON.parse(edited.result.content[0].text).id);
     const unpacked=await rpc('tools/call',{name:'compound_unpack',arguments:{clipId:created.result.clipId}});
     assert.ok(!unpacked.result.isError,JSON.stringify(unpacked));
+    const extra=await local({type:'addTrack',kind:'video',name:'Multicámara MCP'}),extraTrack=extra.tracks.at(-1).id;
+    await local({type:'addClip',clip:{id:'multi-mcp-a',mediaId:medium.id,trackId:track,startMs:2000,inMs:0,outMs:500}});
+    await local({type:'addClip',clip:{id:'multi-mcp-b',mediaId:medium.id,trackId:extraTrack,startMs:2000,inMs:0,outMs:500}});
+    const multi=await rpc('tools/call',{name:'multicam_cut',arguments:{clipIds:['multi-mcp-a','multi-mcp-b'],
+      cuts:[{timeMs:2000,clipId:'multi-mcp-a'},{timeMs:2250,clipId:'multi-mcp-b'}]}});
+    assert.ok(!multi.result.isError,JSON.stringify(multi));
+    assert.equal(JSON.parse(multi.result.content[0].text).clips.some(c=>c.id==='multi-mcp-a'),false);
   } finally {
     reader?.close();mcp?.kill();server.kill();
     await new Promise(r=>server.exitCode!==null?r():server.once('close',r));

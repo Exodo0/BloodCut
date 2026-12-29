@@ -668,6 +668,38 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:240000,skip:
       await waitFor(()=>evaluate("!document.getElementById('compound-dialog').open && document.getElementById('status').textContent==='Compuesto actualizado'"));
       await evaluate("document.getElementById('compound-unpack').click();true");
       await waitFor(()=>evaluate("document.getElementById('status').textContent==='Clips originales restaurados'"));
+      await evaluate([
+        "(async()=>{const {token}=await (await fetch('/api/session')).json(),headers={'x-bloodcut-token':token,'content-type':'application/json'};",
+        "const cmd=async body=>{const r=await fetch('/api/command',{method:'POST',headers,body:JSON.stringify(body)});if(!r.ok)throw Error(await r.text());return r.json();};",
+        "const m=(await (await fetch('/api/state',{headers})).json()).media.find(m=>m.name==='sample.mp4');",
+        "for(const id of ['multi-ui-a','multi-ui-b']){const p=await cmd({type:'addTrack',kind:'video',name:id});await cmd({type:'addClip',clip:{id,mediaId:m.id,trackId:p.tracks.at(-1).id,startMs:2000,inMs:0,outMs:1000}});}return true;})()"
+      ].join(''));
+      const multiOrigin=await evaluate('performance.timeOrigin');await send('Page.reload');
+      await waitFor(()=>evaluate('performance.timeOrigin>'+multiOrigin+" && document.getElementById('status')?.textContent==='BloodCut listo'"));
+      await evaluate("document.querySelector('[data-clip-id=multi-ui-a]').click();document.querySelector('[data-clip-id=multi-ui-b]').dispatchEvent(new MouseEvent('click',{bubbles:true,ctrlKey:true}));document.getElementById('multicam-open').click();true");
+      assert.equal(await evaluate("document.getElementById('multicam-dialog').open && document.querySelectorAll('.multicam-angle').length===2"),true);
+      await evaluate("document.getElementById('multicam-position').value='500';document.getElementById('multicam-position').dispatchEvent(new Event('input'));document.querySelectorAll('.multicam-angle')[1].click();true");
+      assert.equal(await evaluate("document.querySelectorAll('#multicam-list > div').length===2"),true);
+      await evaluate("document.getElementById('multicam-save').click();true");
+      await waitFor(()=>evaluate("!document.getElementById('multicam-dialog').open && document.getElementById('status').textContent==='Cambios guardados'"));
+      const syncFile=path.join(dir,'sync-noise.mp4');
+      await exec(process.env.FFMPEG||'ffmpeg',['-v','error','-f','lavfi','-i','color=blue:s=160x90:r=25:d=3',
+        '-f','lavfi','-i','anoisesrc=color=pink:seed=42:duration=3','-c:v','libx264','-pix_fmt','yuv420p','-c:a','aac','-shortest',syncFile]);
+      const base='http://127.0.0.1:'+p,session=await (await fetch(base+'/api/session')).json();
+      const imp=await fetch(base+'/api/import?name=sync-noise.mp4',{method:'POST',headers:{'x-bloodcut-token':session.token},body:await fs.readFile(syncFile)});
+      assert.equal(imp.status,200);
+      await evaluate([
+        "(async()=>{const {token}=await (await fetch('/api/session')).json(),headers={'x-bloodcut-token':token,'content-type':'application/json'};",
+        "const cmd=async body=>{const r=await fetch('/api/command',{method:'POST',headers,body:JSON.stringify(body)});if(!r.ok)throw Error(await r.text());return r.json();};",
+        "const m=(await (await fetch('/api/state',{headers})).json()).media.find(m=>m.name==='sync-noise.mp4');",
+        "for(const [id,inMs] of [['sync-ui-a',0],['sync-ui-b',1000]]){const p=await cmd({type:'addTrack',kind:'video',name:id});await cmd({type:'addClip',clip:{id,mediaId:m.id,trackId:p.tracks.at(-1).id,startMs:4000,inMs,outMs:3000}});}return true;})()"
+      ].join(''));
+      const syncOrigin=await evaluate('performance.timeOrigin');await send('Page.reload');
+      await waitFor(()=>evaluate('performance.timeOrigin>'+syncOrigin+" && document.getElementById('status')?.textContent==='BloodCut listo'"));
+      await evaluate("document.querySelector('[data-clip-id=sync-ui-a]').click();document.querySelector('[data-clip-id=sync-ui-b]').dispatchEvent(new MouseEvent('click',{bubbles:true,ctrlKey:true}));document.getElementById('multicam-sync').click();true");
+      await waitFor(()=>evaluate("document.getElementById('status').textContent==='Videos sincronizados por audio'"));
+      const syncedStart=await evaluate("(async()=>{const {token}=await (await fetch('/api/session')).json();const p=await (await fetch('/api/state',{headers:{'x-bloodcut-token':token}})).json();return p.clips.find(c=>c.id==='sync-ui-b').startMs;})()");
+      assert.ok(Math.abs(syncedStart-5000)<=2);
     }
   }finally{
     ws?.close();browser?.kill();server.kill();

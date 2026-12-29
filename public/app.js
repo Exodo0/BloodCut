@@ -78,6 +78,7 @@ import {captionWordParts,wordColorAt} from './caption-words.js';
 import {setupCaptionWordsEditor} from './caption-words-editor.js';
 import {formatWebVtt} from './webvtt.js';
 import {setupCompoundEditor} from './compound-editor.js';
+import {setupMulticam} from './multicam-editor.js';
 function mediaPreviewUrl(id) {
   const url=proxyController.url(id),m=media(id);
   return m?.compound?url+(url.includes('?')?'&':'?')+'v='+m.sha256:url;
@@ -320,6 +321,7 @@ setupTitleTemplates({getProject:()=>project,getPosition:()=>position,commit:comm
 setupTransitionBatch({getProject:()=>project,getSelected:()=>selected,commit:command});
 const compoundEditor=setupCompoundEditor({getProject:()=>project,getSelection:()=>[...selection],api,commit:command,refresh,
   select:id=>{selectOnly(id);render();},prepare:()=>stop(),status});
+const multicamEditor=setupMulticam({getProject:()=>project,getSelection:()=>[...selection],commit:command,prepare:()=>stop(),status});
 function renderMedia() {
   const list = $('media-list'); list.replaceChildren();
   mediaLibrary?.sync();const visible=mediaLibrary?.visible()||project.media.filter(m=>!m.derivedFrom);
@@ -1077,6 +1079,7 @@ function render() {
   $('layout-open').disabled=layoutClips.length<2||layoutClips.length>4||new Set(layoutClips.map(c=>c.trackId)).size!==layoutClips.length;
   $('unlink-clips').disabled=![...selection].some(id=>project.clips.find(c=>c.id===id)?.linkId);
   compoundEditor.update();
+  multicamEditor.update();
   const canvas=resolveCanvas(project);
   $('canvas-select').value=project.canvas||'vertical';
   $('canvas-custom-open').hidden=project.canvas!=='custom';

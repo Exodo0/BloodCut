@@ -4,9 +4,11 @@
   <img src="assets/blood-moon-hero.png" alt="Luna de sangre atravesada por un corte diagonal luminoso" width="900">
 </p>
 
-Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.71 incorpora color selectivo HSL animable por clip.
+Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.72 incorpora montaje multicámara y sincronización por audio.
 
 ## Funciones
+
+- Sincronizar dos a cuatro videos por su audio de origen y alternar ángulos durante la reproducción o desde el cursor. Elegir un audio maestro continuo y deshacer el montaje.
 
 - Importar video, audio e imágenes PNG, JPEG y WebP. La biblioteca genera miniaturas y la línea de tiempo muestra formas de onda.
 - Organizar medios en carpetas anidadas, renombrarlos, etiquetarlos y marcarlos como favoritos. Buscar y filtrar por tipo, carpeta o favoritos.
@@ -101,6 +103,10 @@ La transcripción automática local queda para una fase posterior. El reencuadre
 **WebVTT.** Usa **Importar SRT / VTT** o **Guardar VTT** en Subtítulos. Los bloques NOTE, STYLE y REGION se conservan para exportar. Los estilos y la posición propios de WebVTT se conservan en el archivo y la vista del editor usa la tipografía de BloodCut. Si editas el texto se elimina su marcado interno al exportar. Los tiempos internos se ajustan al cambiar el intervalo. Al combinar archivos se conservan los bloques distintos, que pueden contener identificadores de región o reglas de estilo en conflicto. MCP ofrece caption_import_vtt y caption_export_vtt.
 
 **Clips compuestos.** Selecciona clips de video y audio y pulsa **Crear compuesto**. La creación genera una copia de reproducción con transparencia y conserva los clips internos. **Editar compuesto** modifica los tiempos, volumen y opacidad internos y actualiza todas las instancias, incluidos los compuestos que lo contienen. **Desagrupar compuesto** restaura los clips en sus pistas originales. Para editar otros atributos, desagrupa primero. El compuesto debe estar en su pista original, sin recortes ni ajustes externos, para desagruparlo. Las pistas ocupadas o bloqueadas y los modos de mezcla distintos de normal pueden impedir la operación. La generación requiere FFmpeg con libvpx-vp9 y libopus. MCP ofrece compound_create, compound_edit y compound_unpack; job_status muestra el progreso.
+
+**Multicámara.** Coloca de dos a cuatro videos en pistas distintas. Selecciónalos y pulsa **Sincronizar audio**. El primer clip seleccionado sirve de referencia. El análisis compara hasta 30 segundos de cada origen y busca desfases de hasta 10 segundos. Rechaza señales ambiguas o silenciosas. Si una posición resultaría negativa, desplaza juntos los ángulos para mantenerlos dentro de la línea de tiempo. Requiere velocidad fija al 100 %, pistas desbloqueadas y clips sin vínculos. Revisa la alineación antes de continuar.
+
+Con los videos seleccionados, pulsa **Multicámara**. Reproduce y pulsa una cámara, usa las teclas 1–4 o mueve el cursor para colocar cortes. Elige un audio maestro o silencio. Los cortes cubren el intervalo común y conservan los extremos originales. La primera pista seleccionada recibe los cortes. Los clips deben estar en pistas visibles y desbloqueadas, sin vínculos ni fundidos. No puede haber otros clips o ajustes entre las pistas seleccionadas durante el intervalo común. La operación se puede deshacer. MCP ofrece `clips_sync_audio` y `multicam_cut` con tiempos absolutos en milisegundos.
 
 ## Flujo de edición
 

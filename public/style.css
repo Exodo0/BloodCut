@@ -503,6 +503,16 @@ button.polygon-handle[aria-pressed="true"] { background: #7656dc; outline: 2px s
 .compound-row strong { grid-column: 1 / -1; overflow-wrap: anywhere; }
 .compound-row label { min-width: 0; }
 #compound-dialog .dialog-actions { margin-top: 12px; }
+#multicam-dialog { width: min(840px, 94vw); max-height: 90vh; overflow: auto; }
+.multicam-angles { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; margin: 16px 0; }
+.multicam-angle { display: grid; gap: 8px; padding: 10px; text-align: left; min-width: 0; }
+.multicam-angle video, .multicam-angle img { width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: #100d13; }
+.multicam-angle span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.multicam-angle[aria-pressed="true"] { outline: 2px solid var(--accent, #e04d65); outline-offset: 1px; }
+.multicam-controls { margin: 12px 0; }
+.multicam-cuts { padding: 12px; max-height: 150px; overflow: auto; }
+#multicam-list > div { display: flex; gap: 8px; margin: 6px 0; }
+#multicam-dialog .dialog-actions { margin-top: 12px; }
 .multi-mask-rows { display:grid; gap:12px; max-height:55vh; overflow:auto; }
 #multi-mask-dialog { width:min(520px,calc(100% - 32px)); }
 #multi-mask-dialog .dialog-actions { margin-top:12px; }
