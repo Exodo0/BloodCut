@@ -108,6 +108,13 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:120000,skip:
       await waitFor(()=>evaluate("document.querySelector('#media-list').textContent.includes('sample.mp4')"));
       await evaluate("document.getElementById('undo').click();true");
       await waitFor(()=>evaluate("document.getElementById('library-bin').options.length===2"));
+      await evaluate("document.getElementById('library-unused').checked=true;document.getElementById('library-unused').dispatchEvent(new Event('change'));document.getElementById('library-select').click();document.getElementById('library-remove').click();true");
+      assert.equal(await evaluate("document.getElementById('library-remove-dialog').open"),true);
+      await evaluate("document.getElementById('library-remove-confirm').click();true");
+      await waitFor(()=>evaluate("!document.getElementById('library-remove-dialog').open && !document.querySelector('#media-list .media-item')"));
+      await evaluate("document.getElementById('undo').click();true");
+      await waitFor(()=>evaluate("!!document.querySelector('#media-list .media-item')"));
+      await evaluate("document.getElementById('library-unused').checked=false;document.getElementById('library-unused').dispatchEvent(new Event('change'));true");
       await waitFor(()=>evaluate("!document.getElementById('proxy-generate').disabled"));
       await evaluate("document.getElementById('proxy-generate').click();true");
       await waitFor(()=>evaluate("document.querySelector('#media-list').textContent.includes('Proxy listo')"));

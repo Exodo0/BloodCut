@@ -34,6 +34,7 @@ import {audioMixFilters} from './public/audio-mix.js';
 import {trackAudio,validTrackAudio,hasTrackSolo,trackAudible,trackGain,trackPanFilters} from './public/track-audio.js';
 import {validateTrackOrder} from './public/track-order.js';
 import {validMediaBins,validMediaLibrary,validMediaInfo} from './public/media-library-data.js';
+import {mediaRemovalSet} from './public/media-usage.js';
 import {keyHex,spillFilter} from './public/chroma-key.js';
 import {planClipPaste} from './public/timeline-clipboard.js';
 import {sliceAudioMixKeys,validAudioMixKeys,audioMixCommands} from './public/audio-automation.js';
@@ -574,6 +575,12 @@ async function command(c) {
         !validMediaInfo(c.settings,project.mediaBins||[])||('name' in c.settings&&(c.mediaIds.length!==1||c.settings.name==null)))throw Error('Información de medios inválida');
       const ids=new Set(c.mediaIds);
       return save({...project,media:project.media.map(m=>ids.has(m.id)?{...m,...c.settings}:m),revision:project.revision+1});
+    }
+    if(c.type==='removeMedia') {
+      const removed=mediaRemovalSet(project,c.mediaIds),sourceRanges={...project.sourceRanges};
+      for(const id of removed)delete sourceRanges[id];
+      // Keep the local files for undo and existing project history.
+      return save({...project,media:project.media.filter(m=>!removed.has(m.id)),sourceRanges,revision:project.revision+1});
     }
     if(c.type==='setTrack') {
       const track=project.tracks.find(t=>t.id===c.trackId);

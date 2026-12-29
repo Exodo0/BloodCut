@@ -1764,6 +1764,23 @@ test('La automatización de panorama y EQ se exporta y conserva al dividir', {ti
   } finally {await cleanup(s,dir);}
 });
 
+test('Retirar medios sin uso protege referencias y permite deshacer', {timeout:120000,skip:!fsSync.existsSync(engine)},async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-remove-media-'));let s;
+  try {
+    s=await startServer(dir);const file=path.join(dir,'tone.wav');
+    await exec(process.env.FFMPEG||'ffmpeg',['-v','error','-f','lavfi','-i','sine=frequency=440:duration=1',file]);
+    const upload=async()=>{const r=await fetch(s.url+'/api/import?name=tone.wav',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(file)});assert.equal(r.status,200);return r.json();};
+    const used=await upload(),unused=await upload();
+    const cmd=async c=>{const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
+    await cmd({type:'addClip',clip:{id:'audio',mediaId:used.id,trackId:'audio-1',startMs:0,inMs:0,outMs:500}});
+    await cmd({type:'setSourceRange',mediaId:unused.id,range:{inMs:100,outMs:500}});
+    assert.equal((await request(s,'/api/command',{type:'removeMedia',mediaIds:[used.id,unused.id]})).status,400);
+    const removed=await cmd({type:'removeMedia',mediaIds:[unused.id]});assert.equal(removed.media.length,1);assert.ok(!removed.sourceRanges[unused.id]);
+    assert.ok((await fs.stat(unused.path)).size>0,'El archivo local se conserva');
+    const restored=await cmd({type:'undo'});assert.equal(restored.media.length,2);assert.deepEqual(restored.sourceRanges[unused.id],{inMs:100,outMs:500});
+  } finally {await cleanup(s,dir);}
+});
+
 test('Biblioteca organiza medios y conserva carpetas en paquetes portátiles', {timeout:120000,skip:!fsSync.existsSync(engine)},async()=>{
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-library-'));let a,b;
   try {

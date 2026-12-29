@@ -36,6 +36,7 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     mcp.stdin.write(JSON.stringify({jsonrpc:'2.0',method:'notifications/initialized'})+'\n');
     const list=await rpc('tools/list');assert.ok(list.result.tools.some(t=>t.name==='clip_split'));
     for(const name of ['media_bin_add','media_bin_update','media_bin_delete','media_info_set'])assert.ok(list.result.tools.some(t=>t.name===name));
+    assert.equal(list.result.tools.find(t=>t.name==='media_remove').annotations.destructiveHint,true);
     const bin=await rpc('tools/call',{name:'media_bin_add',arguments:{id:'test-bin',name:'Rodaje'}});
     assert.ok(!bin.result.isError,JSON.stringify(bin));
     const renamed=await rpc('tools/call',{name:'media_bin_update',arguments:{id:'test-bin',settings:{name:'Cámara'}}});

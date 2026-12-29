@@ -94,6 +94,7 @@ const tools=[
   ['media_bin_delete','Eliminar una carpeta vacía',schema({id:str,...rev},['id'])],
   ['media_info_set','Renombrar, mover, etiquetar o marcar medios como favoritos',schema({mediaIds:{type:'array',items:str,maxItems:500,minItems:1},
     settings:schema({name:str,binId:{anyOf:[str,{type:'null'}]},favorite:{type:'boolean'},tags:{type:'array',items:str,maxItems:12}}),...rev},['mediaIds','settings'])],
+  ['media_remove','Retirar medios sin uso y sus derivados de la biblioteca, conservando los archivos locales',schema({mediaIds:{type:'array',items:str,minItems:1,maxItems:10000},...rev},['mediaIds'])],
   ['caption_add','Añadir un subtítulo manual',schema({startMs:num,endMs:num,text:str,style,typography,motion:titleMotionFields.motion,...rev},['startMs','endMs','text'])],
   ['caption_update','Editar un subtítulo',schema({id:str,startMs:num,endMs:num,text:str,style,typography,motion:titleMotionFields.motion,...rev},['id','startMs','endMs','text'])],
   ['caption_delete','Eliminar un subtítulo',schema({id:str,...rev},['id'])],
@@ -233,6 +234,7 @@ async function call(name,a={}) {
   if(name==='clips_paste')return api('/api/command','POST',{type:'pasteClips',...a});
   if(name==='track_audio_set')return api('/api/command','POST',{type:'setTrackAudio',...a});
   if(name==='track_order_set')return api('/api/command','POST',{type:'setTrackOrder',...a});
+  if(name==='media_remove')return api('/api/command','POST',{type:'removeMedia',...a});
   if(['media_bin_add','media_bin_update','media_bin_delete','media_info_set'].includes(name)) {
     const type={media_bin_add:'mediaBinAdd',media_bin_update:'mediaBinUpdate',media_bin_delete:'mediaBinDelete',media_info_set:'setMediaInfo'}[name];
     return api('/api/command','POST',{type,...a});
@@ -253,7 +255,7 @@ async function dispatch(m) {
   if(m.method==='tools/list')return {tools:tools.map(([name,description,inputSchema])=>({
     name,description,inputSchema,
     annotations:{readOnlyHint:['project_inspect','export_status','job_status','sticker_list','proxy_list'].includes(name),
-      destructiveHint:['clip_delete','clip_group_delete','clip_ripple_delete','media_insert','media_bin_delete','caption_delete','title_delete','project_undo','export_cancel','proxy_cancel','job_cancel'].includes(name),
+      destructiveHint:['clip_delete','clip_group_delete','clip_ripple_delete','media_insert','media_bin_delete','media_remove','caption_delete','title_delete','project_undo','export_cancel','proxy_cancel','job_cancel'].includes(name),
       openWorldHint:false}
   }))};
   if(m.method==='tools/call'){try{const result=await call(m.params?.name,m.params?.arguments);return {content:[{type:'text',text:JSON.stringify(result)}]};}catch(e){return {isError:true,content:[{type:'text',text:e.message}]};}}

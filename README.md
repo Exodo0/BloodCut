@@ -1,11 +1,12 @@
 # BloodCut
 
-Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.43 incorpora carpetas y búsqueda en la biblioteca.
+Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.44 permite retirar medios sin usar de la biblioteca.
 
 ## Funciones
 
 - Importar video, audio e imágenes PNG, JPEG y WebP. La biblioteca genera miniaturas y la línea de tiempo muestra formas de onda.
 - Organizar medios en carpetas anidadas, renombrarlos, etiquetarlos y marcarlos como favoritos. Buscar y filtrar por tipo, carpeta o favoritos.
+- Filtrar medios sin usar y retirarlos de la biblioteca con protección de referencias y opción de deshacer.
 - Mover, recortar, dividir, duplicar y eliminar clips. Seleccionar y mover o eliminar grupos, bloquear pistas, cerrar huecos, ajustar a bordes, ampliar la línea de tiempo y deshacer o rehacer cambios.
 - Cortar, copiar y pegar selecciones de clips con sus vínculos y distancias. Elegir el tiempo y la pista de destino, o pegar en el cursor sobre las pistas originales.
 - Mover grupos entre pistas magnéticas conservando sus distancias y vínculos. Cuando los cortes no coinciden, el editor divide los clips de destino necesarios. Si un corte atravesaría un fundido, el editor solicita otro punto de inserción.
@@ -57,6 +58,8 @@ La transcripción automática local queda para una fase posterior. El reencuadre
 **Trasladar un proyecto.** Pulsa **Guardar** y copia el archivo `.bloodcut` al otro equipo. En BloodCut, pulsa **Abrir** y elige el paquete. Los medios se copian a la biblioteca del equipo de destino y conservan sus identificadores de edición. El paquete incluye toda la biblioteca del proyecto, aunque haya archivos sin usar. La apertura sustituye el proyecto activo y se puede deshacer. Los proxies se regeneran localmente. El límite del paquete es 32 GiB de medios y 10 000 archivos.
 
 ## Flujo de edición
+
+Activa **Solo sin usar**, selecciona los resultados y pulsa **Retirar medios**. BloodCut protege los medios usados por clips o efectos y conserva los archivos locales. La operación se puede deshacer. Codex puede usar `media_remove`.
 
 Usa **＋ Carpeta** para crear una carpeta. Selecciónala antes de importar para guardar allí los medios. El botón ✎ edita un medio y las casillas permiten mover o etiquetar varios juntos. Las carpetas vacías se pueden eliminar. Codex dispone de `media_bin_add`, `media_bin_update`, `media_bin_delete` y `media_info_set`.
 

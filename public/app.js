@@ -275,6 +275,7 @@ function renderMedia() {
     if(m.hasVideo){icon.src='/api/thumbnail/'+encodeURIComponent(m.id);icon.alt='';icon.loading='lazy';}
     const info = el('div'); info.style.flex = '1';
     info.append(el('div','',m.name), el('small','muted',m.hasImage?'Imagen':clock(m.durationMs)));
+    if(mediaLibrary?.isUsed(m.id))info.append(el('small','muted','En uso'));
     const proxy=proxyController.status(m.id);
     if(proxy?.status==='ready')info.append(el('div','proxy-badge','Proxy listo'));
     else if(['queued','running'].includes(proxy?.status))info.append(el('div','proxy-badge','Proxy en proceso'));

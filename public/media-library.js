@@ -1,7 +1,9 @@
 import {indexBins,validMediaTags} from './media-library-data.js';
+import {usedMediaIds} from './media-usage.js';
 
 export function setupMediaLibrary({getProject,refresh,commit,status}) {
-  const $=id=>document.getElementById(id),selected=new Set();let bin='all',editingBin=null,editingIds=[],limit=100;
+  const $=id=>document.getElementById(id),selected=new Set();let bin='all',editingBin=null,editingIds=[],limit=100,usageOwner=null,used=new Set(),removing=[];
+  function usage(){const p=getProject();if(p!==usageOwner){usageOwner=p;used=p?usedMediaIds(p):new Set();}return used;}
   const option=(select,value,label)=>{const o=document.createElement('option');o.value=value;o.textContent=label;select.append(o);};
   const bins=()=>getProject()?.mediaBins||[];
   const sortedBins=index=>[...bins()].sort((a,b)=>index.path(a.id).localeCompare(index.path(b.id),'es'));
@@ -13,9 +15,9 @@ export function setupMediaLibrary({getProject,refresh,commit,status}) {
   function visible() {
     const p=getProject();if(!p)return [];
     const norm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase();
-    const q=norm($('library-search').value.trim()),type=$('library-type').value,fav=$('library-favorites').checked;
+    const q=norm($('library-search').value.trim()),type=$('library-type').value,fav=$('library-favorites').checked,unused=$('library-unused').checked;
     const index=indexBins(bins());
-    const list=p.media.filter(m=>!m.derivedFrom&&index.contains(m.binId,bin)&&(!fav||m.favorite)&&
+    const list=p.media.filter(m=>!m.derivedFrom&&index.contains(m.binId,bin)&&(!fav||m.favorite)&&(!unused||!usage().has(m.id))&&
       (type==='all'||(type==='image'?m.hasImage:type==='video'?m.hasVideo&&!m.hasImage:m.hasAudio&&!m.hasVideo))&&
       (!q||norm([m.name,...(m.tags||[]),index.path(m.binId)].join(' ')).includes(q)));
     const sort=$('library-sort').value;
@@ -26,11 +28,13 @@ export function setupMediaLibrary({getProject,refresh,commit,status}) {
   function sync() {
     const p=getProject();if(!p)return;
     if(bin!=='all'&&bin!=='root'&&!bins().some(b=>b.id===bin))bin='all';
-    for(const id of selected)if(!p.media.some(m=>m.id===id&&!m.derivedFrom))selected.delete(id);
+    const roots=new Set(p.media.filter(m=>!m.derivedFrom).map(m=>m.id));
+    for(const id of selected)if(!roots.has(id))selected.delete(id);
     binOptions($('library-bin'),{all:true});$('library-bin').value=bin;
     $('library-bin-edit').disabled=bin==='all'||bin==='root';
     const list=visible();$('library-count').textContent=list.length+' medios · '+selected.size+' seleccionados';
     $('library-select').disabled=!list.length;$('library-edit').disabled=!selected.size;$('library-clear').disabled=!selected.size;
+    $('library-remove').disabled=!selected.size||selected.size>10000||[...selected].some(id=>usage().has(id));
   }
   function select(id,value){if(value)selected.add(id);else selected.delete(id);sync();}
   function openInfo(ids) {
@@ -49,11 +53,22 @@ export function setupMediaLibrary({getProject,refresh,commit,status}) {
     $('library-bin-parent').value=b?(b.parentId||'root'):(bin==='all'||bin==='root'?'root':bin);
     $('library-bin-delete').hidden=!b;$('library-bin-status').textContent='';$('library-bin-dialog').showModal();
   }
-  for(const id of ['library-search','library-type','library-sort','library-favorites'])$(id).addEventListener(id==='library-search'?'input':'change',()=>{limit=100;refresh();});
+  for(const id of ['library-search','library-type','library-sort','library-favorites','library-unused'])$(id).addEventListener(id==='library-search'?'input':'change',()=>{limit=100;refresh();});
   $('library-bin').onchange=e=>{bin=e.target.value;limit=100;refresh();};
   $('library-select').onclick=()=>{const list=visible(),all=list.every(m=>selected.has(m.id));for(const m of list)all?selected.delete(m.id):selected.add(m.id);refresh();};
   $('library-clear').onclick=()=>{selected.clear();refresh();};
   $('library-edit').onclick=()=>openInfo([...selected]);
+  $('library-remove').onclick=()=>{
+    removing=[...selected];if(!removing.length||removing.some(id=>usage().has(id)))return;
+    const ids=new Set(removing),names=getProject().media.filter(m=>ids.has(m.id)).map(m=>m.name);
+    $('library-remove-description').textContent=names.length+' medios seleccionados. Se retirarán también sus medios derivados y rangos guardados. Los archivos locales se conservan y puedes deshacer el cambio. '+names.slice(0,8).join(', ');
+    $('library-remove-dialog').showModal();
+  };
+  $('library-remove-close').onclick=()=>$('library-remove-dialog').close();
+  $('library-remove-confirm').onclick=async()=>{
+    if(await commit('removeMedia',{mediaIds:removing})){selected.clear();removing=[];$('library-remove-dialog').close();refresh();status('Medios retirados de la biblioteca');}
+    else {$('library-remove-dialog').close();refresh();}
+  };
   $('library-bin-add').onclick=()=>openBin();$('library-bin-edit').onclick=()=>openBin(bin);
   $('library-bin-close').onclick=()=>$('library-bin-dialog').close();
   $('library-bin-form').onsubmit=async e=>{
@@ -80,6 +95,6 @@ export function setupMediaLibrary({getProject,refresh,commit,status}) {
       $('library-info-dialog').close();selected.clear();refresh();status('Biblioteca actualizada');
     }else $('library-info-status').textContent='No se pudo guardar la información.';
   };
-  return {visible,sync,selected,select,openInfo,getLimit:()=>limit,more(){limit+=100;refresh();},getImportBin:()=>bin==='all'||bin==='root'?null:bin,
-    reset(){bin='all';limit=100;selected.clear();$('library-search').value='';$('library-favorites').checked=false;$('library-type').value='all';}};
+  return {visible,sync,selected,select,openInfo,isUsed:id=>usage().has(id),getLimit:()=>limit,more(){limit+=100;refresh();},getImportBin:()=>bin==='all'||bin==='root'?null:bin,
+    reset(){bin='all';limit=100;selected.clear();$('library-search').value='';$('library-favorites').checked=false;$('library-unused').checked=false;$('library-type').value='all';}};
 }
