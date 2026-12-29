@@ -1764,6 +1764,38 @@ test('La automatización de panorama y EQ se exporta y conserva al dividir', {ti
   } finally {await cleanup(s,dir);}
 });
 
+test('Mezclador de pistas exporta solo, ganancia y panorama', {timeout:120000,skip:!fsSync.existsSync(engine)},async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-track-mix-'));let s;
+  try {
+    const ff=process.env.FFMPEG||'ffmpeg',file=path.join(dir,'stereo.wav');
+    await exec(ff,['-v','error','-f','lavfi','-i','aevalsrc=0.2*sin(2*PI*440*t)|0.2*sin(2*PI*440*t):s=48000:d=1','-c:a','pcm_s16le',file]);
+    s=await startServer(dir);
+    const upload=await fetch(s.url+'/api/import?name=stereo.wav',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(file)});
+    assert.equal(upload.status,200);const m=await upload.json();
+    const cmd=async c=>{const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
+    const track=(await cmd({type:'addTrack',kind:'audio'})).tracks.at(-1).id;
+    for(const [id,trackId] of [['one','audio-1'],['two',track]])await cmd({type:'addClip',clip:{id,trackId,mediaId:m.id,startMs:0,inMs:0,outMs:800}});
+    await cmd({type:'setTrackAudio',tracks:[{trackId:'audio-1',audio:{solo:true}}]});
+    const render=async name=>{
+      const r=await request(s,'/api/export',{format:'wav'});assert.equal(r.status,200,JSON.stringify(r.value));
+      let job;for(let i=0;i<1000;i++){job=(await request(s,'/api/jobs/'+r.value.id)).value;if(job.status!=='running')break;await delay(100);}
+      assert.equal(job.status,'complete',job.error);const out=path.join(dir,name+'.wav');
+      await fs.writeFile(out,Buffer.from(await (await fetch(s.url+job.download)).arrayBuffer()));
+      const {stdout}=await exec(ff,['-v','error','-i',out,'-ac','2','-ar','48000','-f','f32le','pipe:1'],{encoding:'buffer'});
+      let l=0,rmsR=0,n=0;for(let i=0;i+7<stdout.length;i+=8){l+=stdout.readFloatLE(i)**2;rmsR+=stdout.readFloatLE(i+4)**2;n++;}
+      return [Math.sqrt(l/n),Math.sqrt(rmsR/n)];
+    };
+    const neutral=await render('neutral');
+    await cmd({type:'setTrackAudio',tracks:[{trackId:'audio-1',audio:{gainDb:-6}}]});
+    const quiet=await render('quiet');assert.ok(Math.abs(quiet[0]/neutral[0]-.501)<.02);
+    await cmd({type:'setTrackAudio',tracks:[{trackId:'audio-1',audio:{pan:-100}}]});
+    const left=await render('left');assert.ok(left[0]>.02&&left[1]<.001);
+    await cmd({type:'undo'});const state=(await request(s,'/api/state')).value;
+    assert.equal(state.tracks.find(t=>t.id==='audio-1').audio.pan,0);
+    const invalid=await request(s,'/api/command',{type:'setTrackAudio',tracks:[{trackId:'audio-1',audio:{gainDb:99}}]});assert.equal(invalid.status,400);
+  } finally {await cleanup(s,dir);}
+});
+
 test('Portapapeles conserva grupos vinculados tras cortar y pegar con un solo historial', {timeout:120000,skip:!fsSync.existsSync(engine)},async()=>{
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-clipboard-'));let s;
   try {

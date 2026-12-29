@@ -28,6 +28,8 @@ import {setupColorCurves} from './color-curve-editor.js';
 import {layerEffectsAt,createLayerEffectFilter} from './layer-effects.js';
 import {setupLayerEffectEditor} from './layer-effect-editor.js';
 import {createAudioMixChain} from './audio-mix.js';
+import {trackAudio,hasTrackSolo,trackAudible,trackGain} from './track-audio.js';
+import {setupTrackMixer} from './track-mixer.js';
 import {setupAudioMixEditor} from './audio-mix-editor.js';
 import {setupSourceEditor} from './source-editor.js';
 import {setupSubjectEditor} from './subject-editor.js';
@@ -110,6 +112,7 @@ let curveDraft=[];
 let stabilizationJob=null,stabilizationPoll=null;
 let recording=null,voiceBusy=false;
 let audioContext = null;
+let trackMixer=null;
 const videos = new Map();
 const audio = new Map();
 const waveforms = new Map();
@@ -399,7 +402,11 @@ function renderTracks() {
     magnetic.title=t.magnetic?'Desactivar pista magnética':'Activar pista magnética y cerrar huecos';
     magnetic.setAttribute('aria-pressed',String(!!t.magnetic));
     magnetic.onclick=()=>command('setTrack',{trackId:t.id,muted:!!t.muted,hidden:!!t.hidden,magnetic:!t.magnetic});
-    controls.append(mute,hide,lock,ripple,magnetic);label.append(el('span','',t.name),controls);
+    const solo=el('button','track-toggle',trackAudio(t).solo?'S●':'S');
+    solo.title=trackAudio(t).solo?'Quitar solo de pista':'Escuchar solo esta pista';solo.setAttribute('aria-pressed',String(trackAudio(t).solo));
+    solo.onclick=()=>command('setTrackAudio',{tracks:[{trackId:t.id,audio:{solo:!trackAudio(t).solo}}]});
+    controls.append(mute);if(t.role!=='adjustments')controls.append(solo);
+    controls.append(hide,lock,ripple,magnetic);label.append(el('span','',t.name),controls);
     const head = el('div','playhead'); head.style.setProperty('--playhead',position / scale * 100 + '%'); lane.append(head);
     lane.addEventListener('click', e => {
       if (e.target !== lane) return;
@@ -672,6 +679,9 @@ function syncMedia() {
   if (!project) return;
   indexProject();
   const track = c => trackIndex.get(c.trackId);
+  const audioTracks=trackMixer?.tracksForPreview(project.tracks)||project.tracks;
+  const audioTrackIndex=audioTracks===project.tracks?trackIndex:new Map(audioTracks.map(t=>[t.id,t]));
+  const solo=hasTrackSolo(audioTracks);
   const active = timelineIndex.active(position).filter(c=>!track(c)?.hidden);
   const visible = active.filter(c => track(c)?.kind === 'video' && media(c.mediaId)?.hasVideo)
     .sort((a,b)=>trackOrder.get(a.trackId)-trackOrder.get(b.trackId)||a.startMs-b.startMs);
@@ -807,7 +817,8 @@ function syncMedia() {
   $('preview-empty').hidden=!!visible.length;
   const wanted = new Set();
   for (const c of active) {
-    if (!media(c.mediaId)?.hasAudio || c.muted || track(c)?.muted || (!c.volumeKeyframes?.length&&c.volumePct===0)) continue;
+    const audioTrack=audioTrackIndex.get(c.trackId);
+    if (!media(c.mediaId)?.hasAudio || c.muted || !trackAudible(audioTrack,solo) || (!c.volumeKeyframes?.length&&c.volumePct===0)) continue;
     wanted.add(c.id);
     const audioUrl=proxyController.url(c.mediaId);
     if (!audio.has(c.id)) {
@@ -819,9 +830,10 @@ function syncMedia() {
     const entry=audio.get(c.id),{element:a,gain}=entry,elapsed=position-c.startMs;
     const mix=audioMixPreview?.id===c.id?audioMixPreview.settings:null;
     entry.chain?.update(mix?.audioMix||c.audioMix,mix?.audioMixKeys??c.audioMixKeys,elapsed);
+    entry.chain?.updateTrack(trackAudio(audioTrack).pan);
     if(entry.url!==audioUrl){entry.url=audioUrl;a.src=audioUrl;}
     const source=timeToSource(c,elapsed),target=(source+c.inMs)/1000;
-    const level=volumeAt(c,elapsed)/100*duckAt(c,elapsed)*Math.pow(10,(c.gainDb||0)/20)*fadeLevel(c,elapsed,true);
+    const level=volumeAt(c,elapsed)/100*duckAt(c,elapsed)*Math.pow(10,(c.gainDb||0)/20)*trackGain(audioTrack)*fadeLevel(c,elapsed,true);
     if(gain)gain.gain.value=level;else a.volume=Math.min(1,level);
     const rate=rateAtSource(c,source);if(Math.abs(a.playbackRate-rate)>.001)a.playbackRate=rate;
     if (Math.abs(a.currentTime-target) > (playing ? .15 : .002)) {try {a.currentTime=target;} catch {}}
@@ -875,6 +887,7 @@ function syncMedia() {
 }
 function seek(ms) {position = Math.max(0,Math.min(total(),ms)); syncMedia();}
 function stop() {if(recording)finishVoice();playing=false; cancelAnimationFrame(frame); $('play').textContent='▶';
+  $('track-mixer-play').textContent='Reproducir';
   $('audio-mix-play').textContent='Reproducir vista previa';syncMedia();}
 function tick(now) {
   if (!playing) return;
@@ -1467,6 +1480,8 @@ $('export-form').onsubmit = async e => {
 };
 $('cancel').hidden=true;
 $('cancel').onclick = () => job && api('/api/cancel/'+job.id,{method:'POST'}).catch(fail);
+trackMixer=setupTrackMixer({getProject:()=>project,preview:()=>syncMedia(),
+  commit:tracks=>command('setTrackAudio',{tracks}),isPlaying:()=>playing,togglePlay:()=>$('play').click(),stop});
 setupShortcuts({run:action=>{
   if(!project)return;
   if(action==='range-mark-in'||action==='range-mark-out'){markWorkRange(action==='range-mark-in'?'in':'out');return;}

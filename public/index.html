@@ -21,6 +21,7 @@
     <button id="undo" class="button">↶ Deshacer</button>
     <button id="redo" class="button">↷ Rehacer</button>
     <button id="shortcuts-open" type="button" title="Configurar atajos de teclado">Atajos</button>
+    <button id="track-mixer-open" type="button" title="Mezclar audio de las pistas">Mezclador</button>
     <button id="export" class="button primary">Exportar</button>
   </header>
   <section class="workspace">
@@ -621,6 +622,13 @@
   <div class="dialog-actions"><button type="button" id="layer-key-add">Añadir fotograma</button><button type="button" id="layer-keys-clear">Quitar animación</button></div>
   <div id="layer-key-list"></div>
   <div class="dialog-actions"><button type="button" id="layer-reset">Restablecer</button><button type="button" id="layer-close">Cancelar</button><button type="button" id="layer-save" class="primary">Guardar</button></div>
+</dialog>
+<dialog id="track-mixer-dialog" aria-labelledby="track-mixer-heading">
+  <h2 id="track-mixer-heading" class="panel-title">Mezclador de pistas</h2>
+  <p class="muted">Ajusta la ganancia y el panorama de cada pista. Solo escucha las pistas marcadas. El silencio y la visibilidad de pista siguen aplicándose.</p>
+  <div id="track-mixer-rows"></div>
+  <p id="track-mixer-status" class="muted" role="status"></p>
+  <div class="dialog-actions"><button id="track-mixer-play" type="button">Reproducir</button><button id="track-mixer-close" type="button">Cancelar</button><button id="track-mixer-save" type="button" class="primary">Guardar</button></div>
 </dialog>
 <dialog id="audio-mix-dialog" aria-labelledby="audio-mix-heading">
   <h2 id="audio-mix-heading" class="panel-title">Ecualizador y mezcla</h2>

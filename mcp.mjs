@@ -176,6 +176,8 @@ const tools=[
   ['marker_update','Editar un marcador',schema({id:str,timeMs:num,label:str,...rev},['id','timeMs','label'])],
   ['marker_delete','Eliminar un marcador',schema({id:str,...rev},['id'])],
   ['track_set','Configurar visibilidad, bloqueo, cierre y magnetismo de una pista',schema({trackId:str,muted:{type:'boolean'},hidden:{type:'boolean'},locked:{type:'boolean'},ripple:{type:'boolean'},magnetic:{type:'boolean'},...rev},['trackId','muted','hidden'])],
+  ['track_audio_set','Ajustar ganancia, panorama y solo de pistas en una operación',schema({tracks:{type:'array',minItems:1,maxItems:200,items:schema({trackId:str,
+    audio:schema({gainDb:{type:'integer',minimum:-60,maximum:12},pan:{type:'integer',minimum:-100,maximum:100},solo:{type:'boolean'}})},['trackId','audio'])},...rev},['tracks'])],
   ['caption_import_srt','Importar subtítulos SRT',schema({text:str,...rev},['text'])],
   ['title_add','Añadir un título de texto al lienzo',schema({...titleFields,typography,...titleMotionFields,...rev},Object.keys(titleFields))],
   ['title_update','Editar un título de texto',schema({id:str,...titleFields,typography,...titleMotionFields,...rev},['id',...Object.keys(titleFields)])],
@@ -223,6 +225,7 @@ async function call(name,a={}) {
   if(name==='audio_crossfade')return api('/api/command','POST',{type:'audioCrossfade',...a});
   if(name==='clips_copy')return api('/api/clipboard','POST',a);
   if(name==='clips_paste')return api('/api/command','POST',{type:'pasteClips',...a});
+  if(name==='track_audio_set')return api('/api/command','POST',{type:'setTrackAudio',...a});
   if(name==='source_range_set')return api('/api/command','POST',{type:'setSourceRange',...a});
   if(name==='clip_reframe')return api('/api/reframe','POST',a);
   if(name==='subject_track')return api('/api/track-subject','POST',a);

@@ -31,6 +31,7 @@ import {createProxyCache} from './proxy-cache.mjs';
 import {streamProjectBundle,receiveProjectBundle,importProjectBundle} from './project-bundle.mjs';
 import {renderBackground} from './background-removal.mjs';
 import {audioMixFilters} from './public/audio-mix.js';
+import {trackAudio,validTrackAudio,hasTrackSolo,trackAudible,trackGain,trackPanFilters} from './public/track-audio.js';
 import {keyHex,spillFilter} from './public/chroma-key.js';
 import {planClipPaste} from './public/timeline-clipboard.js';
 import {sliceAudioMixKeys,validAudioMixKeys,audioMixCommands} from './public/audio-automation.js';
@@ -532,7 +533,7 @@ async function command(c) {
         if(!rel||rel.startsWith('..'+path.sep)||rel==='..'||path.isAbsolute(rel))throw Error('Medio fuera de la biblioteca local');
         const info=await probe(file);media.push({...m,path:file,...info});
       }
-      if(p.tracks.some(t=>!t||typeof t.id!=='string'||!['video','audio'].includes(t.kind))||
+      if(p.tracks.some(t=>!t||typeof t.id!=='string'||!['video','audio'].includes(t.kind)||(t.audio!=null&&!validTrackAudio(t.audio)))||
         p.clips.some(x=>!x||typeof x.id!=='string'||!p.tracks.some(t=>t.id===x.trackId)||!media.some(m=>m.id===x.mediaId&&x.outMs<=m.durationMs)||![x.startMs,x.inMs,x.outMs].every(n=>Number.isSafeInteger(n)&&n>=0)||x.outMs<=x.inMs)||
         p.clips.some(x=>!validSettings(clipDefaults(x),duration(x))||(x.keyframes!=null&&!validFrames(x.keyframes,duration(x)))||(x.cropFrames!=null&&!validCropFrames(x.cropFrames,duration(x)))||(x.trackingAnchors!=null&&!validTrackingAnchors(x.trackingAnchors,0,media.find(m=>m.id===x.mediaId)?.durationMs??0))||(x.trackingFrames!=null&&!validTrackingFrames(x.trackingFrames,media.find(m=>m.id===x.mediaId)?.durationMs??0))||['volumeKeyframes','duckKeyframes'].some(k=>x[k]!=null&&!validVolumeFrames(x[k],duration(x))))||
         !validCanvasProject(p)||(p.sourceRanges!=null&&!validSourceRanges(p.sourceRanges,media))||
@@ -553,6 +554,18 @@ async function command(c) {
       let next={...project,revision:project.revision+1,tracks:project.tracks.map(t=>t.id===track.id?{...t,muted:c.muted,hidden:c.hidden,...(c.locked!=null?{locked:c.locked}:{}),...(c.ripple!=null?{ripple:c.ripple}:{}),...(c.magnetic!=null?{magnetic:c.magnetic}:{})}:t)};
       if(c.magnetic&&!track.magnetic)next=packTracks(next,[track.id]);
       return save(next);
+    }
+    if(c.type==='setTrackAudio') {
+      if(!Array.isArray(c.tracks)||!c.tracks.length||c.tracks.length>200||new Set(c.tracks.map(t=>t?.trackId)).size!==c.tracks.length)
+        throw Error('Selección de pistas inválida');
+      const changes=new Map();
+      for(const item of c.tracks) {
+        const track=project.tracks.find(t=>t.id===item?.trackId),patch=item?.audio;
+        if(!track||track.role==='adjustments'||!patch||typeof patch!=='object'||Array.isArray(patch))throw Error('Pista de audio inválida');
+        const audio={...trackAudio(track),...patch};if(!validTrackAudio(audio))throw Error('Mezcla de pista inválida');
+        changes.set(track.id,audio);
+      }
+      return save({...project,revision:project.revision+1,tracks:project.tracks.map(t=>changes.has(t.id)?{...t,audio:changes.get(t.id)}:t)});
     }
     if(c.type==='moveGroup'||c.type==='deleteGroup') {
       if(!Array.isArray(c.clipIds)||!c.clipIds.length||c.clipIds.length>200||new Set(c.clipIds).size!==c.clipIds.length)throw Error('Selección inválida');
@@ -1390,6 +1403,7 @@ async function exportVideo(options={}) {
   const output=path.join(dir,id+'.'+format), args=['-hide_banner','-y'];
   const filters=[], videos=[],audios=[],polygonMasks=[],animatedMasks=[],hslFiles=[],audioFiles=[];let n=0, totalDuration=0,anyVideo=false,anyAudio=false;
   const {width,height}=exportDimensions(snapshot,resolution);
+  const solo=hasTrackSolo(snapshot.tracks);
   const ordered=[...snapshot.clips].sort((a,b)=>snapshot.tracks.findIndex(t=>t.id===a.trackId)-snapshot.tracks.findIndex(t=>t.id===b.trackId)||a.startMs-b.startMs);
   for(const clip of ordered) {
     const source=snapshot.media.find(x=>x.id===clip.mediaId);if(!source) throw Error('Medio ausente');
@@ -1399,7 +1413,7 @@ async function exportVideo(options={}) {
     const start=clip.startMs/1000, end=(clip.startMs+len)/1000;totalDuration=Math.max(totalDuration,end);
     if(track?.hidden)continue;
     anyVideo ||= !!(m.hasVideo&&track?.kind==='video');
-    anyAudio ||= !!(m.hasAudio&&!settings.muted&&!track?.muted&&(settings.volumePct>0||clip.volumeKeyframes?.some(k=>k.volumePct>0)));
+    anyAudio ||= !!(m.hasAudio&&!settings.muted&&trackAudible(track,solo)&&(settings.volumePct>0||clip.volumeKeyframes?.some(k=>k.volumePct>0)));
     if(exportRange&&(clip.startMs+len<=exportRange.startMs||clip.startMs>=exportRange.endMs))continue;
     if(m.hasImage)args.push('-loop','1','-framerate','30');
     args.push('-ss',String(clip.inMs/1000),'-t',String((clip.outMs-clip.inMs)/1000));
@@ -1500,7 +1514,7 @@ async function exportVideo(options={}) {
       }
       filters.push(vf+'[v'+n+']');videos.push({n,id:clip.id,label:'v'+n,trackId:clip.trackId,startMs:clip.startMs,start,end,keyframes:clip.keyframes,blendMode:settings.blendMode,settings});
     }
-    if(!videoOnly&&m.hasAudio&&!settings.muted&&!track?.muted&&(settings.volumePct>0||clip.volumeKeyframes?.some(k=>k.volumePct>0))) {
+    if(!videoOnly&&m.hasAudio&&!settings.muted&&trackAudible(track,solo)&&(settings.volumePct>0||clip.volumeKeyframes?.some(k=>k.volumePct>0))) {
       let af=clip.speedCurve?rampAudio(filters,n,clip)+'anull':'['+n+':a]aresample=48000,asetpts=PTS-STARTPTS'+tempoFilters(speed(clip));
       let automationFile='';
       if(settings.audioMixKeys.length>1) {
@@ -1508,7 +1522,8 @@ async function exportVideo(options={}) {
         await fsp.writeFile(path.join(dir,automationFile),audioMixCommands(settings.audioMix,settings.audioMixKeys,'eq'+n+'_'),'utf8');
       }
       af+=audioMixFilters(settings.audioMix,settings.audioMixKeys,automationFile,'eq'+n+'_');
-      const gain=Math.pow(10,settings.gainDb/20);
+      af+=trackPanFilters(track);
+      const gain=Math.pow(10,settings.gainDb/20)*trackGain(track);
       if(clip.volumeKeyframes?.length||clip.duckKeyframes?.length) {
         const v=clip.volumeKeyframes?.length?curve(clip.volumeKeyframes,'volumePct',0,100):String(settings.volumePct);
         const d=clip.duckKeyframes?.length?curve(clip.duckKeyframes,'volumePct',0,100):'100';

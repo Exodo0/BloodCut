@@ -40,16 +40,17 @@ export function createAudioMixChain(context,element) {
   const source=context.createMediaElementSource(element),eq=eqBands.map(f=>{
     const node=context.createBiquadFilter();node.type='peaking';node.frequency.value=f;node.Q.value=1;return node;
   });
-  const compressor=context.createDynamicsCompressor(),pan=context.createStereoPanner(),gain=context.createGain();
+  const compressor=context.createDynamicsCompressor(),pan=context.createStereoPanner(),gain=context.createGain(),trackPan=context.createStereoPanner();
   compressor.knee.value=0;
   let last=source;for(const node of [...eq,compressor,pan,gain]){last.connect(node);last=node;}
-  gain.connect(context.destination);
-  let signature='';
+  gain.connect(trackPan);trackPan.connect(context.destination);
+  let signature='',trackSignature=null;
   return {gain,update(m,keys=[],time=0) {
     m=audioMixAt(m||defaultAudioMix(),keys,time);const sig=JSON.stringify(m);if(sig===signature)return;signature=sig;
     const t=context.currentTime,set=(param,value)=>param.setTargetAtTime(value,t,.01);
     eq.forEach((node,i)=>set(node.gain,m.eq[i]));
     const c=m.compressor;set(compressor.threshold,c.thresholdDb);set(compressor.ratio,c.ratio);
     set(compressor.attack,c.attackMs/1000);set(compressor.release,c.releaseMs/1000);set(pan.pan,m.pan/100);
-  },disconnect(){for(const node of [source,...eq,compressor,pan,gain])node.disconnect();}};
+  },updateTrack(panValue){if(trackSignature!==panValue){trackSignature=panValue;trackPan.pan.setTargetAtTime(panValue/100,context.currentTime,.01);}},
+  disconnect(){for(const node of [source,...eq,compressor,pan,gain,trackPan])node.disconnect();}};
 }
