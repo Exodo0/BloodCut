@@ -76,6 +76,10 @@ const tools=[
   ['sticker_list','Consultar los gráficos originales incluidos',schema()],
   ['sticker_add','Añadir un gráfico original a la línea de tiempo',schema({stickerId:str,startMs:num,durationMs:num,scale:{type:'number',minimum:.1,maximum:4},x:{type:'number',minimum:-2,maximum:2},y:{type:'number',minimum:-2,maximum:2},...rev},['stickerId','startMs'])],
   ['clip_split','Dividir un clip en una posición de la línea de tiempo en ms',schema({clipId:str,atMs:num,newId:str,...rev},['clipId','atMs'])],
+  ['layout_apply','Distribuir clips de video superpuestos en pantalla. El orden de clipIds define las celdas. Reemplaza encuadre, máscaras, opacidad y fondo.',schema({
+    layout:{type:'string',enum:['columns','rows','three','grid']},clipIds:{type:'array',minItems:2,maxItems:4,items:str},
+    gap:{type:'integer',minimum:0,maximum:5},replace:{type:'boolean'},...rev
+  },['layout','clipIds','replace','expectedRevision'])],
   ['scene_detect','Analizar cortes de escena de un clip de video. Consultar el resultado con job_status.',schema({clipId:str,threshold:{type:'number',minimum:.05,maximum:.95},minGapMs:{type:'integer',minimum:100,maximum:60000}},['clipId'])],
   ['scene_split','Dividir un clip en los tiempos de escena revisados y conservar sus vínculos',schema({clipId:str,times:{type:'array',minItems:1,maxItems:200,items:num},...rev},['clipId','times','expectedRevision'])],
   ['clip_move','Mover un clip a una pista y posición en ms',schema({clipId:str,trackId:str,startMs:num,...rev},['clipId','trackId','startMs'])],
@@ -238,6 +242,7 @@ async function call(name,a={}) {
   if(name==='media_import')return importFile(a.file,a.binId);
   if(name==='media_check')return api('/api/command','POST',{type:'checkMedia',...a});
   if(name==='media_relink')return relinkFile(a);
+  if(name==='layout_apply')return api('/api/command','POST',{type:'applySplitLayout',...a});
   if(name==='scene_detect')return api('/api/scenes','POST',a);
   if(name==='beat_detect')return api('/api/beats','POST',a);
   if(name==='beat_markers')return api('/api/command','POST',{type:'addBeatMarkers',...a});

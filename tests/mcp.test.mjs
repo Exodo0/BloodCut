@@ -197,6 +197,11 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     const beatMarks=await rpc('tools/call',{name:'beat_markers',arguments:{times:[250,500],expectedRevision:beatJob.result.revision}});
     assert.ok(!beatMarks.result.isError,JSON.stringify(beatMarks));
     await rpc('tools/call',{name:'project_undo',arguments:{}});
+    const layoutState=await rpc('tools/call',{name:'project_inspect',arguments:{}});
+    const layoutRevision=JSON.parse(layoutState.result.content[0].text).revision;
+    const layout=await rpc('tools/call',{name:'layout_apply',arguments:{layout:'columns',clipIds:['av',clip.id],replace:true,expectedRevision:layoutRevision}});
+    assert.ok(!layout.result.isError,JSON.stringify(layout));
+    await rpc('tools/call',{name:'project_undo',arguments:{}});
     const exportedRange=await rpc('tools/call',{name:'export_start',arguments:{format:'wav',range:{startMs:100,endMs:300}}});
     assert.ok(!exportedRange.result.isError,JSON.stringify(exportedRange));
     const exportId=JSON.parse(exportedRange.result.content[0].text).id;let exportJob;

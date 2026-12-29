@@ -37,6 +37,7 @@ import {validMediaBins,validMediaLibrary,validMediaInfo} from './public/media-li
 import {mediaRemovalSet} from './public/media-usage.js';
 import {mediaExtensions,sameMediaShape,hashFile,receiveMedia,resolveProjectMedia} from './media-relink.mjs';
 import {detectScenes} from './scene-detection.mjs';
+import {splitLayouts,layoutSettings} from './public/split-layouts.js';
 import {keyHex,spillFilter} from './public/chroma-key.js';
 import {planClipPaste} from './public/timeline-clipboard.js';
 import {sliceAudioMixKeys,validAudioMixKeys,audioMixCommands} from './public/audio-automation.js';
@@ -492,6 +493,21 @@ async function command(c) {
         if(!current)throw Error('No se pudo dividir la escena');
       }
       return save({...next,revision:project.revision+1});
+    }
+    if(c.type==='applySplitLayout') {
+      const layout=splitLayouts[c.layout],ids=c.clipIds,gap=c.gap??0;
+      if(!Number.isSafeInteger(c.expectedRevision)||!layout||!Array.isArray(ids)||ids.length!==layout.cells.length||
+        new Set(ids).size!==ids.length||c.replace!==true||!Number.isInteger(gap)||gap<0||gap>5)
+        throw Error('Diseño de pantalla inválido');
+      const clips=ids.map(id=>project.clips.find(x=>x.id===id));
+      const tracks=clips.map(x=>project.tracks.find(t=>t.id===x?.trackId));
+      if(clips.some((x,i)=>!x||tracks[i]?.kind!=='video'||tracks[i].locked||tracks[i].hidden||
+        !project.media.find(m=>m.id===x.mediaId)?.hasVideo||x.subjectLink)||
+        new Set(tracks.map(t=>t.id)).size!==tracks.length||
+        Math.max(...clips.map(x=>x.startMs))>=Math.min(...clips.map(x=>x.startMs+duration(x))))
+        throw Error('Selecciona clips de video superpuestos en pistas distintas y desbloqueadas');
+      const settings=new Map(ids.map((id,i)=>[id,layoutSettings(c.layout,i,gap)]));
+      return save({...project,revision:project.revision+1,clips:project.clips.map(x=>settings.has(x.id)?{...x,...settings.get(x.id)}:x)});
     }
     if(c.type==='trim') {
       const group=linkedClips(project,[c.clipId]),anchor=project.clips.find(x=>x.id===c.clipId);

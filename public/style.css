@@ -223,6 +223,8 @@ input[type="range"], input[type="checkbox"] { accent-color: var(--accent); }
 #scene-video { display: block; width: 100%; max-height: 240px; background: #111; margin: 12px 0; }
 #scene-cuts { max-height: 180px; overflow: auto; }
 #beat-list { max-height: 240px; overflow: auto; }
+#layout-preview { position: relative; width: min(400px, 100%); background: #111; margin: 12px 0; }
+#layout-preview > div { position: absolute; box-sizing: border-box; border: 2px solid #111; background: #374759; color: white; display: grid; place-items: center; overflow: hidden; padding: 8px; }
 .scene-cut { display: flex; align-items: center; gap: 12px; padding: 8px 12px; }
 .track-label { flex-direction: column; justify-content: center; align-items: flex-start; gap: 4px; }
 .track-controls { display: flex; gap: 4px; }

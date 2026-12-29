@@ -34,6 +34,7 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:120000,skip:
     await send('Page.navigate',{url:'http://127.0.0.1:'+p});
     await waitFor(()=>evaluate("document.getElementById('status')?.textContent === 'BloodCut listo'"));
     assert.equal(await evaluate("document.title.includes('BloodCut')"),true);
+    assert.equal(await evaluate("document.getElementById('layout-open').disabled && document.getElementById('layout-preset').options.length===4"),true);
     await evaluate("document.getElementById('export').click();document.getElementById('export-format').value='gif';document.getElementById('export-format').dispatchEvent(new Event('change'));true");
     assert.equal(await evaluate("!document.getElementById('export-loop-row').hidden && document.getElementById('export-fps').value==='15'"),true);
     await evaluate("document.getElementById('export-format').value='png';document.getElementById('export-format').dispatchEvent(new Event('change'));true");
@@ -153,11 +154,26 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:120000,skip:
       await evaluate("document.getElementById('scene-open').click();document.getElementById('scene-analyze').click();true");
       await waitFor(()=>evaluate("document.getElementById('scene-status').textContent.includes('0 cortes detectados')"));
       await evaluate("document.getElementById('scene-cancel').click();true");
-      await evaluate("document.getElementById('beat-open').click();document.getElementById('beat-analyze').click();true");
-      await waitFor(()=>evaluate("document.getElementById('beat-status').textContent.includes('pulsos detectados')"));
+      await waitFor(()=>evaluate("!document.getElementById('scene-dialog').open"));
+      await evaluate("document.getElementById('beat-open').click();true");
+      await waitFor(()=>evaluate("document.getElementById('beat-dialog').open"));
+      await evaluate("document.getElementById('beat-analyze').click();true");
+      await waitFor(()=>evaluate("document.getElementById('beat-status').textContent.includes('pulsos detectados')"))
+        .catch(async e=>{throw Error(e.message+' · '+await evaluate("document.getElementById('beat-status').textContent"));});
       await evaluate("document.getElementById('beat-close').click();true");
       await evaluate("document.getElementById('add-video-track').click();true");
       await waitFor(()=>evaluate("document.querySelectorAll('#tracks .track').length===3"));
+      await evaluate("(()=>{const row=[...document.querySelectorAll('#tracks .track')].find(r=>r.querySelector('.track-label > span').textContent==='Video 2'),lane=row.querySelector('.track-lane'),dt=new DataTransfer(),source=document.querySelector('#media-list .media-item');source.dispatchEvent(new DragEvent('dragstart',{bubbles:true,dataTransfer:dt}));lane.dispatchEvent(new DragEvent('drop',{bubbles:true,dataTransfer:dt,clientX:lane.getBoundingClientRect().left}));return true})()");
+      await waitFor(()=>evaluate("document.querySelectorAll('#tracks .clip').length===2"));
+      await evaluate("(()=>{const clips=[...document.querySelectorAll('#tracks .clip')];clips[0].click();document.querySelectorAll('#tracks .clip')[1].dispatchEvent(new MouseEvent('click',{bubbles:true,ctrlKey:true}));document.getElementById('layout-open').click();return true})()");
+      assert.equal(await evaluate("document.getElementById('layout-dialog').open && document.querySelectorAll('#layout-preview > div').length===2"),true);
+      await evaluate("document.getElementById('layout-replace').checked=true;document.getElementById('layout-form').requestSubmit();true");
+      await waitFor(()=>evaluate("!document.getElementById('layout-dialog').open"));
+      const layoutRevision=await evaluate("document.getElementById('revision').textContent");
+      await evaluate("document.getElementById('undo').click();true");
+      await waitFor(()=>evaluate("document.getElementById('revision').textContent!=="+JSON.stringify(layoutRevision)));
+      await evaluate("document.getElementById('undo').click();true");
+      await waitFor(()=>evaluate("document.querySelectorAll('#tracks .clip').length===1"));
       await evaluate("document.getElementById('track-order-open').click();true");
       await evaluate("document.querySelectorAll('#track-order-list section')[0].querySelectorAll('.track-order-row')[1].querySelector('button').click();document.getElementById('track-order-save').click();true");
       await waitFor(()=>evaluate("!document.getElementById('track-order-dialog').open"));

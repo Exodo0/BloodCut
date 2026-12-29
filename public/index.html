@@ -360,6 +360,7 @@
       <button id="clips-paste-options" title="Elegir pista y tiempo de destino">Destino de pegado</button>
       <button id="attributes-copy" title="Copiar atributos del clip activo">Copiar atributos</button>
       <button id="attributes-paste" title="Pegar atributos en la selección">Pegar atributos</button>
+      <button id="layout-open" title="Distribuir los clips seleccionados en pantalla">Pantalla dividida</button>
         <button id="link-clips" title="Vincular clips alineados de pistas distintas">Vincular</button>
         <button id="unlink-clips" title="Separar los vínculos de la selección">Desvincular</button>
       <button id="select-all" title="Seleccionar todos los clips desbloqueados">Seleccionar todo</button>
@@ -386,6 +387,19 @@
   </section>
   <footer class="statusbar"><span id="status" role="status" aria-live="polite">Iniciando BloodCut…</span><span id="processing-status"></span><button id="processing-cancel" hidden>Cancelar proceso</button></footer>
 </main>
+<dialog id="layout-dialog" aria-labelledby="layout-heading">
+  <form id="layout-form">
+    <h2 id="layout-heading">Pantalla dividida</h2>
+    <label>Diseño<select id="layout-preset"></select></label>
+    <div id="layout-preview" aria-label="Distribución de clips"></div>
+    <div id="layout-order"></div>
+    <label>Separación (%)<input id="layout-gap" type="number" min="0" max="5" step="1" value="0" required></label>
+    <label class="check-label"><input id="layout-replace" type="checkbox" required> Reemplazar encuadre, máscaras, opacidad y fondo de los clips</label>
+    <p>Los clips deben superponerse en pistas distintas. Sus tiempos y audio se conservan.</p>
+    <p id="layout-status" role="status"></p>
+    <div class="dialog-actions"><button id="layout-close" type="button">Cancelar</button><button class="primary" type="submit">Aplicar diseño</button></div>
+  </form>
+</dialog>
 <dialog id="beat-dialog" aria-labelledby="beat-heading">
   <h2 id="beat-heading">Detectar ritmo</h2>
   <p>Analiza el audio del clip seleccionado y elige los tiempos que quieres marcar.</p>

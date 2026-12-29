@@ -35,6 +35,7 @@ import {setupMediaLibrary} from './media-library.js';
 import {setupMediaRelink} from './media-relink-editor.js';
 import {setupSceneEditor} from './scene-editor.js';
 import {setupBeatEditor} from './beat-editor.js';
+import {setupSplitLayoutEditor} from './split-layout-editor.js';
 import {setupAudioMixEditor} from './audio-mix-editor.js';
 import {setupSourceEditor} from './source-editor.js';
 import {setupSubjectEditor} from './subject-editor.js';
@@ -274,6 +275,7 @@ const openRelink=setupMediaRelink({getProject:()=>project,check:()=>command('che
   }});
 setupSceneEditor({getProject:()=>project,getSelected:()=>project?.clips.find(c=>c.id===selected),api,commit:command,prepare:()=>stop()});
 setupBeatEditor({getSelected:()=>project?.clips.find(c=>c.id===selected),api,commit:command,seek,prepare:()=>stop()});
+setupSplitLayoutEditor({getProject:()=>project,getSelection:()=>[...selection],commit:command,prepare:()=>stop()});
 function renderMedia() {
   const list = $('media-list'); list.replaceChildren();
   mediaLibrary?.sync();const visible=mediaLibrary?.visible()||project.media.filter(m=>!m.derivedFrom);
@@ -946,6 +948,8 @@ function render() {
   if(!selected||!selection.has(selected))selected=[...selection].at(-1)||null;
   $('selection-count').textContent=selection.size>1?selection.size+' clips seleccionados':'';
   $('link-clips').disabled=selection.size<2||[...selection].some(id=>project.clips.find(c=>c.id===id)?.linkId);
+  const layoutClips=[...selection].map(id=>project.clips.find(c=>c.id===id)).filter(c=>project.tracks.find(t=>t.id===c?.trackId)?.kind==='video');
+  $('layout-open').disabled=layoutClips.length<2||layoutClips.length>4||new Set(layoutClips.map(c=>c.trackId)).size!==layoutClips.length;
   $('unlink-clips').disabled=![...selection].some(id=>project.clips.find(c=>c.id===id)?.linkId);
   const canvas=resolveCanvas(project);
   $('canvas-select').value=project.canvas||'vertical';
