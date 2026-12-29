@@ -20,11 +20,16 @@ test('Ventana Windows WebView2 carga BloodCut',{timeout:45000,skip:process.platf
     desktop=spawn(path.join(root,'desktop/bin/BloodCut.exe'),[],{cwd:root,env,stdio:'ignore',windowsHide:true});
     const tab=await wait(async()=> (await (await fetch('http://127.0.0.1:'+debug+'/json/list')).json()).find(t=>t.url.includes('127.0.0.1:'+p)));
     ws=new WebSocket(tab.webSocketDebuggerUrl);await new Promise((r,j)=>{ws.onopen=r;ws.onerror=j;});
-    const result=await new Promise(r=>{ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.id===1)r(m);};ws.send(JSON.stringify({id:1,method:'Runtime.evaluate',params:{expression:'document.title',returnByValue:true}}));});
-    assert.match(result.result.result.value,/BloodCut/);
+    let seq=0;const pending=new Map();
+    ws.onmessage=e=>{const m=JSON.parse(e.data),p=pending.get(m.id);if(p){pending.delete(m.id);p(m);}};
+    const send=(method,params={})=>new Promise(r=>{const id=++seq;pending.set(id,r);ws.send(JSON.stringify({id,method,params}));});
+    await wait(async()=>{
+      const r=await send('Runtime.evaluate',{expression:"document.title.includes('BloodCut') && document.getElementById('status')?.textContent === 'BloodCut listo'",returnByValue:true});
+      return r.result?.result?.value===true;
+    });
     if(process.env.BLOODCUT_SCREENSHOT) {
       await sleep(1000);
-      const shot=await new Promise(r=>{ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.id===2)r(m);};ws.send(JSON.stringify({id:2,method:'Page.captureScreenshot',params:{format:'png'}}));});
+      const shot=await send('Page.captureScreenshot',{format:'png'});
       if(shot.result?.data)await fs.writeFile(process.env.BLOODCUT_SCREENSHOT,Buffer.from(shot.result.data,'base64'));
     }
   }finally{
