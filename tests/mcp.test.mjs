@@ -67,6 +67,16 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     const title=await rpc('tools/call',{name:'title_add',arguments:{text:'Título MCP',startMs:0,endMs:1000,size:80,x:.5,y:.5,color:'#12abef',box:true,typography}});
     assert.ok(!title.result.isError);
     assert.deepEqual(JSON.parse(title.result.content[0].text).titles[0].typography,typography);
+    const titleId=JSON.parse(title.result.content[0].text).titles[0].id;
+    for(const name of ['text_timing','text_split','text_duplicate'])assert.ok(list.result.tools.some(t=>t.name===name));
+    const splitText=await rpc('tools/call',{name:'text_split',arguments:{kind:'title',id:titleId,atMs:500}});
+    assert.ok(!splitText.result.isError,JSON.stringify(splitText));
+    const right=JSON.parse(splitText.result.content[0].text).titles.find(t=>t.id!==titleId);
+    const timing=await rpc('tools/call',{name:'text_timing',arguments:{kind:'title',id:right.id,startMs:1500,endMs:2000}});
+    assert.ok(!timing.result.isError,JSON.stringify(timing));
+    const duplicatedText=await rpc('tools/call',{name:'text_duplicate',arguments:{kind:'title',id:right.id}});
+    assert.ok(!duplicatedText.result.isError,JSON.stringify(duplicatedText));
+    for(let i=0;i<3;i++)await rpc('tools/call',{name:'project_undo',arguments:{}});
     const catalog=await rpc('tools/call',{name:'sticker_list',arguments:{}});
     assert.equal(JSON.parse(catalog.result.content[0].text).length,7);
     const sticker=await rpc('tools/call',{name:'sticker_add',arguments:{stickerId:'arrow',startMs:0,durationMs:500}});

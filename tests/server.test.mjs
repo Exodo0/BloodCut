@@ -10,6 +10,7 @@ import {fileURLToPath} from 'node:url';
 import {defaultHsl} from '../public/hsl.js';
 import {bezierFromPoints} from '../public/bezier.js';
 import {defaultCurves} from '../public/color-curves.js';
+import {titleMotion} from '../public/title-motion.js';
 import fsSync from 'node:fs';
 import {ZipFile} from 'yazl';
 
@@ -189,6 +190,60 @@ test('Las capas de ajuste afectan solo las pistas inferiores durante su interval
     p=await cmd({type:'updateAdjustment',id:'grade',settings:{enabled:false}});assert.equal(p.adjustments[0].enabled,false);
     p=await cmd({type:'deleteAdjustment',id:'grade'});assert.equal(p.adjustments.length,0);
     p=await cmd({type:'undo'});assert.equal(p.adjustments.length,1);
+  }finally{await cleanup(s,dir);}
+});
+
+test('Los títulos y subtítulos se mueven, dividen y duplican conservando su animación', {timeout:30000},async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-text-'));let s;
+  try {
+    s=await startServer(dir);
+    const cmd=async c=>{const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
+    let p=await cmd({type:'title',text:'Título',startMs:1000,endMs:3000,size:80,x:.5,y:.5,color:'white',box:false,animation:'fade',animationMs:500});
+    const original=p.titles[0];
+    p=await cmd({type:'splitText',kind:'title',id:original.id,atMs:1250,newId:'right'});
+    const right=p.titles.find(t=>t.id==='right');assert.deepEqual(titleMotion(right,1300),titleMotion(original,1300));
+    p=await cmd({type:'textTiming',kind:'title',id:'right',startMs:250,endMs:2000});
+    assert.deepEqual(titleMotion(p.titles.find(t=>t.id==='right'),300),titleMotion(original,1300));
+    p=await cmd({type:'duplicateText',kind:'title',id:'right',newId:'copy',startMs:4000});
+    assert.deepEqual(titleMotion(p.titles.find(t=>t.id==='copy'),4050),titleMotion(original,1300));
+    p=await cmd({type:'caption',text:'Subtítulo',startMs:0,endMs:1000});const cap=p.captions[0];
+    p=await cmd({type:'splitText',kind:'caption',id:cap.id,atMs:400,newId:'cap2'});
+    assert.equal(p.captions.find(c=>c.id==='cap2').startMs,400);
+    assert.equal((await request(s,'/api/command',{type:'textTiming',kind:'caption',id:'cap2',startMs:800,endMs:700})).status,400);
+    p=await cmd({type:'undo'});assert.equal(p.captions.length,1);
+  }finally{await cleanup(s,dir);}
+});
+
+test('La exportación conserva la animación de títulos divididos', {timeout:120000},async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-title-motion-'));let s;
+  try {
+    const ff=process.env.FFMPEG||'ffmpeg',file=path.join(dir,'black.mp4');
+    await exec(ff,['-v','error','-f','lavfi','-i','color=black:s=320x320:r=24:d=1','-c:v','libx264','-pix_fmt','yuv420p',file]);
+    s=await startServer(dir);
+    const imp=await fetch(s.url+'/api/import?name=black.mp4',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(file)});
+    assert.equal(imp.status,200);const m=await imp.json();
+    const cmd=async c=>{const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
+    await cmd({type:'setCanvas',canvas:'custom',canvasSize:{width:320,height:320}});
+    await cmd({type:'addClip',clip:{id:'base',mediaId:m.id,trackId:'video-1',startMs:0,inMs:0,outMs:1000}});
+    const p=await cmd({type:'title',text:'Texto',startMs:0,endMs:1000,size:160,x:.5,y:.5,color:'white',box:false,animation:'fade',animationMs:500});
+    const render=async name=>{
+      const r=await request(s,'/api/export',{resolution:'canvas',fps:24,quality:'small'});assert.equal(r.status,200);
+      let j;for(let i=0;i<1000;i++){j=(await request(s,'/api/jobs/'+r.value.id)).value;if(j.status!=='running')break;await delay(100);}
+      assert.equal(j.status,'complete',j.error);const out=path.join(dir,name+'.mp4');await fs.writeFile(out,Buffer.from(await (await fetch(s.url+j.download)).arrayBuffer()));return out;
+    };
+    const before=await render('before');
+    await cmd({type:'splitText',kind:'title',id:p.titles[0].id,atMs:250,newId:'right'});
+    const after=await render('after');
+    const frame=async f=>(await exec(ff,['-v','error','-ss','0.375','-i',f,'-frames:v','1','-pix_fmt','rgb24','-f','rawvideo','pipe:1'],{encoding:'buffer',maxBuffer:1024*1024})).stdout;
+    const a=await frame(before),b=await frame(after);assert.equal(a.length,b.length);
+    let diff=0,lit=0;for(let i=0;i<a.length;i++){diff+=Math.abs(a[i]-b[i]);lit+=a[i];}
+    assert.ok(lit>10000);assert.ok(diff/a.length<3,'Diferencia media '+diff/a.length);
+    await cmd({type:'deleteTitle',id:p.titles[0].id});
+    await cmd({type:'textTiming',kind:'title',id:'right',startMs:0,endMs:750});
+    const moved=await render('moved');
+    const shifted=(await exec(ff,['-v','error','-ss','0.125','-i',moved,'-frames:v','1','-pix_fmt','rgb24','-f','rawvideo','pipe:1'],{encoding:'buffer',maxBuffer:1024*1024})).stdout;
+    diff=0;for(let i=0;i<a.length;i++)diff+=Math.abs(a[i]-shifted[i]);
+    assert.ok(diff/a.length<3,'Diferencia al mover '+diff/a.length);
   }finally{await cleanup(s,dir);}
 });
 

@@ -36,6 +36,7 @@ import {canvasBlurSigma,canvasBlurScale} from './public/canvas-background.js';
 import {resolveCanvas,validCanvasSize,validCanvasProject,exportDimensions} from './public/canvas-formats.js';
 import {opacityAt,sliceOpacity,validOpacityKeys} from './public/opacity.js';
 import {clipKinds,copyAttributes,pasteAttributes,validClipboard} from './public/clip-attributes.js';
+import {titleTimingRange,validMotionRange} from './public/text-timeline.js';
 const exec = promisify(execFile);
 const root = path.dirname(fileURLToPath(import.meta.url));
 const data = path.resolve(process.env.BLOODCUT_DATA || path.join(root,'.bloodcut'));
@@ -50,7 +51,11 @@ function validTitle(t) {
     Number.isInteger(t.size)&&t.size>=24&&t.size<=160&&Number.isFinite(t.x)&&t.x>=0&&t.x<=1&&
     Number.isFinite(t.y)&&t.y>=0&&t.y<=1&&validTitleColor(t.color)&&typeof t.box==='boolean'&&validTypography(t.typography)&&
     (t.animation==null||['none','fade','rise','slide'].includes(t.animation))&&
-    (t.animationMs==null||(Number.isInteger(t.animationMs)&&t.animationMs>=100&&t.animationMs<=5000));
+    (t.animationMs==null||(Number.isInteger(t.animationMs)&&t.animationMs>=100&&t.animationMs<=5000))&&validMotionRange(t.motionRange,t);
+}
+function retimeText(item,kind,startMs,endMs) {
+  if(![startMs,endMs].every(Number.isSafeInteger)||startMs<0||endMs<=startMs)throw Error('Tiempo de texto inválido');
+  return {...item,startMs,endMs,...(kind==='title'&&item.animation&&item.animation!=='none'?{motionRange:titleTimingRange(item,startMs,endMs)}:{})};
 }
 await fsp.mkdir(mediaDir,{recursive:true});
 let project;
@@ -238,6 +243,27 @@ async function command(c) {
     if(c.expectedRevision!=null && c.expectedRevision!==project.revision) throw Error('Conflicto de revisión. Recarga el proyecto.');
     if(c.type==='undo') {if(!history.length) throw Error('No hay cambios para deshacer'); const prev=history.pop(); future.push(project); return save({...prev,revision:project.revision+1},false,true);}
     if(c.type==='redo') {if(!future.length) throw Error('No hay cambios para rehacer'); const next=future.pop(); history.push(project); return save({...next,revision:project.revision+1},false,true);}
+    if(['textTiming','splitText','duplicateText'].includes(c.type)) {
+      if(!['title','caption'].includes(c.kind))throw Error('Tipo de texto inválido');
+      const key=c.kind==='title'?'titles':'captions',items=project[key]||[],item=items.find(t=>t.id===c.id);
+      if(!item)throw Error('Texto no encontrado');
+      let next;
+      if(c.type==='textTiming')next=items.map(t=>t.id===item.id?retimeText(t,c.kind,c.startMs,c.endMs):t);
+      else {
+        const id=c.newId??randomUUID();if(typeof id!=='string'||!id||items.some(t=>t.id===id))throw Error('Identificador de texto inválido');
+        if(c.type==='splitText') {
+          if(!Number.isSafeInteger(c.atMs)||c.atMs<=item.startMs||c.atMs>=item.endMs)throw Error('El cursor debe estar dentro del texto');
+          const left=retimeText(item,c.kind,item.startMs,c.atMs),right={...retimeText(item,c.kind,c.atMs,item.endMs),id};
+          next=items.flatMap(t=>t.id===item.id?[left,right]:[t]);
+        } else {
+          const start=c.startMs??item.endMs;
+          if(!Number.isSafeInteger(start)||start<0)throw Error('Posición de texto inválida');
+          next=[...items,{...retimeText(item,c.kind,start,start+item.endMs-item.startMs),id}];
+        }
+      }
+      if(c.kind==='title'&&next.some(t=>!validTitle(t)))throw Error('Título inválido');
+      return save({...project,revision:project.revision+1,[key]:next});
+    }
     if(c.type==='pasteAttributes') {
       const kindsFor=clip=>clipKinds(clip,project.tracks.find(t=>t.id===clip.trackId),project.media.find(m=>m.id===clip.mediaId));
       if(!Array.isArray(c.clipIds)||!c.clipIds.length||c.clipIds.length>500||new Set(c.clipIds).size!==c.clipIds.length||
@@ -556,7 +582,9 @@ async function command(c) {
       if(!validTitle(c))throw Error('Título inválido');
       const titles=project.titles||[];
       if(c.type==='updateTitle'&&!titles.some(t=>t.id===c.id))throw Error('Título no encontrado');
-      const t={id:c.type==='title'?randomUUID():c.id,text:c.text,startMs:c.startMs,endMs:c.endMs,size:c.size,x:c.x,y:c.y,color:c.color,box:c.box,animation:c.animation||'none',animationMs:c.animationMs??500,typography:c.typography??null};
+      const old=c.type==='updateTitle'?titles.find(x=>x.id===c.id):null;
+      const t={id:c.type==='title'?randomUUID():c.id,text:c.text,startMs:c.startMs,endMs:c.endMs,size:c.size,x:c.x,y:c.y,color:c.color,box:c.box,animation:c.animation||'none',animationMs:c.animationMs??500,typography:c.typography??null,
+        ...(old?.motionRange&&old.animation===c.animation&&old.animationMs===c.animationMs?{motionRange:titleTimingRange(old,c.startMs,c.endMs)}:{})};
       return save({...project,revision:project.revision+1,titles:c.type==='title'?[...titles,t]:titles.map(x=>x.id===t.id?t:x)});
     }
     if(c.type==='deleteTitle')return save({...project,revision:project.revision+1,titles:(project.titles||[]).filter(t=>t.id!==c.id)});

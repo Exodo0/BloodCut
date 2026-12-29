@@ -231,6 +231,14 @@ button.visual-handle.rotate { top: 5px; left: 50%; transform: translateX(-50%); 
 .zoom-control { display: flex; align-items: center; gap: 8px; }
 .zoom-control input { width: 95px; }
 .title-clip { background: #655184; }
+.caption-clip { background: #36586a; border-color: #56869e; }
+.text-block { cursor: grab; touch-action: none; user-select: none; padding: 5px 10px; }
+.text-block:active { cursor: grabbing; }
+.text-block-label { overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+.text-grip { position: absolute; top: 0; bottom: 0; width: 8px; cursor: ew-resize; }
+.text-grip.left { left: 0; }
+.text-grip.right { right: 0; }
+.text-block:hover .text-grip, .text-block.selected .text-grip { background: #ffffff40; }
 #title-details summary { cursor: pointer; color: var(--text); font-weight: 650; padding: 8px 0; }
 #title-form { margin: 12px 0; }
 dialog {
