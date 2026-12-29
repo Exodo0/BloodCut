@@ -76,7 +76,11 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:240000,skip:
     assert.equal(await evaluate("JSON.parse(localStorage.getItem('bloodcut-shortcuts')).split === 'KeyX'"),true);
     await evaluate("document.getElementById('caption-animation').value='custom';document.getElementById('caption-animation').dispatchEvent(new Event('change'));document.getElementById('caption-motion-preset').value='bounce';document.getElementById('caption-apply-motion-preset').click();true");
     assert.equal(await evaluate("document.getElementById('caption-enter-type').value==='bounce' && document.getElementById('caption-exit-type').value==='zoom'"),true);
-    await evaluate("document.getElementById('caption-text').value='Hola UI';document.getElementById('caption-enter-type').value='up';document.getElementById('caption-exit-type').value='left';document.getElementById('caption-form').requestSubmit();true");
+    await evaluate("document.getElementById('caption-text').value='Hola UI';document.getElementById('caption-words-open').click();true");
+    assert.equal(await evaluate("document.getElementById('caption-words-dialog').open && document.querySelectorAll('.caption-word-row').length===2"),true);
+    await evaluate("document.getElementById('caption-words-mode').value='progressive';document.getElementById('caption-words-mode').dispatchEvent(new Event('change'));document.getElementById('caption-words-save').click();true");
+    assert.equal(await evaluate("document.getElementById('caption-words-summary').textContent.includes('Acumulativo')"),true);
+    await evaluate("document.getElementById('caption-words-open').click();document.getElementById('caption-words-mode').value='none';document.getElementById('caption-words-mode').dispatchEvent(new Event('change'));document.getElementById('caption-words-save').click();document.getElementById('caption-enter-type').value='up';document.getElementById('caption-exit-type').value='left';document.getElementById('caption-form').requestSubmit();true");
     await waitFor(()=>evaluate("document.getElementById('captions')?.textContent.includes('Hola UI')"));
     await evaluate("document.getElementById('caption-styles-open').click();document.getElementById('text-style-all').click();document.getElementById('text-style-select').value='highlight';document.getElementById('text-style-apply').click();true");
     await waitFor(()=>evaluate("!document.getElementById('text-styles-dialog').open"));

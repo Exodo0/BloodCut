@@ -384,6 +384,8 @@
         <div id="caption-motion-fields" class="inspector-fields" hidden></div>
         <label>Inicio (s)<input id="caption-start" type="number" min="0" step=".001" value="0" required></label>
         <label>Fin (s)<input id="caption-end" type="number" min="0" step=".001" value="3" required></label>
+        <button id="caption-words-open" type="button">Resaltar por palabras</button>
+        <p id="caption-words-summary" class="muted" aria-live="polite"></p>
         <button id="caption-submit" type="submit">Añadir subtítulo</button>
         <button id="caption-reset" type="button" hidden>Cancelar edición</button>
       </form>
@@ -992,6 +994,21 @@
   <div class="dialog-actions"><button id="color-lut-import" type="button">Importar .cube</button><button id="color-lut-delete" type="button">Eliminar look</button></div>
   <p id="color-lut-status" class="muted" role="status"></p>
   <div class="dialog-actions"><button id="color-lut-close" type="button">Cancelar</button><button id="color-lut-save" type="button" class="primary">Aplicar look</button></div>
+</dialog>
+<dialog id="caption-words-dialog" aria-labelledby="caption-words-heading">
+  <h2 id="caption-words-heading" class="panel-title">Resaltado por palabras</h2>
+  <p class="muted">Distribuye los tiempos del texto escrito y ajústalos a mano. Los tiempos son relativos al inicio del subtítulo.</p>
+  <label>Modo<select id="caption-words-mode"><option value="none">Sin resaltado</option><option value="active">Palabra actual</option><option value="progressive">Acumulativo</option></select></label>
+  <div class="caption-word-colors">
+    <label>Color activo<input id="caption-words-color" type="color" value="#ff665d"></label>
+    <label>Color base<input id="caption-words-base" type="color" value="#ffffff"></label>
+  </div>
+  <div id="caption-words-preview" class="caption-words-preview"></div>
+  <label>Vista previa (s)<input id="caption-words-seek" type="range" min="0" max="3" step=".01" value="0"></label>
+  <button id="caption-words-distribute" type="button">Redistribuir tiempos</button>
+  <div id="caption-words-times" class="caption-words-times"></div>
+  <p id="caption-words-error" class="muted" role="status"></p>
+  <div class="dialog-actions"><button id="caption-words-close" type="button">Cancelar</button><button id="caption-words-save" class="primary" type="button">Usar en subtítulo</button></div>
 </dialog>
 </body>
 </html>

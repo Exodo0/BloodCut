@@ -4,7 +4,7 @@
   <img src="assets/blood-moon-hero.png" alt="Luna de sangre atravesada por un corte diagonal luminoso" width="900">
 </p>
 
-Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.64 incorpora transiciones de video en lote.
+Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.65 incorpora resaltado de subtítulos por palabra.
 
 ## Funciones
 
@@ -48,6 +48,7 @@ Editor de video local para Windows x64, con interfaz de escritorio WebView2, mot
 - Reordenar pistas de video y audio mediante arrastre o botones. El orden de video determina qué capas quedan delante.
 - Cruzar clips de audio consecutivos desde el inspector o con `audio_crossfade` en MCP. El cruce desplaza los clips posteriores de la pista. Los clips vinculados deben desvincularse primero.
 - Crear títulos animados con posición, tamaño, color y fondo. Añadir gráficos originales editables. Crear y editar subtítulos, importar y exportar SRT.
+- Resaltar palabras de subtítulos manuales o importados con tiempos y colores editables, en modo activo o acumulativo.
 - Animar títulos y subtítulos con impulso, zoom o rebote. Aplicar preajustes de entrada y salida y ajustar la duración y la interpolación.
 - Mover y recortar títulos y subtítulos en la línea de tiempo. Dividirlos o duplicarlos y ver los textos solapados en carriles separados.
 - Personalizar títulos y subtítulos con Plex Sans, Serif o Mono, peso, alineación, contorno, sombra, fondo y espacio entre líneas. Los títulos admiten colores personalizados.
@@ -92,6 +93,8 @@ La transcripción automática local queda para una fase posterior. El reencuadre
 **Editar un rango.** Guarda una entrada y salida en **Rango de trabajo** y pulsa **Editar rango guardado**. Levantar retira clips, textos y ajustes del tramo y deja el hueco. Extraer desplaza el material posterior en todas las pistas y retira los marcadores del tramo. Los vínculos se conservan y la operación admite deshacer. Desbloquea las pistas afectadas y desvincula los gráficos con seguimiento afectados. Los límites no pueden atravesar fundidos. MCP ofrece `timeline_range_remove`.
 
 **Exportar por lotes.** Abre **Exportar**, configura una salida y pulsa **Añadir a cola**. Repite el proceso para otras resoluciones, formatos o rangos. Cada salida conserva el montaje y sus ajustes en el momento de añadirla. Abre **Cola** para iniciar las salidas en orden, pausar las siguientes, cancelar, reintentar o descargar resultados. Al cerrar durante una exportación, esa salida queda interrumpida y la cola se pausa para revisión. Los archivos de origen deben seguir disponibles. Retirar una salida de la cola conserva su archivo exportado. MCP ofrece `export_queue_list`, `export_queue_add` y `export_queue_action`.
+
+**Resaltar palabras.** Escribe o selecciona un subtítulo y pulsa **Resaltar por palabras**. Elige el modo y los colores, ajusta los intervalos relativos al inicio y revisa la vista previa. Al cambiar la duración se adaptan los tiempos. Al cambiar el texto se redistribuyen. La exportación del resaltado requiere el filtro ass de FFmpeg. MCP ofrece caption_word_highlight con tiempos opcionales en milisegundos. SRT conserva el texto y el intervalo del subtítulo.
 
 ## Flujo de edición
 

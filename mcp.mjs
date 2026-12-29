@@ -158,6 +158,9 @@ const tools=[
   ['media_remove','Retirar medios sin uso y sus derivados de la biblioteca, conservando los archivos locales',schema({mediaIds:{type:'array',items:str,minItems:1,maxItems:10000},...rev},['mediaIds'])],
   ['caption_add','Añadir un subtítulo manual',schema({startMs:num,endMs:num,text:str,style,typography,motion:titleMotionFields.motion,...rev},['startMs','endMs','text'])],
   ['caption_update','Editar un subtítulo',schema({id:str,startMs:num,endMs:num,text:str,style,typography,motion:titleMotionFields.motion,...rev},['id','startMs','endMs','text'])],
+  ['caption_word_highlight','Configurar el resaltado por palabras de un subtítulo existente. Omitir words para distribuir los tiempos; settings null para quitarlo.',schema({
+    id:str,settings:{anyOf:[{type:'null'},schema({mode:{type:'string',enum:['active','progressive']},color:str,baseColor:str,
+      words:{type:'array',maxItems:120,items:schema({startMs:num,endMs:num},['startMs','endMs'])}})]},...rev},['id','settings'])],
   ['caption_delete','Eliminar un subtítulo',schema({id:str,...rev},['id'])],
   ['track_add','Añadir una pista de video o audio',schema({kind:str,name:str,...rev},['kind'])],
   ['clip_transform','Definir posición, escala y rotación',schema({clipId:str,keyframes:{type:'array',items:frame,maxItems:100},rotation:{type:'integer',minimum:0,maximum:359},...rev},['clipId'])],
@@ -405,6 +408,7 @@ async function call(name,a={}) {
   if(name==='export_status')return api('/api/jobs/'+encodeURIComponent(a.id));
   if(name==='export_cancel')return api('/api/cancel/'+encodeURIComponent(a.id),'POST');
   const map={scene_split:'splitScenes',work_range_set:'setWorkRange',text_timing:'textTiming',text_split:'splitText',text_duplicate:'duplicateText',clip_attributes_paste:'pasteAttributes',adjustment_add:'addAdjustment',adjustment_update:'updateAdjustment',adjustment_delete:'deleteAdjustment',clip_link:'linkClips',clip_unlink:'unlinkClips',sticker_add:'addSticker',subject_attach:'attachSubject',subject_detach:'detachSubject',clip_split:'split',clip_move:'move',clip_group_move:'moveGroup',clip_group_delete:'deleteGroup',clip_trim:'trim',clip_slip:'slip',media_insert:'insertMedia',clip_delete:'delete',clip_ripple_delete:'rippleDelete',clip_transform:'setTransform',clip_volume_keyframes:'setVolumeKeyframes',clip_settings:'setClipSettings',clip_duplicate:'duplicate',clip_freeze:'freeze',reverse_clear:'clearReverse',stabilization_clear:'clearStabilization',ducking_clear:'clearDucking',reframe_clear:'clearReframe',transition_dissolve:'crossfade',canvas_set:'setCanvas',track_set:'setTrack',marker_add:'marker',marker_update:'updateMarker',marker_delete:'deleteMarker',caption_add:'caption',caption_update:'updateCaption',caption_delete:'deleteCaption',caption_import_srt:'importSrt',title_add:'title',title_update:'updateTitle',title_delete:'deleteTitle',track_add:'addTrack',project_undo:'undo',project_redo:'redo'};
+  if(name==='caption_word_highlight')return api('/api/command','POST',{type:'setCaptionWordHighlight',...a});
   if(name==='clip_add'){const {randomUUID}=await import('node:crypto');const {expectedRevision,...clip}=a;return api('/api/command','POST',{type:'addClip',clip:{id:randomUUID(),...clip},expectedRevision});}
   const {randomUUID}=await import('node:crypto');
   return api('/api/command','POST',{type:map[name],...a,...(name==='clip_split'||name==='clip_duplicate'?{newId:a.newId||randomUUID()}: {}),...(name==='media_insert'?{clipId:a.clipId||randomUUID()}: {})});

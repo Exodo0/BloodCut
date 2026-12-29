@@ -1,6 +1,6 @@
 {
   "name": "bloodcut",
-  "version": "0.64.0",
+  "version": "0.65.0",
   "private": true,
   "type": "module",
   "description": "Editor de video local con motor Blood y servidor MCP",

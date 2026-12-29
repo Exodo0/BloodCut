@@ -90,6 +90,7 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     assert.ok(!added.result.isError,JSON.stringify(added));
     const state=await (await fetch('http://127.0.0.1:'+p+'/api/state',{headers:{'x-bloodcut-token':token}})).json();
     assert.equal(state.captions[0].text,'Hola MCP');
+    assert.ok(list.result.tools.some(t=>t.name==='caption_word_highlight'));
     const styleList=await rpc('tools/call',{name:'text_style_list',arguments:{}});
     assert.ok(JSON.parse(styleList.result.content[0].text).length>=4);
     const styleSave=await rpc('tools/call',{name:'text_style_save',arguments:{kind:'caption',sourceId:state.captions[0].id,name:'Mío',expectedRevision:state.revision}});
@@ -325,6 +326,12 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     }
     assert.equal(tracked.status,'complete',tracked.error);
     assert.ok(Number.isInteger(tracked.quality.occluded)&&Number.isInteger(tracked.quality.reacquired));
+    const highlight=await rpc('tools/call',{name:'caption_word_highlight',arguments:{id:state.captions[0].id,settings:{mode:'progressive',color:'#ff0000'}}});
+    assert.ok(!highlight.result.isError,JSON.stringify(highlight));
+    assert.equal(JSON.parse(highlight.result.content[0].text).captions[0].wordHighlight.mode,'progressive');
+    const cleared=await rpc('tools/call',{name:'caption_word_highlight',arguments:{id:state.captions[0].id,settings:null}});
+    assert.ok(!cleared.result.isError,JSON.stringify(cleared));
+    assert.equal(JSON.parse(cleared.result.content[0].text).captions[0].wordHighlight,undefined);
   } finally {
     reader?.close();mcp?.kill();server.kill();
     await new Promise(r=>server.exitCode!==null?r():server.once('close',r));

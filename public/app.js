@@ -69,7 +69,10 @@ import {adjustmentCss,censorOverlayStyle,visualCompare} from './adjustments.js';
 import {setupAdjustmentEditor} from './adjustment-editor.js';
 import {setupCensorEditor} from './censor-editor.js';
 import {canvasBlurSigma,canvasBlurScale,defaultCanvasBackground} from './canvas-background.js';
+import {captionWordParts,wordColorAt} from './caption-words.js';
+import {setupCaptionWordsEditor} from './caption-words-editor.js';
 const $ = id => document.getElementById(id);
+const captionWordsEditor=setupCaptionWordsEditor();
 const filmstrips=createFilmstripRenderer(()=>timelineViewport());
 const fillClipMotion=setupClipMotionEditor({getClip:()=>project?.clips.find(c=>c.id===selected),
   save:(clipId,settings)=>command('setClipSettings',{clipId,settings})});
@@ -354,6 +357,7 @@ function editCaption(cap) {
   captionMotionEditor.set(cap);
   captionType.set(cap.typography||(cap.style==='highlight'?{...defaultTypography(),boxOpacity:80}:null));
   $('caption-start').value=seconds(cap.startMs);$('caption-end').value=seconds(cap.endMs);
+  captionWordsEditor.set(cap);
   $('caption-submit').textContent='Guardar subtítulo';$('caption-reset').hidden=false;
 }
 function selectText(kind,id) {
@@ -994,7 +998,10 @@ function syncMedia() {
   if(capSignature!==captionSignature) {
     captionSignature=capSignature;captionNode.replaceChildren();
     for(const cap of caps) {
-      const node=el('div','preview-caption-line',cap.text),type=cap.typography||{...defaultTypography(),boxOpacity:cap.style==='highlight'?80:65};
+      const node=el('div','preview-caption-line'),type=cap.typography||{...defaultTypography(),boxOpacity:cap.style==='highlight'?80:65};
+      if(cap.wordHighlight)for(const p of captionWordParts(cap.text)) {
+        const span=el('span',null,p.text);if(p.index!=null)span.dataset.word=String(p.index);node.append(span);
+      } else node.textContent=cap.text;
       typographyCss(node,type);
       Object.assign(node.style,{fontSize:(cap.style==='bold'?76:60)/10.8+'cqw',color:cap.style==='highlight'?'yellow':'white',
         background:'rgba(0,0,0,'+type.boxOpacity/100+')',padding:'0 1cqw'});
@@ -1003,6 +1010,8 @@ function syncMedia() {
   }
   [...captionNode.children].forEach((node,i)=>{
     const m=titleMotion(caps[i],position);
+    const cap=caps[i];if(cap.wordHighlight)for(const span of node.querySelectorAll('[data-word]'))
+      span.style.color=wordColorAt(cap.wordHighlight,+span.dataset.word,position-cap.startMs);
     node.style.opacity=String(m.opacity);node.style.left='calc(50% + '+m.x*100+'cqw)';
     node.style.bottom='calc('+((captionBottoms.get(caps[i].id)||150)/10.8)+'cqw + '+(-m.y*100)+'%)';
     node.style.transformOrigin='center bottom';node.style.transform='translateX(-50%) scale('+(m.scale??1)+')';
@@ -1543,12 +1552,15 @@ $('trim-form').onsubmit = async e => {
 };
 $('caption-form').onsubmit = async e => {
   e.preventDefault();
-  if (await command(editingCaption ? 'updateCaption' : 'caption',{...(editingCaption ? {id:editingCaption} : {}),text:$('caption-text').value,style:$('caption-style').value,typography:captionType.read(),motion:captionMotionEditor.read().motion,startMs:Math.round(+$('caption-start').value*1000),endMs:Math.round(+$('caption-end').value*1000)})) $('caption-reset').click();
+  const wordHighlight=captionWordsEditor.read();
+  if(wordHighlight===undefined){status('Revisa el resaltado por palabras.');return;}
+  if (await command(editingCaption ? 'updateCaption' : 'caption',{...(editingCaption ? {id:editingCaption} : {}),text:$('caption-text').value,style:$('caption-style').value,typography:captionType.read(),motion:captionMotionEditor.read().motion,wordHighlight,startMs:Math.round(+$('caption-start').value*1000),endMs:Math.round(+$('caption-end').value*1000)})) $('caption-reset').click();
 };
 $('caption-reset').onclick = () => {
   editingCaption=null; $('caption-text').value=''; $('caption-style').value='classic'; $('caption-submit').textContent='Añadir subtítulo'; $('caption-reset').hidden=true;
   captionType.set();
   captionMotionEditor.set();
+  captionWordsEditor.set();
 };
 $('title-form').onsubmit = async e => {
   e.preventDefault();

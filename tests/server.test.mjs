@@ -56,6 +56,38 @@ async function cleanup(s, dir) {
   await fs.rm(dir, {recursive: true, force: true, maxRetries: 5, retryDelay: 100});
 }
 
+test('El resaltado por palabras se edita, retima y exporta con color real',{timeout:120000},async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-words-'));let s;
+  try {
+    s=await startServer(dir);
+    const cmd=async c=>{const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
+    await cmd({type:'setCanvas',canvas:'custom',canvasSize:{width:640,height:360}});
+    let state=await cmd({type:'caption',text:'UNO DOS',startMs:0,endMs:2000});
+    const id=state.captions[0].id;
+    assert.equal((await request(s,'/api/command',{type:'setCaptionWordHighlight',id,settings:{words:[{startMs:0,endMs:3000}]}})).status,400);
+    state=await cmd({type:'setCaptionWordHighlight',id,settings:{mode:'active',color:'#ff0000'}});
+    assert.equal(state.captions[0].wordHighlight.words.length,2);
+    state=await cmd({type:'textTiming',kind:'caption',id,startMs:0,endMs:4000});
+    assert.equal(state.captions[0].wordHighlight.words[1].endMs,4000);
+    const ff=process.env.FFMPEG||'ffmpeg',centers=[];
+    for(const frameMs of [500,3000]) {
+      const job=await request(s,'/api/export',{format:'png',resolution:'canvas',frameMs});
+      assert.equal(job.status,200,JSON.stringify(job.value));
+      let result;for(let i=0;i<500;i++){result=(await request(s,'/api/jobs/'+job.value.id)).value;if(result.status!=='running')break;await delay(100);}
+      assert.equal(result.status,'complete',result.error);
+      const out=path.join(dir,'frame-'+frameMs+'.png');
+      await fs.writeFile(out,Buffer.from(await (await fetch(s.url+result.download)).arrayBuffer()));
+      const rgb=(await exec(ff,['-v','error','-i',out,'-vf','format=rgb24','-frames:v','1','-f','rawvideo','pipe:1'],{encoding:'buffer',maxBuffer:2*1024*1024})).stdout;
+      let sum=0,count=0;
+      for(let p=0;p<rgb.length;p+=3)if(rgb[p]>150&&rgb[p+1]<80&&rgb[p+2]<80){sum+=(p/3)%640;count++;}
+      assert.ok(count>20,'Debe haber texto rojo visible');centers.push(sum/count);
+    }
+    assert.ok(centers[1]>centers[0]+30,'El resaltado debe avanzar a la segunda palabra');
+    state=await cmd({type:'setCaptionWordHighlight',id,settings:null});
+    assert.equal(state.captions[0].wordHighlight,undefined);
+  } finally {await cleanup(s,dir);}
+});
+
 test('Las transiciones en lote conservan vínculos, exportan y se deshacen juntas',{timeout:120000},async()=>{
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-transitions-'));let s;
   try {
