@@ -213,6 +213,19 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     const addedVideo=await fetch(base+'/api/command',{method:'POST',headers:{...headers,'content-type':'application/json'},
       body:JSON.stringify({type:'addClip',clip:{id:'av',mediaId:medium.id,trackId:'video-1',startMs:0,inMs:0,outMs:1000}})});
     assert.equal(addedVideo.status,200);
+    for(const name of ['transition_batch_preview','transition_batch_apply'])assert.ok(list.result.tools.some(t=>t.name===name));
+    const second=await fetch(base+'/api/command',{method:'POST',headers:{...headers,'content-type':'application/json'},
+      body:JSON.stringify({type:'addClip',clip:{id:'av2',mediaId:medium.id,trackId:'video-1',startMs:1000,inMs:0,outMs:1000}})});
+    assert.equal(second.status,200);
+    const batchPreview=await rpc('tools/call',{name:'transition_batch_preview',arguments:{trackId:'video-1',durationMs:200}});
+    const batchPlan=JSON.parse(batchPreview.result.content[0].text);
+    assert.deepEqual(batchPlan.clipIds,['av2']);assert.equal(batchPlan.shiftMs,200);
+    const batchApply=await rpc('tools/call',{name:'transition_batch_apply',arguments:{
+      trackId:'video-1',clipIds:batchPlan.clipIds,durationMs:200,transitionType:'iris',expectedRevision:batchPlan.revision}});
+    assert.ok(!batchApply.result.isError,JSON.stringify(batchApply));
+    assert.equal(JSON.parse(batchApply.result.content[0].text).clips.find(c=>c.id==='av2').startMs,800);
+    await rpc('tools/call',{name:'project_undo',arguments:{}});
+    await rpc('tools/call',{name:'project_undo',arguments:{}});
     assert.ok(list.result.tools.some(t=>t.name==='volume_envelope_apply'));
     const envelope=await rpc('tools/call',{name:'volume_envelope_apply',arguments:{clipId:'av',preset:'both',fadeMs:200}});
     assert.ok(!envelope.result.isError,JSON.stringify(envelope));

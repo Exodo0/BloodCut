@@ -4,7 +4,7 @@
   <img src="assets/blood-moon-hero.png" alt="Luna de sangre atravesada por un corte diagonal luminoso" width="900">
 </p>
 
-Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.63 incorpora una biblioteca de títulos animados originales.
+Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.64 incorpora transiciones de video en lote.
 
 ## Funciones
 
@@ -17,6 +17,7 @@ Editor de video local para Windows x64, con interfaz de escritorio WebView2, mot
 - Distribuir dos, tres o cuatro clips en pantalla dividida con separación configurable.
 - Aplicar estilos de títulos y subtítulos en lote y guardar estilos propios en el proyecto.
 - Crear aperturas, nombres en pantalla, capítulos, citas, cierres y títulos de impacto desde diseños animados editables.
+- Aplicar transiciones a varios cortes de una pista con revisión del desplazamiento y conservación de clips vinculados.
 - Levantar o extraer un rango de todas las pistas con una sola operación reversible.
 - Mover, recortar, dividir, duplicar y eliminar clips. Seleccionar y mover o eliminar grupos, bloquear pistas, cerrar huecos, ajustar a bordes, ampliar la línea de tiempo y deshacer o rehacer cambios.
 - Cortar, copiar y pegar selecciones de clips con sus vínculos y distancias. Elegir el tiempo y la pista de destino, o pegar en el cursor sobre las pistas originales.
@@ -151,6 +152,8 @@ En el inspector, abre **Corrección de color → Color selectivo HSL**. Los camb
 **Gráfica de volumen.** Selecciona un clip con audio y abre **Editar gráfica de volumen**. Arrastra los puntos, pulsa la gráfica para añadir otros o introduce tiempos y niveles. Los preajustes permiten crear entradas, salidas y reducciones de volumen. **Escuchar clip** reproduce los cambios antes de aplicarlos. Cancelar descarta el borrador. La forma de onda sigue el recorte y la velocidad del clip. MCP ofrece `volume_envelope_apply` y `clip_volume_keyframes`.
 
 **Títulos animados.** Abre **Títulos animados** en la biblioteca. Elige un diseño, edita el texto, color, duración e inicio y mueve el control de vista previa para revisar la animación. **Añadir al proyecto** crea títulos independientes que puedes editar y deshacer. En **Mis diseños** puedes guardar variantes en el proyecto. Codex dispone de `title_template_list`, `title_template_apply`, `title_template_save` y `title_template_delete`. Los proyectos con solo títulos o subtítulos también admiten exportación de video.
+
+**Transiciones en lote.** En la línea de tiempo abre **Transiciones en lote**, elige una pista de video, tipo y duración. Revisa los cortes marcados y desmarca los que quieras conservar. Cada transición adelanta los clips posteriores de esa pista y sus vinculados. El editor bloquea solapamientos nuevos con clips ajenos y permite deshacer todo el lote en un paso. Puedes aplicar hasta 200 cortes por operación. MCP ofrece `transition_batch_preview` y `transition_batch_apply`.
 
 En **Máscara**, elige **Bézier animable** y abre el editor. Selecciona un punto para crear o arrastrar sus tangentes. Añade claves en distintos tiempos y ajusta su contorno, suavizado e interpolación. Dividir o quitar puntos modifica la topología de todas las claves. Codex puede usar `maskBezier` y `maskKeyframes` mediante `clip_settings`. La exportación genera las máscaras animadas localmente.
 

@@ -478,3 +478,9 @@ button.polygon-handle[aria-pressed="true"] { background: #7656dc; outline: 2px s
 .title-template-fields label, .title-template-editor > div > label, #title-templates-dialog details label { display: grid; gap: 5px; }
 .title-template-editor input[type="range"] { width: 100%; }
 #title-templates-dialog .dialog-actions { margin-top: 12px; flex-wrap: wrap; }
+#transition-batch-dialog { width: min(540px, calc(100% - 36px)); max-height: 90vh; overflow: auto; }
+.transition-batch-fields { display: grid; grid-template-columns: repeat(auto-fit,minmax(125px,1fr)); gap: 12px; margin: 14px 0; }
+.transition-batch-fields label { display: grid; gap: 5px; }
+.transition-batch-cuts { max-height: 260px; overflow: auto; margin: 12px 0; border: 1px solid var(--line); border-radius: 8px; }
+.transition-batch-cut { padding: 9px 12px; border-bottom: 1px solid var(--line); }
+#transition-batch-dialog .dialog-actions { margin-top: 12px; flex-wrap: wrap; }

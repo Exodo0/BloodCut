@@ -48,6 +48,7 @@ import {setupBeatEditor} from './beat-editor.js';
 import {setupSplitLayoutEditor} from './split-layout-editor.js';
 import {setupTextStyleEditor} from './text-style-editor.js';
 import {setupTitleTemplates} from './title-template-editor.js';
+import {setupTransitionBatch} from './transition-batch-editor.js';
 import {setupAudioMixEditor} from './audio-mix-editor.js';
 import {setupVolumeEnvelope} from './volume-envelope-editor.js';
 import {setupSourceEditor} from './source-editor.js';
@@ -302,6 +303,7 @@ setupBeatEditor({getSelected:()=>project?.clips.find(c=>c.id===selected),api,com
 setupSplitLayoutEditor({getProject:()=>project,getSelection:()=>[...selection],commit:command,prepare:()=>stop()});
 setupTextStyleEditor({getProject:()=>project,getSelectedText:()=>selectedText,commit:command});
 setupTitleTemplates({getProject:()=>project,getPosition:()=>position,commit:command});
+setupTransitionBatch({getProject:()=>project,getSelected:()=>selected,commit:command});
 function renderMedia() {
   const list = $('media-list'); list.replaceChildren();
   mediaLibrary?.sync();const visible=mediaLibrary?.visible()||project.media.filter(m=>!m.derivedFrom);

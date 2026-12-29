@@ -14,6 +14,7 @@ import {sourceToTime,timeToSource,sliceCurve,validCurve,ptsExpression} from './p
 import {validSourceRange,validSourceRanges} from './public/source-range.js';
 import {titleMotionExpr,captionMotionExpr,validTitleMotion,textSizeFilter} from './public/title-motion.js';
 import {titleTemplates,validTitleTemplates,validTemplateSettings,resolveTitleTemplate,buildTitleTemplate} from './public/title-templates.js';
+import {planTransitionBatch} from './public/transition-batch.js';
 import {sampleTransform} from './public/visual-transform.js';
 import {validTypography,validTitleColor,titleFfmpegColor,typographyFontFile,typographyFilters,defaultTypography} from './public/typography.js';
 import {duckEnvelope} from './public/ducking.js';
@@ -1196,6 +1197,12 @@ async function command(c) {
         return x;
       });
       return save({...project,clips,revision:project.revision+1});
+    }
+    if(c.type==='applyTransitionBatch') {
+      if(!Number.isSafeInteger(c.expectedRevision))throw Error('Se requiere la revisión del proyecto');
+      const plan=planTransitionBatch(project,c);
+      if(plan.error)throw Error(plan.error);
+      return save({...project,clips:plan.clips,revision:project.revision+1});
     }
     if(c.type==='crossfade') {
       const incoming=project.clips.find(x=>x.id===c.clipId);

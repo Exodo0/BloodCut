@@ -56,6 +56,42 @@ async function cleanup(s, dir) {
   await fs.rm(dir, {recursive: true, force: true, maxRetries: 5, retryDelay: 100});
 }
 
+test('Las transiciones en lote conservan vínculos, exportan y se deshacen juntas',{timeout:120000},async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-transitions-'));let s;
+  try {
+    const ff=process.env.FFMPEG||'ffmpeg';
+    for(const color of ['red','blue'])await exec(ff,['-v','error','-f','lavfi','-i','color='+color+':s=320x180:r=24:d=1.2',
+      '-f','lavfi','-i','sine=frequency=440:duration=1.2','-c:v','libx264','-pix_fmt','yuv420p','-c:a','aac','-shortest',path.join(dir,color+'.mp4')]);
+    s=await startServer(dir);
+    const cmd=async c=>{const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
+    await cmd({type:'setCanvas',canvas:'custom',canvasSize:{width:320,height:180}});
+    const media=[];
+    for(const color of ['red','blue']) {
+      const r=await fetch(s.url+'/api/import?name='+color+'.mp4',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(path.join(dir,color+'.mp4'))});
+      assert.equal(r.status,200);media.push(await r.json());
+    }
+    let state;
+    for(const [id,trackId,startMs,mediaId] of [
+      ['v1','video-1',0,media[0].id],['v2','video-1',1000,media[1].id],['v3','video-1',2000,media[0].id],
+      ['a1','audio-1',0,media[0].id],['a2','audio-1',1000,media[1].id]
+    ])state=await cmd({type:'addClip',clip:{id,trackId,startMs,mediaId,inMs:0,outMs:1000}});
+    await cmd({type:'linkClips',clipIds:['v1','a1']});state=await cmd({type:'linkClips',clipIds:['v2','a2']});
+    const opts={type:'applyTransitionBatch',trackId:'video-1',clipIds:['v2','v3'],durationMs:300,transitionType:'dissolve',expectedRevision:state.revision};
+    state=await cmd(opts);
+    assert.equal(state.clips.find(c=>c.id==='v2').startMs,700);
+    assert.equal(state.clips.find(c=>c.id==='a2').startMs,700);
+    assert.equal(state.clips.find(c=>c.id==='v3').startMs,1400);
+    const job=await request(s,'/api/export',{format:'png',resolution:'canvas',frameMs:850});assert.equal(job.status,200);
+    let result;for(let i=0;i<500;i++){result=(await request(s,'/api/jobs/'+job.value.id)).value;if(result.status!=='running')break;await delay(100);}
+    assert.equal(result.status,'complete',result.error);
+    const out=path.join(dir,'mix.png');await fs.writeFile(out,Buffer.from(await (await fetch(s.url+result.download)).arrayBuffer()));
+    const pixel=(await exec(ff,['-v','error','-i',out,'-vf','crop=2:2:100:80,format=rgb24','-frames:v','1','-f','rawvideo','pipe:1'],{encoding:'buffer'})).stdout;
+    assert.ok(pixel[0]>60&&pixel[2]>60,'La disolución debe mezclar rojo y azul');
+    state=await cmd({type:'undo'});assert.equal(state.clips.find(c=>c.id==='v2').startMs,1000);
+    assert.equal(state.clips.find(c=>c.id==='a2').startMs,1000);
+  }finally{await cleanup(s,dir);}
+});
+
 test('Los diseños de títulos se guardan, aplican y exportan en una operación',{timeout:120000},async()=>{
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-titles-'));let s;
   try {

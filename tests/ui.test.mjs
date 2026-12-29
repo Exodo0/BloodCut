@@ -355,6 +355,12 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:240000,skip:
       await waitFor(()=>evaluate("!document.getElementById('speed-ramp-dialog').open"));
       await evaluate("document.querySelector('#media-list .media-item button').click();true");
       await waitFor(()=>evaluate("document.querySelectorAll('#tracks .clip').length === 2 && !document.getElementById('transition-form').hidden"));
+      await evaluate("document.getElementById('transition-batch-open').click();document.getElementById('transition-batch-type').value='iris';document.getElementById('transition-batch-type').dispatchEvent(new Event('change'));true");
+      assert.equal(await evaluate("document.getElementById('transition-batch-dialog').open && !document.getElementById('transition-batch-apply').disabled"),true);
+      await evaluate("document.getElementById('transition-batch-apply').click();true");
+      await waitFor(()=>evaluate("!document.getElementById('transition-batch-dialog').open"));
+      await evaluate("document.getElementById('undo').click();true");
+      await waitFor(()=>evaluate("(async()=>{const {token}=await (await fetch('/api/session')).json(),p=await (await fetch('/api/state',{headers:{'x-bloodcut-token':token}})).json();return !p.clips.some(c=>c.fadeInMs>0)})()"));
       await evaluate("document.getElementById('transition-type').value='iris';document.getElementById('transition-form').requestSubmit();true");
       await waitFor(()=>evaluate("document.getElementById('status').textContent === 'Cambios guardados'"));
       await evaluate("document.getElementById('seek').value='1750';document.getElementById('seek').dispatchEvent(new Event('input'));true");
