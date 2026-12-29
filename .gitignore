@@ -1,0 +1,6 @@
+.bloodcut/
+.tools/
+node_modules/
+blood/*.obj
+dist/
+*.log

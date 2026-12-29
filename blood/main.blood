@@ -1,0 +1,161 @@
+namespace bloodcut_engine;
+
+// JSON values retain fields unknown to the editing engine.
+priv fn field(v: std.json.Value, key: str) -> std.json.Value {
+    v.get(key) ?? .Null
+}
+priv fn text(v: std.json.Value) -> str {
+    match v { .Str { value } => value.clone(), _ => "" }
+}
+priv fn number(v: std.json.Value) -> Option<u64> {
+    match v {
+        .Number { value } => try { .Some(std.json.decode<u64>(value.text)?) } catch { _ => .None },
+        _ => .None,
+    }
+}
+priv fn num(n: u64) -> std.json.Value {
+    .Number { value: std.json.Number { text: "${n}" } }
+}
+priv fn list(v: std.json.Value) -> buf<std.json.Value> {
+    match v { .List { items } => items.clone(), _ => std.buf.new<std.json.Value>() }
+}
+priv fn put(v: std.json.Value, key: str, replacement: std.json.Value) -> std.json.Value {
+    let obj = std.json.object()
+    match v {
+        .Object { keys, values } => {
+            for i in 0..keys.len() {
+                if keys.get(i) != key && i < values.len() {
+                    obj.push(keys.get(i), values.get(i))
+                }
+            }
+        },
+        _ => {},
+    }
+    obj.push(key, replacement)
+    obj.finish()
+}
+priv fn error(message: str) -> std.json.Value {
+    let obj = std.json.object()
+    obj.push("error", .Str { value: message.clone() })
+    obj.finish()
+}
+priv fn response(project: std.json.Value) -> std.json.Value {
+    let obj = std.json.object()
+    obj.push("project", project)
+    obj.finish()
+}
+priv fn has_id(items: buf<std.json.Value>, id: str) -> bool {
+    for i in 0..items.len() {
+        if text(field(items.get(i), "id")) == id { return true }
+    }
+    false
+}
+priv fn lookup(items: buf<std.json.Value>, id: str) -> std.json.Value {
+    for i in 0..items.len() {
+        if text(field(items.get(i), "id")) == id { return items.get(i).clone() }
+    }
+    .Null
+}
+priv fn valid_media(clip: std.json.Value, tracks: buf<std.json.Value>, media: buf<std.json.Value>) -> bool {
+    let track = lookup(tracks, text(field(clip, "trackId")))
+    let medium = lookup(media, text(field(clip, "mediaId")))
+    let kind = text(field(track, "kind"))
+    let duration = number(field(medium, "durationMs"))
+    let a = number(field(clip, "inMs"))
+    let b = number(field(clip, "outMs"))
+    let start = number(field(clip, "startMs"))
+    if duration.is_none() || a.is_none() || b.is_none() || start.is_none() { return false }
+    if (b ?? 0) <= (a ?? 0) || (b ?? 0) > (duration ?? 0) { return false }
+    if kind == "video" {
+        return (number(field(medium, "width")) ?? 0) > 0 && (number(field(medium, "height")) ?? 0) > 0
+    }
+    if kind == "audio" {
+        return match field(medium, "hasAudio") { .Bool { value } => value, _ => false }
+    }
+    false
+}
+priv fn process(request: std.json.Value) -> std.json.Value {
+    let project = field(request, "project")
+    let command = field(request, "command")
+    let op = text(field(command, "type"))
+    let clips = list(field(project, "clips"))
+    let tracks = list(field(project, "tracks"))
+    let media = list(field(project, "media"))
+    if op == "inspect" { return response(project) }
+    if op != "split" && op != "move" && op != "trim" && op != "delete" && op != "addClip" {
+        return error("Unknown command")
+    }
+    let result = std.buf.new<std.json.Value>()
+    let found = false
+    if op == "addClip" {
+        let clip = field(command, "clip")
+        let id = text(field(clip, "id"))
+        let track = text(field(clip, "trackId"))
+        let medium = text(field(clip, "mediaId"))
+        let a = number(field(clip, "inMs")) ?? 0
+        let b = number(field(clip, "outMs")) ?? 0
+        let start = number(field(clip, "startMs"))
+        if id == "" || has_id(clips, id) || !has_id(tracks, track) || !has_id(media, medium) || b <= a || start.is_none() || !valid_media(clip, tracks, media) {
+            return error("Invalid clip")
+        }
+        for i in 0..clips.len() { result.push(clips.get(i).clone()) }
+        result.push(clip.clone())
+        found = true
+    } else {
+        let id = text(field(command, "clipId"))
+        for i in 0..clips.len() {
+            let clip = clips.get(i).clone()
+            if text(field(clip, "id")) != id || found {
+                result.push(clip)
+            } else {
+                found = true
+                let start = number(field(clip, "startMs")) ?? 0
+                let a = number(field(clip, "inMs")) ?? 0
+                let b = number(field(clip, "outMs")) ?? 0
+                if op == "delete" {
+                    // Omit the selected clip.
+                } else if op == "move" {
+                    let track = text(field(command, "trackId"))
+                    let pos = number(field(command, "startMs"))
+                    if !has_id(tracks, track) || pos.is_none() { return error("Invalid move") }
+                    let moved = put(put(clip, "trackId", .Str { value: track }), "startMs", num(pos ?? 0))
+                    if !valid_media(moved, tracks, media) { return error("Incompatible track") }
+                    result.push(moved)
+                } else if op == "trim" {
+                    let ia = number(field(command, "inMs"))
+                    let ob = number(field(command, "outMs"))
+                    if ia.is_none() || ob.is_none() || (ob ?? 0) <= (ia ?? 0) { return error("Invalid trim") }
+                    let trimmed = put(put(clip, "inMs", num(ia ?? 0)), "outMs", num(ob ?? 0))
+                    if !valid_media(trimmed, tracks, media) { return error("Trim exceeds media bounds") }
+                    result.push(trimmed)
+                } else {
+                    let at = number(field(command, "atMs"))
+                    let new_id = text(field(command, "newId"))
+                    if at.is_none() || b <= a || (at ?? 0) <= start || (at ?? 0) - start >= b - a || new_id == "" || has_id(clips, new_id) {
+                        return error("Invalid split")
+                    }
+                    let cut = a + ((at ?? 0) - start)
+                    result.push(put(clip.clone(), "outMs", num(cut)))
+                    let right = put(put(put(clip, "id", .Str { value: new_id }), "inMs", num(cut)), "startMs", num(at ?? 0))
+                    result.push(right)
+                }
+            }
+        }
+    }
+    if !found { return error("Clip not found") }
+    let revision = number(field(project, "revision")) ?? 0
+    response(put(put(project, "clips", .List { items: result }), "revision", num(revision + 1)))
+}
+pub fn main() -> u8 needs { std.sys.Stdio } {
+    try {
+        let input = std.bytes.Bytes.new()
+        while std.sys.Stdio.read_in(mut input)? > 0 {}
+        let raw = input.to_str()?
+        let request = std.json.decode<std.json.Value>(raw)?
+        let output = std.json.encode(process(request))
+        std.sys.Stdio.write_out("${output}\n")?
+        0
+    } catch {
+        _ => { let _ = try std.sys.Stdio.write_out("{\"error\":\"Invalid request\"}\n"); 1 },
+    }
+}

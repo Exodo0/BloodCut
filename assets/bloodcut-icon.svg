@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-labelledby="title">
+  <title id="title">BloodCut</title>
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#28242d"/>
+      <stop offset="1" stop-color="#100f15"/>
+    </linearGradient>
+    <linearGradient id="mark" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#ff8472"/>
+      <stop offset="1" stop-color="#ed3e51"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="252" height="252" rx="56" fill="url(#tile)" stroke="#443640" stroke-width="2"/>
+  <path fill="url(#mark)" fill-rule="evenodd" d="M65 53H148C176 53 192 68 192 90C192 102 186 111 175 118L65 139V53ZM96 80V112L143 103C154 101 160 96 160 89C160 82 154 80 144 80H96Z"/>
+  <path fill="url(#mark)" fill-rule="evenodd" d="M65 150L175 129C192 135 201 147 201 165C201 189 183 203 151 203H65V150ZM96 165V176H150C163 176 169 172 169 164C169 157 164 154 155 153L96 165Z"/>
+</svg>

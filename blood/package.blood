@@ -1,0 +1,6 @@
+Package {
+    name: "bloodcut_engine",
+    entry: "bloodcut_engine.main",
+    caps: [.Stdio],
+    test_caps: [.Stdio]
+}

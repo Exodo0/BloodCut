@@ -1,0 +1,29 @@
+name: Windows
+on:
+  push:
+  pull_request:
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check media tools
+        shell: pwsh
+        run: |
+          if (!(Get-Command ffmpeg -ErrorAction SilentlyContinue) -or !(Get-Command ffprobe -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg --no-progress -y
+            $env:Path += ';C:\ProgramData\chocolatey\bin'
+          }
+          ffmpeg -version
+          ffprobe -version
+      - name: Build desktop window
+        shell: pwsh
+        run: .\desktop\build.ps1
+      - name: Test
+        run: npm test
+      - name: Package
+        shell: pwsh
+        run: .\package-release.ps1
