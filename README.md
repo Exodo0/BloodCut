@@ -1,6 +1,6 @@
 # BloodCut
 
-Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.16 incorpora ecualización, panorama y compresión por clip.
+Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.17 incorpora estilos tipográficos para títulos y subtítulos.
 
 ## Funciones
 
@@ -18,6 +18,7 @@ Editor de video local para Windows x64, con interfaz de escritorio WebView2, mot
 - Grabar voz en off desde el micrófono, normalizar sonoridad y atenuar música según la voz de otro clip.
 - Ajustar cinco bandas de ecualización, panorama y compresión por clip. El inspector ofrece preajustes y escucha previa.
 - Crear títulos animados con posición, tamaño, color y fondo. Añadir gráficos originales editables. Crear y editar subtítulos, importar y exportar SRT.
+- Personalizar títulos y subtítulos con Plex Sans, Serif o Mono, peso, alineación, contorno, sombra, fondo y espacio entre líneas. Los títulos admiten colores personalizados.
 - Exportar MP4 o MOV con audio, títulos y subtítulos a 720p, 1080p o 4K, con 24, 30 o 60 fotogramas por segundo. Exportar audio en WAV o MP3. Consultar el progreso y cancelar.
 - Guardar y abrir proyectos JSON con extensión `.bloodcut`.
 - Crear proxies de video y audio a 540p o 720p para el visor. El modo automático los prepara al usar medios de alta resolución o frecuencia. La exportación siempre usa los medios originales.

@@ -5,6 +5,8 @@ import {setupHslEditor} from './hsl-editor.js';
 import {maskStyle,previewWipe} from './masks.js';
 import {timeToSource,sourceToTime,rateAtSource,sliceCurve} from './retiming.js';
 import {titleMotion} from './title-motion.js';
+import {typographyCss,titlePalette,titleCssColor,defaultTypography} from './typography.js';
+import {setupTypographyFields} from './typography-editor.js';
 import {wavFromAudio} from './voiceover.js';
 import {interpolationFactor} from './interpolation.js';
 import {stickers} from './stickers.js';
@@ -26,6 +28,8 @@ import {transitionMotion,shapePreview} from './transitions.js';
 import {setupShortcuts} from './shortcuts.js';
 import {magneticPlace} from './magnetic.js';
 const $ = id => document.getElementById(id);
+const titleType=setupTypographyFields('title'),captionType=setupTypographyFields('caption');
+$('title-color').onchange=()=>{$('title-custom-color-row').hidden=$('title-color').value!=='custom';};
 for(const [value,label] of Object.entries(blendModes)){const option=document.createElement('option');option.value=value;option.textContent=label;$('blend-mode').append(option);}
 const el = (tag, cls, text) => {
   const node = document.createElement(tag);
@@ -349,8 +353,11 @@ function renderTracks() {
 function editTitle(t) {
   editingTitle=t.id;$('title-details').open=true;
   for(const [id,value] of Object.entries({'title-text':t.text,'title-start':seconds(t.startMs),'title-end':seconds(t.endMs),
-    'title-size':t.size,'title-x':t.x,'title-y':t.y,'title-color':t.color}))$(id).value=value;
+    'title-size':t.size,'title-x':t.x,'title-y':t.y,'title-color':Object.hasOwn(titlePalette,t.color)?t.color:'custom'}))$(id).value=value;
+  if(!Object.hasOwn(titlePalette,t.color))$('title-custom-color').value=t.color;
+  $('title-color').onchange();
   $('title-box').checked=t.box;$('title-submit').textContent='Guardar título';$('title-reset').hidden=false;
+  titleType.set(t.typography);
   $('title-animation').value=t.animation||'none';$('title-animation-ms').value=(t.animationMs??500)/1000;
   $('title-text').focus();
 }
@@ -489,6 +496,7 @@ function renderInspector() {
     edit.addEventListener('click',() => {
       editingCaption = cap.id; $('caption-text').value = cap.text;
       $('caption-style').value = cap.style || 'classic';
+      captionType.set(cap.typography||(cap.style==='highlight'?{...defaultTypography(),boxOpacity:80}:null));
       $('caption-start').value = seconds(cap.startMs); $('caption-end').value = seconds(cap.endMs);
       $('caption-submit').textContent = 'Guardar subtítulo'; $('caption-reset').hidden = false;
     });
@@ -609,7 +617,7 @@ function syncMedia() {
       const node=el('div','preview-title',t.text);
       node.style.left=t.x*100+'%';node.style.top=t.y*100+'%';
       node.style.fontSize=t.size/10.8+'cqw';
-      node.style.color=({coral:'#ff806e'})[t.color]||t.color;
+      node.style.color=titleCssColor(t.color);typographyCss(node,t.typography);
       if(t.box)node.classList.add('title-box');
       $('preview-titles').append(node);
     }
@@ -620,9 +628,14 @@ function syncMedia() {
     node.style.opacity=String(motion.opacity);node.style.left=(t.x+motion.x)*100+'%';node.style.top=(t.y+motion.y)*100+'%';
   });
   $('preview-caption').textContent = caps.map(c => c.text).join('\n');
-  $('preview-caption').style.color = caps[0]?.style === 'highlight' ? 'yellow' : 'white';
-  $('preview-caption').style.fontSize = caps[0]?.style === 'bold' ? 'clamp(20px,2.4vw,38px)' : 'clamp(16px,2vw,32px)';
-  $('preview-caption').style.whiteSpace = 'pre-line';
+  const captionNode=$('preview-caption'),cap=caps[0];
+  captionNode.removeAttribute('style');
+  if(cap?.typography){typographyCss(captionNode,cap.typography);
+    Object.assign(captionNode.style,{left:'50%',right:'auto',transform:'translateX(-50%)',width:'max-content',maxWidth:'90%',
+      bottom:'13.9cqw',background:'rgba(0,0,0,'+cap.typography.boxOpacity/100+')',padding:'1.5cqw',
+      fontSize:(cap.style==='bold'?76:60)/10.8+'cqw'});}
+  captionNode.style.color=cap?.style==='highlight'?'yellow':'white';captionNode.style.whiteSpace='pre-line';
+  if(!cap?.typography&&cap?.style==='bold')captionNode.style.fontSize='clamp(20px,2.4vw,38px)';
   $('preview-caption').hidden = !caps.length;
   $('seek').max = Math.max(1,total()); $('seek').value = position; $('time').textContent = clock(position);
   const scale = Math.max(10000,total()*1.08);
@@ -867,22 +880,24 @@ $('trim-form').onsubmit = async e => {
 };
 $('caption-form').onsubmit = async e => {
   e.preventDefault();
-  if (await command(editingCaption ? 'updateCaption' : 'caption',{...(editingCaption ? {id:editingCaption} : {}),text:$('caption-text').value,style:$('caption-style').value,startMs:Math.round(+$('caption-start').value*1000),endMs:Math.round(+$('caption-end').value*1000)})) $('caption-reset').click();
+  if (await command(editingCaption ? 'updateCaption' : 'caption',{...(editingCaption ? {id:editingCaption} : {}),text:$('caption-text').value,style:$('caption-style').value,typography:captionType.read(),startMs:Math.round(+$('caption-start').value*1000),endMs:Math.round(+$('caption-end').value*1000)})) $('caption-reset').click();
 };
 $('caption-reset').onclick = () => {
   editingCaption=null; $('caption-text').value=''; $('caption-style').value='classic'; $('caption-submit').textContent='Añadir subtítulo'; $('caption-reset').hidden=true;
+  captionType.set();
 };
 $('title-form').onsubmit = async e => {
   e.preventDefault();
   const value={text:$('title-text').value,startMs:Math.round(+$('title-start').value*1000),
     endMs:Math.round(+$('title-end').value*1000),size:+$('title-size').value,x:+$('title-x').value,
-    y:+$('title-y').value,color:$('title-color').value,box:$('title-box').checked,
+    y:+$('title-y').value,color:$('title-color').value==='custom'?$('title-custom-color').value:$('title-color').value,box:$('title-box').checked,typography:titleType.read(),
     animation:$('title-animation').value,animationMs:Math.round(+$('title-animation-ms').value*1000)};
   if(await command(editingTitle?'updateTitle':'title',{...value,...(editingTitle?{id:editingTitle}:{})}))$('title-reset').click();
 };
 $('title-reset').onclick = () => {
   editingTitle=null;$('title-text').value='';$('title-submit').textContent='Añadir título';$('title-reset').hidden=true;
   $('title-animation').value='none';$('title-animation-ms').value='.5';
+  $('title-color').value='white';$('title-color').onchange();titleType.set();
 };
 $('srt-import').onclick = () => $('srt-file').click();
 $('srt-file').onchange = async e => {

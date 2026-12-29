@@ -227,8 +227,10 @@
           <label>Tamaño<input id="title-size" type="number" min="24" max="160" value="80" required></label>
           <label>Posición X (0–1)<input id="title-x" type="number" min="0" max="1" step=".01" value=".5" required></label>
           <label>Posición Y (0–1)<input id="title-y" type="number" min="0" max="1" step=".01" value=".5" required></label>
-          <label>Color<select id="title-color"><option value="white">Blanco</option><option value="yellow">Amarillo</option><option value="coral">Coral</option><option value="black">Negro</option></select></label>
+          <label>Color<select id="title-color"><option value="white">Blanco</option><option value="yellow">Amarillo</option><option value="coral">Coral</option><option value="black">Negro</option><option value="custom">Personalizado</option></select></label>
+          <label id="title-custom-color-row" hidden>Color personalizado<input id="title-custom-color" type="color" value="#ffffff"></label>
           <label class="check-label"><input id="title-box" type="checkbox"> Fondo oscuro</label>
+          <details class="effect-group"><summary>Tipografía y apariencia</summary><div id="title-typography" class="type-fields"></div></details>
           <label>Animación<select id="title-animation"><option value="none">Sin animación</option><option value="fade">Fundido</option><option value="rise">Subir</option><option value="slide">Deslizar</option></select></label>
           <label>Duración (s)<input id="title-animation-ms" type="number" min=".1" max="5" step=".1" value=".5" required></label>
           <button id="title-submit" type="submit">Añadir título</button>
@@ -251,6 +253,7 @@
       <form id="caption-form" class="inspector-fields">
         <label>Texto<textarea id="caption-text" rows="2" required maxlength="2000"></textarea></label>
         <label>Estilo<select id="caption-style"><option value="classic">Clásico</option><option value="bold">Grande</option><option value="highlight">Resaltado</option></select></label>
+        <details class="effect-group"><summary>Tipografía y apariencia</summary><div id="caption-typography" class="type-fields"></div></details>
         <label>Inicio (s)<input id="caption-start" type="number" min="0" step=".001" value="0" required></label>
         <label>Fin (s)<input id="caption-end" type="number" min="0" step=".001" value="3" required></label>
         <button id="caption-submit" type="submit">Añadir subtítulo</button>

@@ -49,8 +49,10 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     assert.equal(state.captions[0].text,'Hola MCP');
     const canvas=await rpc('tools/call',{name:'canvas_set',arguments:{canvas:'square'}});
     assert.ok(!canvas.result.isError);
-    const title=await rpc('tools/call',{name:'title_add',arguments:{text:'Título MCP',startMs:0,endMs:1000,size:80,x:.5,y:.5,color:'coral',box:true}});
+    const typography={font:'serif',weight:'bold',align:'left',outline:3,outlineColor:'#000000',shadow:4,shadowColor:'#112233',boxOpacity:75,spacing:2};
+    const title=await rpc('tools/call',{name:'title_add',arguments:{text:'Título MCP',startMs:0,endMs:1000,size:80,x:.5,y:.5,color:'#12abef',box:true,typography}});
     assert.ok(!title.result.isError);
+    assert.deepEqual(JSON.parse(title.result.content[0].text).titles[0].typography,typography);
     const catalog=await rpc('tools/call',{name:'sticker_list',arguments:{}});
     assert.equal(JSON.parse(catalog.result.content[0].text).length,7);
     const sticker=await rpc('tools/call',{name:'sticker_add',arguments:{stickerId:'arrow',startMs:0,durationMs:500}});

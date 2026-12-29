@@ -12,6 +12,7 @@ import {canvases,speed,duration,clipDefaults,validSettings,colorFilters,volumeAt
 import {maskFilter,wipeFilter,rasterizePolygon} from './public/masks.js';
 import {sourceToTime,timeToSource,sliceCurve,validCurve,ptsExpression} from './public/retiming.js';
 import {titleMotionExpr} from './public/title-motion.js';
+import {validTypography,validTitleColor,titleFfmpegColor,typographyFontFile,typographyFilters,defaultTypography} from './public/typography.js';
 import {duckEnvelope} from './public/ducking.js';
 import {easings,interpolationFactor,interpolationExpression} from './public/interpolation.js';
 import {stickers} from './public/stickers.js';
@@ -36,12 +37,11 @@ const projectFile = path.join(data,'project.json');
 const port = Number(process.env.BLOODCUT_PORT || 4317);
 const token = randomBytes(32).toString('hex');
 const initial = () => ({version:1,revision:0,media:[],tracks:[{id:'video-1',kind:'video',name:'Video 1'},{id:'audio-1',kind:'audio',name:'Audio 1'}],clips:[],captions:[],titles:[],markers:[]});
-const titleColors={white:'white',yellow:'yellow',coral:'0xff806e',black:'black'};
 function validTitle(t) {
   return t&&typeof t.text==='string'&&t.text.trim().length>0&&t.text.length<=500&&
     Number.isSafeInteger(t.startMs)&&Number.isSafeInteger(t.endMs)&&t.startMs>=0&&t.endMs>t.startMs&&
     Number.isInteger(t.size)&&t.size>=24&&t.size<=160&&Number.isFinite(t.x)&&t.x>=0&&t.x<=1&&
-    Number.isFinite(t.y)&&t.y>=0&&t.y<=1&&Object.hasOwn(titleColors,t.color)&&typeof t.box==='boolean'&&
+    Number.isFinite(t.y)&&t.y>=0&&t.y<=1&&validTitleColor(t.color)&&typeof t.box==='boolean'&&validTypography(t.typography)&&
     (t.animation==null||['none','fade','rise','slide'].includes(t.animation))&&
     (t.animationMs==null||(Number.isInteger(t.animationMs)&&t.animationMs>=100&&t.animationMs<=5000));
 }
@@ -224,7 +224,7 @@ async function command(c) {
         (p.canvas!=null&&!Object.hasOwn(canvases,p.canvas))||
         (p.titles!=null&&(!Array.isArray(p.titles)||p.titles.some(t=>typeof t.id!=='string'||!validTitle(t))))||
         (p.markers!=null&&(!Array.isArray(p.markers)||p.markers.some(m=>!m||typeof m.id!=='string'||!Number.isSafeInteger(m.timeMs)||m.timeMs<0||typeof m.label!=='string'||m.label.length>80)))||
-        p.captions.some(x=>!x||typeof x.text!=='string'||!Number.isSafeInteger(x.startMs)||!Number.isSafeInteger(x.endMs)||x.startMs<0||x.endMs<=x.startMs))throw Error('Estructura de proyecto inválida');
+        p.captions.some(x=>!x||typeof x.text!=='string'||!validTypography(x.typography)||!Number.isSafeInteger(x.startMs)||!Number.isSafeInteger(x.endMs)||x.startMs<0||x.endMs<=x.startMs))throw Error('Estructura de proyecto inválida');
       return save({...p,media,revision:project.revision+1},true,true);
     }
     if(c.type==='addTrack') {
@@ -380,14 +380,14 @@ async function command(c) {
       if(!validTitle(c))throw Error('Título inválido');
       const titles=project.titles||[];
       if(c.type==='updateTitle'&&!titles.some(t=>t.id===c.id))throw Error('Título no encontrado');
-      const t={id:c.type==='title'?randomUUID():c.id,text:c.text,startMs:c.startMs,endMs:c.endMs,size:c.size,x:c.x,y:c.y,color:c.color,box:c.box,animation:c.animation||'none',animationMs:c.animationMs??500};
+      const t={id:c.type==='title'?randomUUID():c.id,text:c.text,startMs:c.startMs,endMs:c.endMs,size:c.size,x:c.x,y:c.y,color:c.color,box:c.box,animation:c.animation||'none',animationMs:c.animationMs??500,typography:c.typography??null};
       return save({...project,revision:project.revision+1,titles:c.type==='title'?[...titles,t]:titles.map(x=>x.id===t.id?t:x)});
     }
     if(c.type==='deleteTitle')return save({...project,revision:project.revision+1,titles:(project.titles||[]).filter(t=>t.id!==c.id)});
     if(c.type==='caption'||c.type==='updateCaption') {
       if(!Number.isSafeInteger(c.startMs)||!Number.isSafeInteger(c.endMs)||c.startMs<0||c.endMs<=c.startMs||typeof c.text!=='string'||c.text.length>2000) throw Error('Subtítulo inválido');
-      if(c.style!=null&&!['classic','bold','highlight'].includes(c.style))throw Error('Estilo inválido');
-      const value={id:c.type==='caption'?randomUUID():c.id,startMs:c.startMs,endMs:c.endMs,text:c.text,style:c.style||'classic'};
+      if((c.style!=null&&!['classic','bold','highlight'].includes(c.style))||!validTypography(c.typography))throw Error('Estilo inválido');
+      const value={id:c.type==='caption'?randomUUID():c.id,startMs:c.startMs,endMs:c.endMs,text:c.text,style:c.style||'classic',typography:c.typography??null};
       if(c.type==='updateCaption'&&!(project.captions||[]).some(x=>x.id===c.id)) throw Error('Subtítulo no encontrado');
       const captions=c.type==='caption'?[...(project.captions||[]),value]:project.captions.map(x=>x.id===c.id?value:x);
       return save({...project,revision:project.revision+1,captions});
@@ -1088,24 +1088,33 @@ async function exportVideo(options={}) {
     }
     last=next;}
   if(snapshot.captions?.length||snapshot.titles?.length) {
-    const fonts=[process.env.BLOODCUT_FONT,path.join(root,'assets','fonts','IBMPlexSans-Variable.ttf'),process.env.WINDIR&&path.join(process.env.WINDIR,'Fonts','arial.ttf'),'/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'].filter(Boolean);
-    const font=fonts.find(f=>fs.existsSync(f));if(!font) throw Error('Define BLOODCUT_FONT con una fuente TTF para exportar subtítulos');
-    await fsp.copyFile(font,path.join(dir,'font-'+id+'.ttf'));
+    const copiedFonts=new Map();
+    const exportFont=async typography=>{
+      const v=typography||defaultTypography(),name=typographyFontFile(v);
+      if(copiedFonts.has(name))return copiedFonts.get(name);
+      const bundled=path.join(root,'assets','fonts',name);
+      const override=v.font==='sans'&&v.weight==='regular'&&process.env.BLOODCUT_FONT;
+      const font=override&&fs.existsSync(override)?override:bundled;
+      const local='font-'+id+'-'+name;
+      await fsp.copyFile(font,path.join(dir,local));copiedFonts.set(name,local);return local;
+    };
     let titleIndex=0;
     for(const t of snapshot.titles||[]) {
       const name='title-'+id+'-'+titleIndex+'.txt',next='titleout'+titleIndex++;
       await fsp.writeFile(path.join(dir,name),t.text,'utf8');
       const size=Math.round(t.size*width/1080);
       const motion=titleMotionExpr(t);
-      filters.push('['+last+']drawtext=fontfile=font-'+id+'.ttf:textfile='+name+':expansion=none:fontsize='+size+':fontcolor='+titleColors[t.color]+':box='+(t.box?1:0)+':boxcolor=black@0.65:boxborderw=12:x=\''+motion.x+'\':y=\''+motion.y+'\''+(motion.alpha?':alpha=\''+motion.alpha+'\'':'')+':enable=between(t\\,'+(t.startMs/1000)+'\\,'+(t.endMs/1000)+')['+next+']');last=next;
+      const fontName=await exportFont(t.typography);
+      filters.push('['+last+']drawtext=fontfile='+fontName+':textfile='+name+':expansion=none:fontsize='+size+':fontcolor='+titleFfmpegColor(t.color)+':box='+(t.box?1:0)+typographyFilters(t.typography,width/1080)+':x=\''+motion.x+'\':y=\''+motion.y+'\''+(motion.alpha?':alpha=\''+motion.alpha+'\'':'')+':enable=between(t\\,'+(t.startMs/1000)+'\\,'+(t.endMs/1000)+')['+next+']');last=next;
     }
     let k=0;
     for(const c of snapshot.captions) {
       if(!Number.isSafeInteger(c.startMs)||!Number.isSafeInteger(c.endMs)||typeof c.text!=='string') continue;
       const name='caption-'+id+'-'+k+'.txt'; await fsp.writeFile(path.join(dir,name),c.text,'utf8');
       const next='captionout'+k++;
-      const size=Math.round((c.style==='bold'?76:60)*resolution/1080),color=c.style==='highlight'?'yellow':'white',box=c.style==='highlight'?'black@0.8':'black@0.65';
-      filters.push('['+last+']drawtext=fontfile=font-'+id+'.ttf:textfile='+name+':expansion=none:fontsize='+size+':fontcolor='+color+':box=1:boxcolor='+box+':boxborderw='+Math.round(16*resolution/1080)+':x=(w-tw)/2:y=h-th-'+Math.round(150*resolution/1080)+':enable=between(t\\,'+(c.startMs/1000)+'\\,'+(c.endMs/1000)+')['+next+']');last=next;
+      const size=Math.round((c.style==='bold'?76:60)*resolution/1080),color=c.style==='highlight'?'yellow':'white';
+      const fontName=await exportFont(c.typography);
+      filters.push('['+last+']drawtext=fontfile='+fontName+':textfile='+name+':expansion=none:fontsize='+size+':fontcolor='+color+':box=1'+typographyFilters(c.typography||{...defaultTypography(),boxOpacity:c.style==='highlight'?80:65},resolution/1080)+':x=(w-tw)/2:y=h-th-'+Math.round(150*resolution/1080)+':enable=between(t\\,'+(c.startMs/1000)+'\\,'+(c.endMs/1000)+')['+next+']');last=next;
     }
   }
   args.push('-filter_complex',filters.join(';'),'-map','['+last+']');

@@ -154,8 +154,11 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:60000,skip:!
       await waitFor(()=>evaluate("document.querySelector('#tracks .clip').title === 'Curva de velocidad'"));
       await evaluate("document.getElementById('canvas-select').value='square';document.getElementById('canvas-select').dispatchEvent(new Event('change'));true");
       await waitFor(()=>evaluate("document.querySelector('.preview-frame').style.aspectRatio === '1080 / 1080'"));
-      await evaluate("document.getElementById('title-text').value='Título UI';document.getElementById('title-form').requestSubmit();true");
+      await evaluate("document.getElementById('title-text').value='Título UI';document.getElementById('title-type-font').value='serif';document.getElementById('title-type-weight').value='bold';document.getElementById('title-type-outline').value='4';document.getElementById('title-form').requestSubmit();true");
       await waitFor(()=>evaluate("document.getElementById('title-list').textContent.includes('Título UI')"));
+      await evaluate("document.querySelector('#title-list button[title=\"Editar título\"]').click();true");
+      await waitFor(()=>evaluate("document.getElementById('title-type-font').value==='serif' && document.getElementById('title-type-weight').value==='bold' && document.getElementById('title-type-outline').value==='4'"));
+      await evaluate("document.getElementById('title-reset').click();true");
       await evaluate("document.getElementById('marker-add').click();document.getElementById('marker-label').value='Corte';document.getElementById('marker-form').requestSubmit();true");
       await waitFor(()=>evaluate("document.querySelector('#marker-list').textContent.includes('Corte')"));
       await evaluate("document.getElementById('mask-type').value='polygon';document.getElementById('mask-type').dispatchEvent(new Event('change'));document.getElementById('polygon-open').click();true");

@@ -982,6 +982,36 @@ test('Ecualización, panorama y compresión modifican el audio exportado', {time
   }finally{await cleanup(s,dir);}
 });
 
+test('Tipografía de títulos y subtítulos se valida y se renderiza con fuentes y contorno', {timeout:120000,skip:!fsSync.existsSync(engine)},async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-type-'));let s;
+  try {
+    const ffmpeg=process.env.FFMPEG||'ffmpeg',file=path.join(dir,'black.mp4');
+    await exec(ffmpeg,['-v','error','-f','lavfi','-i','color=black:s=320x180:r=24:d=1','-c:v','libx264','-pix_fmt','yuv420p',file]);
+    s=await startServer(dir);
+    const uploaded=await fetch(s.url+'/api/import?name=black.mp4',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(file)});
+    const m=await uploaded.json();assert.equal(uploaded.status,200);
+    const cmd=async c=>{const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
+    await cmd({type:'setCanvas',canvas:'square'});
+    await cmd({type:'addClip',clip:{id:'c',mediaId:m.id,trackId:'video-1',startMs:0,inMs:0,outMs:1000}});
+    const typography={font:'mono',weight:'bold',align:'right',outline:8,outlineColor:'#00ff00',shadow:12,shadowColor:'#0000ff',boxOpacity:50,spacing:8};
+    const title={type:'title',text:'TEXTO\nABC',startMs:0,endMs:500,size:120,x:.5,y:.5,color:'#ff0000',box:true,typography};
+    assert.equal((await request(s,'/api/command',{...title,typography:{...typography,font:'../bad'}})).status,400);
+    const state=await cmd(title);assert.deepEqual(state.titles[0].typography,typography);
+    const caption=await cmd({type:'caption',text:'Subtítulo',startMs:500,endMs:1000,style:'classic',typography:{...typography,font:'serif'}});
+    assert.equal(caption.captions[0].typography.font,'serif');
+    const start=await request(s,'/api/export',{resolution:720,fps:24,quality:'small'});
+    let job;for(let i=0;i<1200;i++){job=(await request(s,'/api/jobs/'+start.value.id)).value;if(job.status!=='running')break;await delay(100);}
+    assert.equal(job.status,'complete',job.error);
+    const out=path.join(dir,'out.mp4');await fs.writeFile(out,Buffer.from(await (await fetch(s.url+job.download)).arrayBuffer()));
+    const frame=async t=>(await exec(ffmpeg,['-v','error','-ss',String(t),'-i',out,'-frames:v','1','-vf','scale=360:360,format=rgb24','-f','rawvideo','pipe:1'],{encoding:'buffer',maxBuffer:1024*1024})).stdout;
+    const count=(buf,ch)=>{let n=0;for(let i=0;i<buf.length;i+=3)if(buf[i+ch]>110&&buf[i+ch]>buf[i+(ch+1)%3]*1.5&&buf[i+ch]>buf[i+(ch+2)%3]*1.5)n++;return n;};
+    const first=await frame(.25),second=await frame(.75);
+    assert.ok(count(first,0)>30,'Relleno rojo');assert.ok(count(first,1)>20,'Contorno verde');
+    assert.ok(count(first,2)>10,'Sombra azul');assert.ok(second.some(v=>v>150),'Subtítulo visible');
+    const reopened=await request(s,'/api/command',{type:'openProject',project:caption});assert.equal(reopened.status,200);
+  }finally{await cleanup(s,dir);}
+});
+
 test('Seguimiento guiado local usa el sujeto elegido y guarda referencias reutilizables', {timeout:120000,skip:!fsSync.existsSync(engine)},async()=>{
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-subject-'));let s;
   try {
