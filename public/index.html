@@ -489,14 +489,22 @@
   <p id="shortcuts-status" class="muted" role="status"></p>
   <div class="dialog-actions"><button id="shortcuts-reset" type="button">Restaurar</button><button id="shortcuts-close" type="button">Cerrar</button></div>
 </dialog>
+<dialog id="range-edit-dialog" aria-labelledby="range-edit-heading">
+  <h2 id="range-edit-heading">Editar rango de trabajo</h2>
+  <p id="range-edit-description"></p>
+  <label>Operación<select id="range-edit-mode"><option value="lift">Levantar y dejar hueco</option><option value="extract">Extraer y cerrar hueco</option></select></label>
+  <p id="range-edit-help"></p><p id="range-edit-status" role="status"></p>
+  <div class="dialog-actions"><button id="range-edit-close" type="button">Cancelar</button><button id="range-edit-apply" class="primary" type="button">Aplicar al rango</button></div>
+</dialog>
 <dialog id="range-dialog" aria-labelledby="range-heading">
   <h2 id="range-heading" class="panel-title">Rango de trabajo</h2>
-  <p class="muted">Define la entrada y salida para exportar una parte del montaje.</p>
+  <p class="muted">Define la entrada y salida para exportar o editar una parte del montaje.</p>
   <form id="range-form" class="inspector-fields">
     <label>Entrada (s)<input id="range-start" type="number" min="0" step=".001" required></label>
     <button id="range-in" type="button">Entrada en cursor</button>
     <label>Salida (s)<input id="range-end" type="number" min=".001" step=".001" required></label>
     <button id="range-out" type="button">Salida en cursor</button>
+    <button id="range-edit-open" type="button">Editar rango guardado</button>
     <p id="range-status" class="muted" role="status"></p>
     <div class="dialog-actions"><button id="range-clear" type="button">Quitar rango</button><button id="range-close" type="button">Cancelar</button><button class="primary" type="submit">Guardar rango</button></div>
   </form>

@@ -186,6 +186,9 @@ const tools=[
     canvasSize:schema({width:{type:'integer',minimum:160,maximum:7680,multipleOf:2},height:{type:'integer',minimum:160,maximum:7680,multipleOf:2}},['width','height']),...rev
   },['canvas'])],
   ['work_range_set','Definir o quitar el rango de trabajo de la línea de tiempo',schema({range:{anyOf:[timeRange,{type:'null'}]},...rev},['range'])],
+  ['timeline_range_remove','Levantar o extraer un rango global. Extraer desplaza lo posterior y elimina marcadores del tramo.',schema({
+    range:timeRange,mode:{type:'string',enum:['lift','extract']},...rev
+  },['range','mode','expectedRevision'])],
   ['marker_add','Añadir un marcador a la línea de tiempo',schema({timeMs:num,label:str,...rev},['timeMs','label'])],
   ['text_style_list','Consultar estilos de texto incluidos y personalizados',schema()],
   ['text_style_save','Guardar la apariencia de un título o subtítulo como estilo',schema({kind:{type:'string',enum:['title','caption']},sourceId:str,name:str,...rev},['kind','sourceId','name','expectedRevision'])],
@@ -248,6 +251,7 @@ async function call(name,a={}) {
   if(name==='media_check')return api('/api/command','POST',{type:'checkMedia',...a});
   if(name==='media_relink')return relinkFile(a);
   if(name==='layout_apply')return api('/api/command','POST',{type:'applySplitLayout',...a});
+  if(name==='timeline_range_remove')return api('/api/command','POST',{type:'removeTimelineRange',...a});
   if(name==='text_style_list')return api('/api/text-styles');
   if(['text_style_save','text_style_rename','text_style_delete','text_style_apply'].includes(name)) {
     const type={text_style_save:'saveTextStyle',text_style_rename:'renameTextStyle',text_style_delete:'deleteTextStyle',text_style_apply:'applyTextStyle'}[name];
@@ -292,7 +296,7 @@ async function dispatch(m) {
   if(m.method==='tools/list')return {tools:tools.map(([name,description,inputSchema])=>({
     name,description,inputSchema,
     annotations:{readOnlyHint:['project_inspect','export_status','job_status','sticker_list','proxy_list','text_style_list'].includes(name),
-      destructiveHint:['clip_delete','clip_group_delete','clip_ripple_delete','media_insert','media_bin_delete','media_remove','caption_delete','title_delete','text_style_delete','project_undo','export_cancel','proxy_cancel','job_cancel'].includes(name),
+      destructiveHint:['clip_delete','clip_group_delete','clip_ripple_delete','media_insert','media_bin_delete','media_remove','caption_delete','title_delete','text_style_delete','timeline_range_remove','project_undo','export_cancel','proxy_cancel','job_cancel'].includes(name),
       openWorldHint:false}
   }))};
   if(m.method==='tools/call'){try{const result=await call(m.params?.name,m.params?.arguments);return {content:[{type:'text',text:JSON.stringify(result)}]};}catch(e){return {isError:true,content:[{type:'text',text:e.message}]};}}

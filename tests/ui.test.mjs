@@ -90,7 +90,9 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:120000,skip:
     await waitFor(()=>evaluate("document.querySelector('#ruler .work-range').style.left !== '' && parseFloat(document.querySelector('#ruler .work-range').style.left)>7"));
     await evaluate("document.getElementById('range-open').click();true");
     assert.equal(await evaluate("Number(document.getElementById('range-start').value)"),.75);
-    await evaluate("document.getElementById('range-close').click();true");
+    await evaluate("document.getElementById('range-edit-open').click();document.getElementById('range-edit-mode').value='extract';document.getElementById('range-edit-mode').dispatchEvent(new Event('change'));true");
+    assert.equal(await evaluate("document.getElementById('range-edit-dialog').open && document.getElementById('range-edit-help').textContent.includes('desplaza')"),true);
+    await evaluate("document.getElementById('range-edit-close').click();true");
     assert.equal(await evaluate("document.querySelectorAll('.track').length >= 2"),true);
     const engine=process.env.BLOODCUT_ENGINE||path.join(root,'blood','bloodcut-engine.exe');
     if(fsSync.existsSync(engine)) {

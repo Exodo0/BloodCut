@@ -214,6 +214,43 @@ test('Estilos de texto personalizados se guardan y aplican en lote sin alterar t
   } finally {await cleanup(s,dir);}
 });
 
+test('Levantar y extraer rangos conserva vínculos, textos y deshacer', {timeout:120000},async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-range-edit-'));let s;
+  try {
+    const source=path.join(dir,'av.mp4');
+    await exec(process.env.FFMPEG||'ffmpeg',['-v','error','-f','lavfi','-i','color=red:s=160x90:r=24:d=3',
+      '-f','lavfi','-i','sine=frequency=440:duration=3','-c:v','libx264','-pix_fmt','yuv420p','-c:a','aac','-shortest',source]);
+    s=await startServer(dir);
+    const imported=await fetch(s.url+'/api/import?name=av.mp4',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(source)});
+    assert.equal(imported.status,200);const m=await imported.json();
+    const cmd=async c=>{const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
+    await cmd({type:'addClip',clip:{id:'v',mediaId:m.id,trackId:'video-1',startMs:0,inMs:0,outMs:3000}});
+    await cmd({type:'detachAudio',clipId:'v',audioClipId:'a',link:true});
+    await cmd({type:'caption',text:'Texto',startMs:500,endMs:2500});
+    await cmd({type:'title',text:'Animado',startMs:500,endMs:2500,size:80,x:.5,y:.5,color:'white',box:false,animation:'fade',animationMs:500});
+    await cmd({type:'addAdjustment',id:'grade',settings:{startMs:500,endMs:2500,look:'mono'}});
+    await cmd({type:'marker',timeMs:1500,label:'Dentro'});
+    await cmd({type:'marker',timeMs:2500,label:'Después'});
+    const original=await cmd({type:'setWorkRange',range:{startMs:1000,endMs:2000}});
+    const lift=await cmd({type:'removeTimelineRange',mode:'lift',expectedRevision:original.revision});
+    assert.equal(lift.clips.length,4);assert.equal(lift.captions.length,2);assert.deepEqual(lift.markers,original.markers);
+    assert.ok(lift.clips.some(c=>c.startMs===2000&&c.inMs===2000));
+    await cmd({type:'undo'});
+    const restored=(await request(s,'/api/state')).value;
+    const cut=await cmd({type:'removeTimelineRange',mode:'extract',expectedRevision:restored.revision});
+    assert.equal(cut.clips.length,4);
+    assert.deepEqual(cut.captions.map(c=>[c.startMs,c.endMs]),[[500,1000],[1000,1500]]);
+    assert.deepEqual(cut.adjustments.map(c=>[c.startMs,c.endMs]),[[500,1000],[1000,1500]]);
+    assert.deepEqual(titleMotion(cut.titles[1],1200),titleMotion(original.titles[0],2200));
+    assert.deepEqual(cut.markers.map(m=>[m.label,m.timeMs]),[['Después',1500]]);
+    for(const at of [0,1000]){const pair=cut.clips.filter(c=>c.startMs===at);assert.equal(pair.length,2);assert.ok(pair[0].linkId&&pair[0].linkId===pair[1].linkId);}
+    assert.equal(cut.workRange,null);
+    const undo=await cmd({type:'undo'});assert.deepEqual(undo.clips,original.clips);
+    await cmd({type:'setTrack',trackId:'video-1',muted:false,hidden:false,locked:true});
+    assert.equal((await request(s,'/api/command',{type:'removeTimelineRange',mode:'extract',range:{startMs:1000,endMs:2000},expectedRevision:undo.revision+1})).status,400);
+  } finally {await cleanup(s,dir);}
+});
+
 test('Los paquetes portátiles conservan medios y edición en otra instalación', {timeout:120000}, async()=>{
   const rootDir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-bundle-'));
   const aDir=path.join(rootDir,'a'),bDir=path.join(rootDir,'b');let a,b;

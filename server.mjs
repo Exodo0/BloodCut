@@ -272,6 +272,46 @@ async function splitLinkedAt(input,clip,atMs) {
   }
   return next;
 }
+async function removeTimelineRange(range,mode) {
+  if(!validWorkRange(range,timelineExtent(project))||!['lift','extract'].includes(mode))throw Error('Rango de edición inválido');
+  const {startMs:a,endMs:b}=range,delta=b-a,extract=mode==='extract';
+  const affected=(start,end)=>extract?end>a:start<b&&end>a;
+  const locked=new Set(project.tracks.filter(t=>t.locked).map(t=>t.id));
+  if(project.clips.some(c=>locked.has(c.trackId)&&affected(c.startMs,c.startMs+duration(c)))||
+    (project.adjustments||[]).some(c=>locked.has(c.trackId)&&affected(c.startMs,c.endMs)))
+    throw Error('Desbloquea las pistas afectadas antes de editar el rango');
+  const linkedSubjects=project.clips.filter(c=>c.subjectLink);
+  if(linkedSubjects.some(c=>{
+    const source=project.clips.find(x=>x.id===c.subjectLink.sourceClipId);
+    return [c,source].some(x=>x&&affected(x.startMs,x.startMs+duration(x)));
+  }))throw Error('Desvincula primero los gráficos con seguimiento afectados');
+  let next=project;
+  for(const at of [a,b]) {
+    const crossing=next.clips.filter(c=>c.startMs<at&&c.startMs+duration(c)>at),done=new Set();
+    for(const clip of crossing) {
+      const group=clip.linkId||clip.id;if(done.has(group))continue;done.add(group);
+      next=await splitLinkedAt(next,clip,at);
+    }
+  }
+  const shift=t=>extract&&t>=b?t-delta:t;
+  const clips=next.clips.filter(c=>!(c.startMs>=a&&c.startMs<b)).map(c=>({...c,startMs:shift(c.startMs)}));
+  function sliceItems(items,kind) {
+    return items.flatMap(item=>{
+      const parts=[];
+      if(item.startMs<a)parts.push([item.startMs,Math.min(a,item.endMs)]);
+      if(item.endMs>b)parts.push([Math.max(b,item.startMs),item.endMs]);
+      return parts.filter(([s,e])=>e>s).map(([s,e],i)=>{
+        let part=kind==='adjustment'?{...item,startMs:s,endMs:e}:retimeText(item,kind,s,e);
+        if(i>0)part.id=randomUUID();
+        if(extract&&s>=b)part=kind==='adjustment'?{...part,startMs:s-delta,endMs:e-delta}:retimeText(part,kind,s-delta,e-delta);
+        return part;
+      });
+    });
+  }
+  const markers=extract?(project.markers||[]).filter(m=>m.timeMs<a||m.timeMs>=b).map(m=>({...m,timeMs:shift(m.timeMs)})):project.markers;
+  return {...next,clips,titles:sliceItems(project.titles||[],'title'),captions:sliceItems(project.captions||[],'caption'),
+    adjustments:sliceItems(project.adjustments||[],'adjustment'),markers,workRange:null};
+}
 async function placeMagneticGroup(before,after,ids,anchorId) {
   const selected=new Set(ids),moving=after.clips.filter(c=>selected.has(c.id));
   const magnetic=new Set(before.tracks.filter(t=>t.magnetic).map(t=>t.id));
@@ -355,6 +395,11 @@ async function command(c) {
     if(c.type==='setWorkRange') {
       if(c.range!=null&&!validWorkRange(c.range,timelineExtent(project)))throw Error('Rango de trabajo inválido');
       return save({...project,revision:project.revision+1,workRange:c.range?{startMs:c.range.startMs,endMs:c.range.endMs}:null});
+    }
+    if(c.type==='removeTimelineRange') {
+      if(!Number.isSafeInteger(c.expectedRevision))throw Error('Se requiere la revisión del proyecto');
+      const next=await removeTimelineRange(c.range||project.workRange,c.mode);
+      return save({...next,revision:project.revision+1});
     }
     if(c.type==='pasteClips') {
       const snapshot=clipboards.get(c.clipboardId);if(!snapshot)throw Error('El portapapeles ya no está disponible');

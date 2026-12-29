@@ -103,6 +103,9 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     const range=await rpc('tools/call',{name:'work_range_set',arguments:{range:{startMs:100,endMs:800}}});
     assert.ok(!range.result.isError,JSON.stringify(range));
     assert.deepEqual(JSON.parse(range.result.content[0].text).workRange,{startMs:100,endMs:800});
+    const rangeEdit=await rpc('tools/call',{name:'timeline_range_remove',arguments:{mode:'lift',range:{startMs:100,endMs:800},expectedRevision:JSON.parse(range.result.content[0].text).revision}});
+    assert.ok(!rangeEdit.result.isError,JSON.stringify(rangeEdit));
+    await rpc('tools/call',{name:'project_undo',arguments:{}});
     await rpc('tools/call',{name:'work_range_set',arguments:{range:null}});
     const catalog=await rpc('tools/call',{name:'sticker_list',arguments:{}});
     assert.equal(JSON.parse(catalog.result.content[0].text).length,7);

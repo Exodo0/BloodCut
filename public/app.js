@@ -1272,11 +1272,27 @@ $('range-open').onclick=()=>{
   const range=project.workRange||{startMs:0,endMs:timelineExtent(project)};
   $('range-start').value=seconds(range.startMs);$('range-end').value=seconds(range.endMs);
   $('range-status').textContent='';$('range-clear').disabled=!project.workRange;$('range-dialog').showModal();
+  $('range-edit-open').disabled=!project.workRange;
 };
 $('range-in').onclick=()=>$('range-start').value=seconds(Math.round(position));
 $('range-out').onclick=()=>$('range-end').value=seconds(Math.round(position));
 $('range-close').onclick=()=>$('range-dialog').close();
 $('range-clear').onclick=async()=>{if(await command('setWorkRange',{range:null}))$('range-dialog').close();};
+$('range-edit-open').onclick=()=>{
+  const r=project.workRange;if(!r)return;
+  $('range-dialog').close();$('range-edit-description').textContent='Rango guardado · '+seconds(r.startMs)+' s a '+seconds(r.endMs)+' s';
+  $('range-edit-status').textContent='';$('range-edit-mode').value='lift';$('range-edit-mode').onchange();$('range-edit-dialog').showModal();
+};
+$('range-edit-mode').onchange=()=>{
+  $('range-edit-help').textContent=$('range-edit-mode').value==='extract'?
+    'Retira el tramo de todas las pistas y desplaza lo posterior. Los marcadores del tramo se eliminan.':
+    'Retira el tramo de clips, textos y ajustes. El resto del montaje y los marcadores conservan sus tiempos.';
+};
+$('range-edit-close').onclick=()=>$('range-edit-dialog').close();
+$('range-edit-apply').onclick=async()=>{
+  if(await command('removeTimelineRange',{mode:$('range-edit-mode').value,range:project.workRange}))$('range-edit-dialog').close();
+  else $('range-edit-status').textContent=$('status').textContent;
+};
 $('range-form').onsubmit=async e=>{
   e.preventDefault();const range={startMs:Math.round(+$('range-start').value*1000),endMs:Math.round(+$('range-end').value*1000)};
   if(!validWorkRange(range,timelineExtent(project))){$('range-status').textContent='El rango debe estar dentro del montaje y tener una duración positiva.';return;}
