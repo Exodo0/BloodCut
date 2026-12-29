@@ -57,6 +57,46 @@ async function cleanup(s, dir) {
   await fs.rm(dir, {recursive: true, force: true, maxRetries: 5, retryDelay: 100});
 }
 
+test('Efectos de video exportan cambios visibles y conservan las claves al extraer rangos',{timeout:120000,skip:!fsSync.existsSync(path.join(root,'blood','bloodcut-engine.exe'))},async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-fx-'));let s;
+  try {
+    const ff=process.env.FFMPEG||'ffmpeg',file=path.join(dir,'pattern.png');
+    await exec(ff,['-v','error','-f','lavfi','-i','testsrc2=size=320x180','-frames:v','1','-threads','1',file]);
+    s=await startServer(dir);
+    const cmd=async c=>{const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
+    await cmd({type:'setCanvas',canvas:'custom',canvasSize:{width:320,height:180}});
+    const imp=await fetch(s.url+'/api/import?name=pattern.png',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(file)});
+    assert.equal(imp.status,200);const m=await imp.json();
+    await cmd({type:'addClip',clip:{id:'pattern',mediaId:m.id,trackId:'video-1',startMs:0,inMs:0,outMs:3000}});
+    const frame=async()=>{
+      const r=await request(s,'/api/export',{format:'png',resolution:'canvas',frameMs:125});assert.equal(r.status,200,JSON.stringify(r.value));
+      let j;for(let i=0;i<600;i++){j=(await request(s,'/api/jobs/'+r.value.id)).value;if(j.status!=='running')break;await delay(100);}
+      assert.equal(j.status,'complete',j.error);
+      const out=path.join(dir,'frame.png');await fs.writeFile(out,Buffer.from(await (await fetch(s.url+j.download)).arrayBuffer()));
+      return (await exec(ff,['-v','error','-i',out,'-vf','format=rgb24','-frames:v','1','-f','rawvideo','pipe:1'],{encoding:'buffer'})).stdout;
+    };
+    const base=await frame();
+    await cmd({type:'addAdjustment',id:'fx',settings:{startMs:0,endMs:3000,videoEffect:{type:'pixelate',intensity:100,frequency:2,keys:[]}}});
+    let fullPixelDelta=0;
+    for(const type of ['pixelate','rgbSplit','vhs','flash','huePulse','blurPulse']) {
+      await cmd({type:'updateAdjustment',id:'fx',settings:{videoEffect:{type,intensity:100,frequency:2,keys:[]}}});
+      const output=await frame();let delta=0;for(let i=0;i<base.length;i++)delta+=Math.abs(base[i]-output[i]);
+      assert.ok(delta/base.length>1,`${type} debe modificar la imagen (${delta/base.length})`);
+      if(type==='pixelate')fullPixelDelta=delta;
+    }
+    await cmd({type:'updateAdjustment',id:'fx',settings:{videoEffect:{type:'pixelate',intensity:100,frequency:2,
+      keys:[{timeMs:0,value:0},{timeMs:250,value:100}]}}});
+    const half=await frame();let halfDelta=0;for(let i=0;i<base.length;i++)halfDelta+=Math.abs(base[i]-half[i]);
+    assert.ok(halfDelta>fullPixelDelta*.3&&halfDelta<fullPixelDelta*.7,'La exportación debe interpolar la intensidad');
+    await cmd({type:'updateAdjustment',id:'fx',settings:{videoEffect:{type:'flash',intensity:100,frequency:2,
+      keys:[{timeMs:0,value:0,easing:'linear'},{timeMs:3000,value:100}]}}});
+    const revision=(await request(s,'/api/state')).value.revision;
+    const cut=await cmd({type:'removeTimelineRange',range:{startMs:1000,endMs:1500},mode:'extract',expectedRevision:revision});
+    const parts=cut.adjustments.filter(a=>a.videoEffect).sort((a,b)=>a.startMs-b.startMs);
+    assert.equal(parts.length,2);assert.equal(parts[1].videoEffect.phaseMs,1500);
+  } finally {await cleanup(s,dir);}
+});
+
 test('Sincronización por audio mueve los ángulos y permite deshacer',{timeout:120000,skip:!fsSync.existsSync(path.join(root,'blood','bloodcut-engine.exe'))},async()=>{
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-sync-'));let s;
   try {

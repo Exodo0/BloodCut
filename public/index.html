@@ -427,6 +427,7 @@
       <button id="add-video-track">＋ Vídeo</button>
       <button id="add-audio-track">＋ Audio</button>
         <button id="add-adjustment">＋ Capa de ajuste</button>
+        <button id="add-video-effect">＋ Efecto de video</button>
         <button id="add-censor">＋ Censura</button>
       <span class="muted">Selecciona un clip o arrástralo en su pista</span>
       <label class="check-label"><input id="snap" type="checkbox" checked> Ajustar</label>
@@ -800,6 +801,18 @@
     <label>Saturación (%)<input id="adjustment-saturation" type="range" min="0" max="200" step="1"></label>
     <label>Desenfoque (%)<input id="adjustment-blur" type="range" min="0" max="100" step="1"></label>
     <button type="button" id="adjustment-curves">Editar curvas de color</button>
+    <fieldset id="adjustment-fx-fields" class="video-fx-fields">
+      <legend>Efecto de video</legend>
+      <label>Tipo<select id="adjustment-fx-type"><option value="">Sin efecto</option></select></label>
+      <div id="adjustment-fx-controls" hidden>
+        <label>Intensidad (%)<input id="adjustment-fx-intensity" type="range" min="0" max="100"></label>
+        <label id="adjustment-fx-frequency-row">Frecuencia (Hz)<input id="adjustment-fx-frequency" type="number" min="0.25" max="12" step="0.25"></label>
+        <label>Vista previa <output id="adjustment-fx-time"></output><input id="adjustment-fx-scrub" type="range" min="0" step="1"></label>
+        <p class="muted">Anima la intensidad con fotogramas clave en la posición del cursor.</p>
+        <div id="adjustment-fx-keys"></div>
+        <button id="adjustment-fx-add" type="button">Añadir clave en el cursor</button>
+      </div>
+    </fieldset>
     <p id="adjustment-status" role="status" class="muted"></p>
     <div class="dialog-actions"><button type="button" id="adjustment-delete">Eliminar</button><button type="button" id="adjustment-close">Cancelar</button><button class="primary" type="submit">Guardar capa</button></div>
   </form>

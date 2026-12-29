@@ -52,6 +52,7 @@ import {rippleAfterRemoval,removedIntervals} from './public/ripple.js';
 import {magneticPlace,magneticTrim,packTracks,trackBlocks,shiftLinked,planMagneticCuts,canMagneticSplit} from './public/magnetic.js';
 import {adjustmentDefaults,validAdjustment,adjustmentFilters,visualCompare} from './public/adjustments.js';
 import {sliceCensor,censorMaskExpression,censorSigma} from './public/censor.js';
+import {sliceVideoEffect,videoEffectFilter,videoEffectExpression} from './public/video-effects.js';
 import {canvasBlurSigma,canvasBlurScale} from './public/canvas-background.js';
 import {resolveCanvas,validCanvasSize,validCanvasProject,exportDimensions} from './public/canvas-formats.js';
 import {opacityAt,sliceOpacity,validOpacityKeys} from './public/opacity.js';
@@ -356,7 +357,8 @@ async function removeTimelineRange(range,mode) {
       if(item.startMs<a)parts.push([item.startMs,Math.min(a,item.endMs)]);
       if(item.endMs>b)parts.push([Math.max(b,item.startMs),item.endMs]);
       return parts.filter(([s,e])=>e>s).map(([s,e],i)=>{
-        let part=kind==='adjustment'?{...item,startMs:s,endMs:e,...(item.censor?{censor:sliceCensor(item.censor,s-item.startMs,e-item.startMs)}:{})}:retimeText(item,kind,s,e);
+        let part=kind==='adjustment'?{...item,startMs:s,endMs:e,...(item.censor?{censor:sliceCensor(item.censor,s-item.startMs,e-item.startMs)}:{}),
+          ...(item.videoEffect?{videoEffect:sliceVideoEffect(item.videoEffect,s-item.startMs,e-item.startMs)}:{})}:retimeText(item,kind,s,e);
         if(i>0)part.id=randomUUID();
         if(extract&&s>=b)part=kind==='adjustment'?{...part,startMs:s-delta,endMs:e-delta}:retimeText(part,kind,s-delta,e-delta);
         return part;
@@ -581,7 +583,7 @@ async function command(c) {
         if(!adjustments.some(a=>a.id===c.id))throw Error('Capa no encontrada');
         return save({...project,revision:project.revision+1,adjustments:adjustments.filter(a=>a.id!==c.id)});
       }
-      const fields=['name','enabled','look','brightness','contrast','saturation','blur','colorCurves','censor','startMs','endMs','trackId'];
+      const fields=['name','enabled','look','brightness','contrast','saturation','blur','colorCurves','censor','videoEffect','startMs','endMs','trackId'];
       if(!c.settings||typeof c.settings!=='object'||Array.isArray(c.settings)||Object.keys(c.settings).some(k=>!fields.includes(k)))
         throw Error('Ajustes de capa inválidos');
       let next=project,layer;
@@ -2061,13 +2063,14 @@ async function exportVideo(options={},source=project,internal={}) {
     .map(a=>({...a,adjustment:true}));
   let last='base';for(const v of [...videos,...adjustments].sort((a,b)=>visualCompare(order,a,b))){
     if(v.adjustment) {
-      const filter=v.censor?(v.censor.mode==='solid'?'drawbox=color=black:t=fill':
+      const filter=v.videoEffect?videoEffectFilter(v.videoEffect,width,height):v.censor?(v.censor.mode==='solid'?'drawbox=color=black:t=fill':
         'gblur=sigma='+censorSigma(width,height,v.censor.strength)+':steps=3'):adjustmentFilters(v,width,height);
       if(!filter)continue;
       const k=adjustments.indexOf(v),next='adjustout'+k;
       filters.push('['+last+']format=yuv420p,split=2[adjustbase'+k+'][adjustsrc'+k+']');
       filters.push('[adjustsrc'+k+']'+filter+',format=yuv420p[adjustfx'+k+']');
-      const effect=v.censor?"A+(B-A)*("+censorMaskExpression(v.censor,v.startMs/1000)+")":"B";
+      const effect=v.videoEffect?"A+(B-A)*("+videoEffectExpression(v.videoEffect,v.startMs/1000)+")":
+        v.censor?"A+(B-A)*("+censorMaskExpression(v.censor,v.startMs/1000)+")":"B";
       filters.push("[adjustbase"+k+"][adjustfx"+k+"]blend=all_expr='if(between(T,"+v.startMs/1000+","+v.endMs/1000+"),"+effect+",A)':shortest=1["+next+"]");
       last=next;continue;
     }

@@ -15,6 +15,7 @@ import {envelopePreset} from './public/volume-envelope.js';
 import {duration} from './public/editing.js';
 import {transitionCuts,planTransitionBatch} from './public/transition-batch.js';
 import {formatWebVtt} from './public/webvtt.js';
+import {videoEffects} from './public/video-effects.js';
 const root=path.dirname(fileURLToPath(import.meta.url));
 const version=JSON.parse(fs.readFileSync(path.join(root,'package.json'),'utf8')).version;
 const base='http://127.0.0.1:'+(process.env.BLOODCUT_PORT||4317);
@@ -79,10 +80,15 @@ const censorKey=schema({timeMs:num,x:percent,y:percent,width:{type:'number',mini
 const censor={anyOf:[{type:'null'},schema({mode:{type:'string',enum:['solid','blur']},
   shape:{type:'string',enum:['rectangle','ellipse']},strength:{type:'integer',minimum:1,maximum:100},
   keys:{type:'array',minItems:1,maxItems:40,items:censorKey}},['mode','shape','strength','keys'])]};
+const videoEffect={anyOf:[{type:'null'},schema({type:{type:'string',enum:Object.keys(videoEffects)},
+  intensity:{type:'integer',minimum:0,maximum:100},frequency:{type:'number',minimum:.25,maximum:12},phaseMs:num,
+  keys:{type:'array',maxItems:32,items:schema({timeMs:num,value:{type:'integer',minimum:0,maximum:100},
+    easing:{type:'string',enum:['linear','easeIn','easeOut','easeInOut']},easeFrom:{type:'number',minimum:0,maximum:1},
+    easeTo:{type:'number',minimum:0,maximum:1}},['timeMs','value'])}},['type','intensity','frequency','keys'])]};
 const adjustmentFields={name:str,trackId:str,enabled:{type:'boolean'},startMs:num,endMs:num,
   look:{type:'string',enum:['normal','mono','vivid','bright','soft']},brightness:{type:'integer',minimum:-100,maximum:100},
   contrast:{type:'integer',minimum:0,maximum:200},saturation:{type:'integer',minimum:0,maximum:200},blur:{type:'integer',minimum:0,maximum:100},
-  censor,colorCurves:{anyOf:[{type:'null'},schema({master:colorCurvePoints,r:colorCurvePoints,g:colorCurvePoints,b:colorCurvePoints},['master','r','g','b'])]}};
+  censor,videoEffect,colorCurves:{anyOf:[{type:'null'},schema({master:colorCurvePoints,r:colorCurvePoints,g:colorCurvePoints,b:colorCurvePoints},['master','r','g','b'])]}};
 const typographyFields={font:{type:'string',enum:['sans','serif','mono']},weight:{type:'string',enum:['regular','bold']},
   align:{type:'string',enum:['left','center','right']},outline:{type:'integer',minimum:0,maximum:12},outlineColor:str,
   shadow:{type:'integer',minimum:0,maximum:20},shadowColor:str,boxOpacity:{type:'integer',minimum:0,maximum:100},spacing:{type:'integer',minimum:0,maximum:24}};

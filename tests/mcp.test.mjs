@@ -83,6 +83,11 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     for(const name of ['adjustment_add','adjustment_update','adjustment_delete'])assert.ok(list.result.tools.some(t=>t.name===name));
     const adjustment=await rpc('tools/call',{name:'adjustment_add',arguments:{id:'grade',settings:{startMs:0,endMs:1000,look:'mono'}}});
     assert.ok(!adjustment.result.isError,JSON.stringify(adjustment));
+    assert.ok(list.result.tools.find(t=>t.name==='adjustment_add').inputSchema.properties.settings.properties.videoEffect);
+    const fx=await rpc('tools/call',{name:'adjustment_add',arguments:{id:'video-fx',settings:{startMs:2000,endMs:3000,
+      videoEffect:{type:'vhs',intensity:75,frequency:2,keys:[{timeMs:0,value:50},{timeMs:1000,value:100}]}}}});
+    assert.ok(!fx.result.isError,JSON.stringify(fx));
+    assert.equal(JSON.parse(fx.result.content[0].text).adjustments.find(a=>a.id==='video-fx').videoEffect.type,'vhs');
     const adjusted=await rpc('tools/call',{name:'adjustment_update',arguments:{id:'grade',settings:{brightness:20}}});
     assert.equal(JSON.parse(adjusted.result.content[0].text).adjustments[0].brightness,20);
     const removed=await rpc('tools/call',{name:'adjustment_delete',arguments:{id:'grade'}});

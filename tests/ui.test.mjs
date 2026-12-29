@@ -700,6 +700,38 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:240000,skip:
       await waitFor(()=>evaluate("document.getElementById('status').textContent==='Videos sincronizados por audio'"));
       const syncedStart=await evaluate("(async()=>{const {token}=await (await fetch('/api/session')).json();const p=await (await fetch('/api/state',{headers:{'x-bloodcut-token':token}})).json();return p.clips.find(c=>c.id==='sync-ui-b').startMs;})()");
       assert.ok(Math.abs(syncedStart-5000)<=2);
+      const pattern=path.join(dir,'fx-pattern.png');
+      await exec(process.env.FFMPEG||'ffmpeg',['-v','error','-f','lavfi','-i','testsrc2=size=320x180','-frames:v','1','-threads','1',pattern]);
+      const patternImport=await fetch(base+'/api/import?name=fx-pattern.png',{method:'POST',headers:{'x-bloodcut-token':session.token},body:await fs.readFile(pattern)});
+      assert.equal(patternImport.status,200);
+      await evaluate([
+        "(async()=>{const {token}=await (await fetch('/api/session')).json(),headers={'x-bloodcut-token':token,'content-type':'application/json'};",
+        "const cmd=async body=>{const r=await fetch('/api/command',{method:'POST',headers,body:JSON.stringify(body)});if(!r.ok)throw Error(await r.text());return r.json();};",
+        "const m=(await (await fetch('/api/state',{headers})).json()).media.find(m=>m.name==='fx-pattern.png');",
+        "const p=await cmd({type:'addTrack',kind:'video',name:'Efectos UI'});await cmd({type:'addClip',clip:{id:'fx-ui',mediaId:m.id,trackId:p.tracks.at(-1).id,startMs:10000,inMs:0,outMs:3000}});return true;})()"
+      ].join(''));
+      const fxOrigin=await evaluate('performance.timeOrigin');await send('Page.reload');
+      await waitFor(()=>evaluate('performance.timeOrigin>'+fxOrigin+" && document.getElementById('status')?.textContent==='BloodCut listo'"));
+      await evaluate("document.getElementById('seek').value='10000';document.getElementById('seek').dispatchEvent(new Event('input'));document.querySelector('.preview-frame').scrollIntoView();true");
+      await waitFor(()=>evaluate("!!document.querySelector('#preview-layers img')?.naturalWidth"));
+      const rect=await evaluate("(()=>{const r=document.querySelector('.preview-frame').getBoundingClientRect();return {x:Math.floor(r.x),y:Math.floor(r.y),width:Math.floor(r.width),height:Math.floor(r.height)}})()");
+      const screenshot=async name=>{
+        const shot=await send('Page.captureScreenshot',{format:'png'});
+        const file=path.join(dir,name+'.png'),full=path.join(dir,'viewport.png');await fs.writeFile(full,Buffer.from(shot.data,'base64'));
+        await exec(process.env.FFMPEG||'ffmpeg',['-v','error','-i',full,'-vf',`format=rgb24,crop=${rect.width}:${rect.height}:${rect.x}:${rect.y}`,'-frames:v','1','-threads','1','-y',file]);
+        return (await exec(process.env.FFMPEG||'ffmpeg',['-v','error','-i',file,'-vf','format=rgb24','-frames:v','1','-f','rawvideo','pipe:1'],{encoding:'buffer',maxBuffer:16*1024*1024})).stdout;
+      };
+      const beforeFx=await screenshot('before-fx');
+      await evaluate("document.getElementById('add-video-effect').click();document.getElementById('adjustment-fx-type').value='pixelate';document.getElementById('adjustment-fx-type').dispatchEvent(new Event('change'));document.getElementById('adjustment-fx-intensity').value='100';document.getElementById('adjustment-fx-intensity').dispatchEvent(new Event('input'));document.getElementById('adjustment-fx-add').click();true");
+      assert.equal(await evaluate("document.querySelectorAll('.video-fx-key').length===1"),true);
+      await evaluate("document.getElementById('adjustment-fx-scrub').value='500';document.getElementById('adjustment-fx-scrub').dispatchEvent(new Event('input'));document.getElementById('adjustment-fx-add').click();true");
+      assert.equal(await evaluate("document.querySelectorAll('.video-fx-key').length===2 && document.getElementById('adjustment-fx-time').textContent==='0.500 s'"),true);
+      await evaluate("(()=>{const v=document.querySelectorAll('.video-fx-key')[1].querySelectorAll('input')[1];v.value='25';v.dispatchEvent(new Event('change'));const s=document.getElementById('adjustment-fx-scrub');s.value='0';s.dispatchEvent(new Event('input'));return true})()");
+      await evaluate("document.getElementById('adjustment-form').requestSubmit();true");
+      await waitFor(()=>evaluate("!document.getElementById('adjustment-dialog').open && !!document.querySelector('.preview-adjustment')?.style.backdropFilter.includes('url')"));
+      await sleep(700);
+      const afterFx=await screenshot('after-fx');let diff=0;for(let i=0;i<beforeFx.length;i++)diff+=Math.abs(beforeFx[i]-afterFx[i]);
+      assert.ok(diff/beforeFx.length>1,'El pixelado debe verse en el visor: '+diff/beforeFx.length);
     }
   }finally{
     ws?.close();browser?.kill();server.kill();

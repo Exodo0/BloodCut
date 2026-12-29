@@ -424,6 +424,10 @@ button.polygon-handle[aria-pressed="true"] { background: #7656dc; outline: 2px s
 #adjustment-dialog { width: min(380px, calc(100% - 36px)); max-height: 85vh; overflow: auto; }
 #adjustment-dialog label { padding: 8px 0; }
 #adjustment-dialog input[type="range"] { display: block; width: 100%; }
+.video-fx-fields { min-width: 0; padding: 12px; }
+.video-fx-key { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; border-top: 1px solid var(--line); }
+.video-fx-key label { min-width: 0; }
+#adjustment-fx-add { margin-top: 12px; }
 #export-queue-dialog { width: min(560px, calc(100% - 36px)); max-height: 85vh; overflow: auto; }
 .export-queue-items { display: grid; gap: 10px; margin: 12px 0; }
 .export-queue-item { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; }

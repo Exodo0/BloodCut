@@ -4,9 +4,11 @@
   <img src="assets/blood-moon-hero.png" alt="Luna de sangre atravesada por un corte diagonal luminoso" width="900">
 </p>
 
-Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.72 incorpora montaje multicámara y sincronización por audio.
+Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.73 incorpora efectos de video animables en capas.
 
 ## Funciones
+
+- Aplicar pixelado, separación RGB, VHS, destellos, pulsos de tono y desenfoque pulsante mediante capas con intensidad animable.
 
 - Sincronizar dos a cuatro videos por su audio de origen y alternar ángulos durante la reproducción o desde el cursor. Elegir un audio maestro continuo y deshacer el montaje.
 
@@ -108,6 +110,8 @@ La transcripción automática local queda para una fase posterior. El reencuadre
 
 Con los videos seleccionados, pulsa **Multicámara**. Reproduce y pulsa una cámara, usa las teclas 1–4 o mueve el cursor para colocar cortes. Elige un audio maestro o silencio. Los cortes cubren el intervalo común y conservan los extremos originales. La primera pista seleccionada recibe los cortes. Los clips deben estar en pistas visibles y desbloqueadas, sin vínculos ni fundidos. No puede haber otros clips o ajustes entre las pistas seleccionadas durante el intervalo común. La operación se puede deshacer. MCP ofrece `clips_sync_audio` y `multicam_cut` con tiempos absolutos en milisegundos.
 
+**Efectos de video.** Pulsa **＋ Efecto de video** y elige un tipo. Ajusta el intervalo, la intensidad y, en los efectos pulsantes, la frecuencia. Usa el cursor de vista previa para añadir claves de intensidad y elegir su interpolación. Pulsa el bloque de la línea de tiempo para editarlo. La capa afecta a las pistas inferiores. Puedes crear varias capas y cambiar su orden con el de las pistas. MCP admite `videoEffect` en `adjustment_add` y `adjustment_update`. El visor y la exportación usan filtros distintos y pueden presentar pequeñas diferencias. Revisa los destellos rápidos antes de compartir el video.
+
 ## Flujo de edición
 
 En el primer inicio aparece una guía breve para importar, montar y exportar. Puedes abrirla de nuevo con **Guía** en la barra superior.
@@ -200,7 +204,7 @@ En **Reproducción y proxies** puedes elegir el original, preferir proxies o dej
 
 ## Requisitos
 
-Windows 10/11 x64, Node.js 20 o posterior, Microsoft Edge WebView2 Runtime, FFmpeg y ffprobe en PATH. FFmpeg debe incluir libx264, AAC, libmp3lame y los filtros drawtext, geq, atempo y lut3d. La eliminación de fondo requiere libvpx-vp9 y libopus. La estabilización requiere los filtros vidstabdetect y vidstabtransform de libvidstab. El motor requiere el redistribuible de Visual C++ x64. Consulta [la guía del motor](blood/README.md).
+Windows 10/11 x64, Node.js 20 o posterior, Microsoft Edge WebView2 Runtime, FFmpeg y ffprobe en PATH. FFmpeg debe incluir libx264, AAC, libmp3lame y los filtros drawtext, geq, atempo, lut3d, pixelize, rgbashift y drawgrid. La eliminación de fondo requiere libvpx-vp9 y libopus. La estabilización requiere los filtros vidstabdetect y vidstabtransform de libvidstab. El motor requiere el redistribuible de Visual C++ x64. Consulta [la guía del motor](blood/README.md).
 
 ## Iniciar
 

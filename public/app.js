@@ -71,6 +71,7 @@ import {maxZoomLevel,timelineContentWidth,timelineZoomFactor,rulerTicks,parseTim
 import {setupShortcuts} from './shortcuts.js';
 import {magneticGroupTarget} from './magnetic.js';
 import {adjustmentCss,censorOverlayStyle,visualCompare} from './adjustments.js';
+import {createVideoEffectPreview} from './video-effects.js';
 import {setupAdjustmentEditor} from './adjustment-editor.js';
 import {setupCensorEditor} from './censor-editor.js';
 import {canvasBlurSigma,canvasBlurScale,defaultCanvasBackground} from './canvas-background.js';
@@ -230,7 +231,7 @@ async function api(url, options = {}) {
   return value;
 }
 const fail = e => status(e.message || String(e));
-const total = () => {indexProject();return Math.max(projectEnd,recording?position:0);};
+const total = () => {indexProject();return Math.max(projectEnd,adjustmentDraft?.endMs||0,recording?position:0);};
 function snapTime(at,ignore,disabled=false) {
   if(disabled||!$('snap').checked)return Math.max(0,at);
   const points=[0,position,...(project.markers||[]).map(m=>m.timeMs),...project.clips.filter(c=>c.id!==ignore).flatMap(c=>[c.startMs,c.startMs+duration(c)]),
@@ -958,10 +959,16 @@ function syncMedia() {
     if(!overlay){overlay=el('div','preview-adjustment');$('preview-layers').append(overlay);adjustmentOverlays.set(a.id,overlay);}
     overlay.style.zIndex=String(z.get(a.id));
     const w=$('preview-layers').clientWidth,h=$('preview-layers').clientHeight;
-    if(a.censor)Object.assign(overlay.style,censorOverlayStyle(a,position-a.startMs,w,h));
-    else Object.assign(overlay.style,{backdropFilter:adjustmentCss(a,w,h),maskImage:'none',maskComposite:'add',backgroundColor:'transparent'});
+    if(a.videoEffect) {
+      if(!overlay.effectPreview)overlay.effectPreview=createVideoEffectPreview();
+      Object.assign(overlay.style,overlay.effectPreview.style(a.videoEffect,position-a.startMs,w,h));
+    } else {
+      overlay.effectPreview?.destroy();overlay.effectPreview=null;overlay.style.opacity='1';overlay.style.backgroundImage='none';
+      if(a.censor)Object.assign(overlay.style,censorOverlayStyle(a,position-a.startMs,w,h));
+      else Object.assign(overlay.style,{backdropFilter:adjustmentCss(a,w,h),maskImage:'none',maskComposite:'add',backgroundColor:'transparent'});
+    }
   }
-  for(const [id,overlay] of adjustmentOverlays)if(!wantedAdjustments.has(id)){overlay.remove();adjustmentOverlays.delete(id);}
+  for(const [id,overlay] of adjustmentOverlays)if(!wantedAdjustments.has(id)){overlay.effectPreview?.destroy();overlay.remove();adjustmentOverlays.delete(id);}
   previewCache.update(upcoming.slice(0,3).map(c=>({id:c.id,url:mediaPreviewUrl(c.stabilizedId||c.mediaId),time:c.inMs/1000})));
   $('preview-empty').hidden=!!visible.length;
   $('preview-empty').textContent=active.some(c=>track(c)?.kind==='video'&&(media(c.mediaId)?.offline||media(c.stabilizedId)?.offline))?'Medio sin conexión. Reenlázalo desde la biblioteca.':'Importa un video para comenzar';
@@ -1216,12 +1223,13 @@ setupSourceCrop({getClip:()=>project?.clips.find(c=>c.id===selected),
 setupColorLuts({getProject:()=>project,getClip:()=>project?.clips.find(c=>c.id===selected),
   getMedia:c=>media(c.mediaId),commit:command});
 openAdjustment=setupAdjustmentEditor({getProject:()=>project,getPosition:()=>position,command,openCurves,
-  preview:draft=>{adjustmentDraft=draft;if(project)syncMedia();}});
+  seekTo:ms=>{stop();seek(ms);},preview:draft=>{adjustmentDraft=draft;if(project){position=Math.min(position,total());syncMedia();}}});
 censorEditor=setupCensorEditor({getProject:()=>project,getPosition:()=>position,
   getSelected:()=>project?.clips.find(c=>c.id===selected&&project.tracks.find(t=>t.id===c.trackId)?.kind==='video'),
   getCanvas:()=>resolveCanvas(project),seekTo:ms=>{stop();seek(ms);},command,
   preview:draft=>{adjustmentDraft=draft;if(project)syncMedia();}});
 $('add-adjustment').addEventListener('click',()=>censorEditor.close(),{capture:true});
+$('add-video-effect').addEventListener('click',()=>censorEditor.close(),{capture:true});
 setupLayerEffectEditor({getClip:()=>{const c=project?.clips.find(c=>c.id===selected);return c&&{...c,timelineDuration:duration(c)};},
   getPosition:()=>position,seekTo:ms=>{stop();seek(ms);},preview:(id,settings)=>{layerPreview=id?{id,settings}:null;syncMedia();},
   save:(id,settings)=>command('setClipSettings',{clipId:id,settings})});
