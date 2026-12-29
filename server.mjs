@@ -1,4 +1,5 @@
 import http from 'node:http';
+import net from 'node:net';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
@@ -17,6 +18,7 @@ import {stickers} from './public/stickers.js';
 import {blendFilter} from './public/blending.js';
 import {colorCurveFilter} from './public/color-curves.js';
 import {hasHsl,hslCube,mergeHsl} from './public/hsl.js';
+import {sliceMaskKeys,bezierAt,rasterizeBezier,validMaskKeys} from './public/bezier.js';
 import {transitionTypes,transitionScale,slideOffset,isZoom,isSlide} from './public/transitions.js';
 import {validTrackingAnchors,validTrackingFrames} from './public/subject-tracking.js';
 import {subjectOverlayFrames} from './public/subject-projection.js';
@@ -157,6 +159,7 @@ async function splitProject(input,clip,atMs,newId) {
   if(clip.keyframes?.length){left.keyframes=sliceFrames(clip.keyframes,0,cut);right.keyframes=sliceFrames(clip.keyframes,cut,len);}
   for(const key of ['volumeKeyframes','duckKeyframes'])if(clip[key]?.length){left[key]=sliceVolume(clip,0,cut,key);right[key]=sliceVolume(clip,cut,len,key);}
   if(clip.cropFrames?.length){left.cropFrames=sliceCrop(clip,0,cut);right.cropFrames=sliceCrop(clip,cut,len);}
+  if(clip.maskKeyframes?.length){left.maskKeyframes=sliceMaskKeys(clip,0,cut);right.maskKeyframes=sliceMaskKeys(clip,cut,len);}
   return next;
 }
 async function command(c) {
@@ -342,12 +345,14 @@ async function command(c) {
         if(clip.volumeKeyframes?.length){left.volumeKeyframes=sliceVolume(clip,0,cut);right.volumeKeyframes=sliceVolume(clip,cut,len);}
         if(clip.duckKeyframes?.length){left.duckKeyframes=sliceVolume(clip,0,cut,'duckKeyframes');right.duckKeyframes=sliceVolume(clip,cut,len,'duckKeyframes');}
         if(clip.cropFrames?.length){left.cropFrames=sliceCrop(clip,0,cut);right.cropFrames=sliceCrop(clip,cut,len);}
+        if(clip.maskKeyframes?.length){left.maskKeyframes=sliceMaskKeys(clip,0,cut);right.maskKeyframes=sliceMaskKeys(clip,cut,len);}
         next.clips=next.clips.map(x=>x.id!==left.id&&x.trackId===clip.trackId&&x.startMs>=c.atMs?{...x,startMs:x.id===rightId?x.startMs:x.startMs+c.durationMs}:x);
         next.media=[...next.media,image];
         const sampled=sampleFrame(clip.keyframes||[],cut);
         const frozen={...clip,id:freezeId,mediaId,startMs:c.atMs,inMs:0,outMs:c.durationMs,speedPct:100,speedCurve:null,
           fadeInMs:0,fadeOutMs:0,audioTailMs:0,muted:true,stabilizedId:null,volumeKeyframes:[],duckKeyframes:[],
           cropFrames:clip.cropFrames?.length?[{timeMs:0,...cropAt(clip,cut)}]:[],
+          maskKeyframes:clip.maskKeyframes?.length?sliceMaskKeys(clip,cut,cut):[],
           keyframes:sampled?[{...sampled,timeMs:0}]:[]};
         delete frozen.reverseSource;
         delete frozen.trackingAnchors;delete frozen.trackingFrames;delete frozen.trackingQuality;delete frozen.subjectLink;
@@ -402,7 +407,8 @@ async function command(c) {
       if(Object.hasOwn(c.settings,'hsl'))s.hsl=mergeHsl(clip.hsl,c.settings.hsl);
       if(!validCurve(s.speedCurve))throw Error('Curva de velocidad inválida');
       if(clip.speedCurve&&s.speedCurve&&s.speedPct!==(clip.speedPct??100))throw Error('Desactiva la curva para usar velocidad fija');
-      if(!validSettings(s,duration({...clip,...s})))throw Error('Ajustes inválidos o fundidos demasiado largos');
+      const check=Object.hasOwn(c.settings,'maskKeyframes')?s:{...s,maskKeyframes:[]};
+      if(!validSettings(check,duration({...clip,...s})))throw Error('Ajustes inválidos o fundidos demasiado largos');
       const settings=Object.fromEntries(Object.keys(clipDefaults(clip)).map(k=>[k,s[k]]));
       const updated={...clip,...settings};
       if(clip.keyframes?.length && (speed(clip)!==speed(updated)||JSON.stringify(clip.speedCurve??null)!==JSON.stringify(updated.speedCurve??null))) {
@@ -418,6 +424,10 @@ async function command(c) {
       if(clip.cropFrames?.length && (speed(clip)!==speed(updated)||JSON.stringify(clip.speedCurve??null)!==JSON.stringify(updated.speedCurve??null))) {
         updated.cropFrames=[...new Map(clip.cropFrames.map(k=>{const timeMs=Math.max(0,Math.min(duration(updated),Math.round(sourceToTime(updated,timeToSource(clip,k.timeMs)))));return [timeMs,{...k,timeMs}];})).values()];
       }
+      if(clip.maskKeyframes?.length && !Object.hasOwn(c.settings,'maskKeyframes') && (speed(clip)!==speed(updated)||JSON.stringify(clip.speedCurve??null)!==JSON.stringify(updated.speedCurve??null))) {
+        updated.maskKeyframes=[...new Map(clip.maskKeyframes.map(k=>{const timeMs=Math.max(0,Math.min(duration(updated),Math.round(sourceToTime(updated,timeToSource(clip,k.timeMs)))));return [timeMs,{...k,timeMs}];})).values()];
+      }
+      if(!validMaskKeys(updated.maskKeyframes,updated.maskBezier,duration(updated)))throw Error('Claves de máscara incompatibles');
       const next={...project,revision:project.revision+1,clips:project.clips.map(x=>x.id===clip.id?updated:x)};
       return save(magneticTrim(project,next,clip.id));
     }
@@ -478,6 +488,7 @@ async function command(c) {
         if(original.volumeKeyframes?.length)trimmed.volumeKeyframes=sliceVolume(original,sourceToTime(original,c.inMs-original.inMs),sourceToTime(original,c.outMs-original.inMs));
         if(original.duckKeyframes?.length)trimmed.duckKeyframes=sliceVolume(original,sourceToTime(original,c.inMs-original.inMs),sourceToTime(original,c.outMs-original.inMs),'duckKeyframes');
         if(original.cropFrames?.length)trimmed.cropFrames=sliceCrop(original,sourceToTime(original,c.inMs-original.inMs),sourceToTime(original,c.outMs-original.inMs));
+        if(original.maskKeyframes?.length)trimmed.maskKeyframes=sliceMaskKeys(original,Math.round(sourceToTime(original,c.inMs-original.inMs)),Math.round(sourceToTime(original,c.outMs-original.inMs)));
         trimmed.fadeInMs=Math.min(original.fadeInMs||0,len);
         trimmed.fadeOutMs=Math.min(original.fadeOutMs||0,len-trimmed.fadeInMs);
         trimmed.audioTailMs=Math.min(original.audioTailMs||0,len-trimmed.fadeInMs);
@@ -860,7 +871,7 @@ async function exportVideo(options={}) {
   const audioOnly=['wav','mp3'].includes(format);
   const snapshot=structuredClone(project), id=randomUUID(), dir=path.join(data,'exports');await fsp.mkdir(dir,{recursive:true});
   const output=path.join(dir,id+'.'+format), args=['-hide_banner','-y'];
-  const filters=[], videos=[],audios=[],polygonMasks=[],hslFiles=[];let n=0, totalDuration=0;
+  const filters=[], videos=[],audios=[],polygonMasks=[],animatedMasks=[],hslFiles=[];let n=0, totalDuration=0;
   const canvas=canvases[snapshot.canvas]||canvases.vertical;
   const width=Math.round(canvas.width*resolution/1080),height=Math.round(canvas.height*resolution/1080);
   const ordered=[...snapshot.clips].sort((a,b)=>snapshot.tracks.findIndex(t=>t.id===a.trackId)-snapshot.tracks.findIndex(t=>t.id===b.trackId)||a.startMs-b.startMs);
@@ -895,14 +906,23 @@ async function exportVideo(options={}) {
       const look=colorFilters(settings).ffmpeg;if(look)vf+=','+look;
       const curves=colorCurveFilter(settings.colorCurves);if(curves)vf+=','+curves;
       vf+=',format=yuva420p';
-      if(settings.maskType==='polygon') {
-        const key=JSON.stringify([settings.maskPoints,settings.maskFeather]);
-        let mi=polygonMasks.findIndex(m=>m.key===key);
-        if(mi<0){mi=polygonMasks.length;polygonMasks.push({key,points:settings.maskPoints,feather:settings.maskFeather});}
+      if(['polygon','bezier'].includes(settings.maskType)) {
+        let input;
+        if(settings.maskType==='bezier'&&settings.maskKeyframes?.length>1) {
+          const mi=animatedMasks.length;animatedMasks.push({settings,frames:Math.max(1,Math.ceil(len*fps/1000))});
+          input='__ANIMASK_'+mi+'__';
+        } else {
+          const shape=settings.maskType==='bezier'?bezierAt(settings,0):null;
+          const points=shape?.points||settings.maskPoints,feather=shape?.feather??settings.maskFeather;
+          const key=JSON.stringify([settings.maskType,points,feather]);
+          let mi=polygonMasks.findIndex(m=>m.key===key);
+          if(mi<0){mi=polygonMasks.length;polygonMasks.push({key,points,feather,bezier:!!shape});}
+          input='__POLYGON_'+mi+'__';
+        }
         filters.push(vf+'[premask'+n+']');
         filters.push('[premask'+n+']split=2[maskcolor'+n+'][maskalpha'+n+']');
         filters.push('[maskalpha'+n+']alphaextract[originalalpha'+n+']');
-        filters.push('[__POLYGON_'+mi+'__:v]scale='+width+':'+height+',format=gray[shape'+n+']');
+        filters.push('['+input+':v]scale='+width+':'+height+',format=gray[shape'+n+']');
         filters.push('[originalalpha'+n+'][shape'+n+"]blend=all_expr='A*B/255'[combined"+n+']');
         vf='[maskcolor'+n+'][combined'+n+']alphamerge';
       }
@@ -932,10 +952,33 @@ async function exportVideo(options={}) {
   }
   for(const [i,m] of polygonMasks.entries()) {
     const factor=Math.min(1,2048/Math.max(width,height)),w=Math.max(1,Math.round(width*factor)),h=Math.max(1,Math.round(height*factor));
-    const pixels=rasterizePolygon(m.points,m.feather,w,h),name='mask-'+id+'-'+i+'.pgm';
+    const pixels=(m.bezier?rasterizeBezier:rasterizePolygon)(m.points,m.feather,w,h),name='mask-'+id+'-'+i+'.pgm';
     await fsp.writeFile(path.join(dir,name),Buffer.concat([Buffer.from('P5\n'+w+' '+h+'\n255\n'),Buffer.from(pixels)]));
     args.push('-loop','1','-framerate',String(fps),'-i',name);
     for(let j=0;j<filters.length;j++)filters[j]=filters[j].replaceAll('__POLYGON_'+i+'__',String(n+i));
+  }
+  const maskSize=resolution>=2160?1024:768;
+  const maskServers=[],maskWorkers=[],maskSockets=[];
+  let child,job;
+  for(const [i,m] of animatedMasks.entries()) {
+    const server=net.createServer();
+    await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});
+    maskServers.push(server);
+    server.once('connection',socket=>{
+      maskSockets.push(socket);server.close();
+      const worker=new Worker(new URL('./mask-worker.mjs',import.meta.url),{workerData:{...m,fps,size:maskSize}});
+      maskWorkers.push(worker);
+      socket.on('error',()=>{void worker.terminate();});
+      socket.on('close',()=>{void worker.terminate();});
+      worker.on('message',msg=>{
+        if(msg.done){socket.end();return;}
+        if(!socket.destroyed)socket.write(Buffer.from(msg.data),e=>{if(e)void worker.terminate();else worker.postMessage('next');});
+      });
+      worker.on('error',e=>{if(job)job.error=e.message;child?.kill();});
+      worker.postMessage('next');
+    });
+    args.push('-f','rawvideo','-pixel_format','gray','-video_size',maskSize+'x'+maskSize,'-framerate',String(fps),'-i','tcp://127.0.0.1:'+server.address().port);
+    for(let j=0;j<filters.length;j++)filters[j]=filters[j].replaceAll('__ANIMASK_'+i+'__',String(n+polygonMasks.length+i));
   }
   if(!audioOnly&&!videos.length) throw Error('Se requiere al menos un clip de video');
   if(audioOnly&&!audios.length)throw Error('No hay audio activo para exportar');
@@ -994,11 +1037,12 @@ async function exportVideo(options={}) {
   if(!audioOnly)args.push('-r',String(fps),'-c:v','libx264','-preset','veryfast','-crf',String({small:28,balanced:23,high:18}[quality]),'-pix_fmt','yuv420p','-movflags','+faststart');
   if(format==='mp3')args.push('-b:a',quality==='high'?'320k':quality==='small'?'128k':'192k');
   args.push('-progress','pipe:1',output);
-  const child=spawn(process.env.FFMPEG||'ffmpeg',args,{windowsHide:true,cwd:dir});const job={id,status:'running',progress:0,output,child,format};jobs.set(id,job);
+  child=spawn(process.env.FFMPEG||'ffmpeg',args,{windowsHide:true,cwd:dir});
+  job={id,status:'running',progress:0,output,child,format};jobs.set(id,job);
   child.stdout.on('data',d=>{for(const match of d.toString().matchAll(/out_time_us=(\d+)/g)) job.progress=Math.min(.99,+match[1]/1e6/totalDuration);});
   let err='';child.stderr.on('data',d=>{err=(err+d).slice(-4000);});
   child.on('error',e=>{job.status='failed';job.error=e.message;});
-  child.on('close',code=>{for(const name of [...hslFiles,...polygonMasks.map((_,i)=>'mask-'+id+'-'+i+'.pgm')])fsp.rm(path.join(dir,name),{force:true}).catch(()=>{});if(job.status==='cancelled')return;job.status=code===0?'complete':'failed';job.progress=code===0?1:job.progress;if(code)job.error=err;});
+  child.on('close',code=>{for(const w of maskWorkers)void w.terminate();for(const s of maskSockets)s.destroy();for(const s of maskServers)s.close();for(const name of [...hslFiles,...polygonMasks.map((_,i)=>'mask-'+id+'-'+i+'.pgm')])fsp.rm(path.join(dir,name),{force:true}).catch(()=>{});if(job.status==='cancelled')return;job.status=code===0?'complete':'failed';job.progress=code===0?1:job.progress;if(code&&!job.error)job.error=err;});
   return {id,status:job.status};
 }
 function publicJob(j){return j&&{id:j.id,kind:j.kind||'export',format:j.format,status:j.status,progress:j.progress,error:j.error,clipId:j.clipId,quality:j.quality,mediaId:j.mediaId,profile:j.profile,

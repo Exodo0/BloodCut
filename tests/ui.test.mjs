@@ -67,6 +67,12 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:30000,skip:!
       assert.equal(await evaluate("document.getElementById('hsl-hue').value"),'120');
       await evaluate("document.getElementById('hsl-reset-all').click();document.getElementById('hsl-save').click();true");
       await waitFor(()=>evaluate("!document.getElementById('hsl-dialog').open"));
+      await evaluate("document.getElementById('mask-type').value='bezier';document.getElementById('mask-type').dispatchEvent(new Event('change'));document.getElementById('bezier-open').click();true");
+      await waitFor(()=>evaluate("document.getElementById('bezier-dialog').open && document.querySelectorAll('#bezier-handles .bezier-handle').length === 4"));
+      await evaluate("document.getElementById('bezier-new-time').value='.3';document.getElementById('bezier-add-key').click();document.getElementById('bezier-tangent').click();true");
+      assert.equal(await evaluate("document.getElementById('bezier-key').options.length"),2);
+      await evaluate("document.getElementById('bezier-save').click();true");
+      await waitFor(()=>evaluate("!document.getElementById('bezier-dialog').open && document.getElementById('mask-type').value === 'bezier'"));
       await evaluate("document.querySelector('#tracks button[title=\"Activar pista magnética y cerrar huecos\"]').click();true");
       await waitFor(()=>evaluate("document.querySelector('#tracks button[title=\"Desactivar pista magnética\"]')?.getAttribute('aria-pressed') === 'true'"));
       await evaluate("(()=>{const d=new DataTransfer(),item=document.querySelector('#media-list .media-item'),lane=document.querySelector('#tracks .track-lane');item.dispatchEvent(new DragEvent('dragstart',{bubbles:true,dataTransfer:d}));const r=lane.getBoundingClientRect();lane.dispatchEvent(new DragEvent('dragover',{bubbles:true,dataTransfer:d,clientX:r.left+r.width/2}));return true;})()");

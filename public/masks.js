@@ -1,3 +1,4 @@
+import {bezierAt,bezierPath,rasterizeBezier} from './bezier.js';
 // Masks use canvas coordinates before clip transforms.
 export const defaultPolygon=()=>[{x:150,y:150},{x:850,y:150},{x:850,y:850},{x:150,y:850}];
 const cross=(a,b,c)=>(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
@@ -54,9 +55,28 @@ function polygonUrl(s) {
   }
   return 'url("'+maskUrls.get(key)+'")';
 }
-export function maskStyle(s) {
+function bezierUrl(s,time) {
+  const value=bezierAt(s,time),key=JSON.stringify(value);
+  if(!maskUrls.has(key)) {
+    let url;
+    if(!value.feather) {
+      const svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000" preserveAspectRatio="none"><path fill="white" fill-rule="evenodd" d="'+bezierPath(value.points)+'"/></svg>';
+      url='data:image/svg+xml,'+encodeURIComponent(svg);
+    } else {
+      const size=384,alpha=rasterizeBezier(value.points,value.feather,size,size),canvas=document.createElement('canvas');
+      canvas.width=canvas.height=size;const ctx=canvas.getContext('2d'),img=ctx.createImageData(size,size);
+      for(let i=0;i<alpha.length;i++)img.data[i*4+3]=alpha[i];
+      ctx.putImageData(img,0,0);url=canvas.toDataURL();
+    }
+    if(maskUrls.size>=16)maskUrls.delete(maskUrls.keys().next().value);
+    maskUrls.set(key,url);
+  }
+  return 'url("'+maskUrls.get(key)+'")';
+}
+export function maskStyle(s,time=0) {
   if(!s.maskType||s.maskType==='none')return {image:'none',composite:'add'};
   if(s.maskType==='polygon')return {image:polygonUrl(s),composite:'add'};
+  if(s.maskType==='bezier')return {image:bezierUrl(s,time),composite:'add'};
   const x=(s.maskX??50),y=(s.maskY??50),rx=(s.maskWidth??80)/2,ry=(s.maskHeight??80)/2,f=(s.maskFeather??0)/100;
   if(s.maskType==='ellipse')return {
     image:'radial-gradient(ellipse '+rx+'% '+ry+'% at '+x+'% '+y+'%, black '+(1-f)*100+'%, transparent 100%)',
@@ -66,7 +86,7 @@ export function maskStyle(s) {
   return {image:axis('right',x,rx)+', '+axis('bottom',y,ry),composite:'intersect'};
 }
 export function maskFilter(s) {
-  if(!s.maskType||s.maskType==='none'||s.maskType==='polygon')return '';
+  if(!s.maskType||['none','polygon','bezier'].includes(s.maskType))return '';
   const x=s.maskX/100,y=s.maskY/100,rx=s.maskWidth/200,ry=s.maskHeight/200,f=s.maskFeather/100;
   const dx='abs((X/W-'+x+')/'+rx+')',dy='abs((Y/H-'+y+')/'+ry+')';
   const edge=d=>f?'clip((1-('+d+'))/'+f+',0,1)':'lte('+d+',1)';

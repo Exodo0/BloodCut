@@ -1,6 +1,6 @@
 # BloodCut
 
-Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.10 incorpora corrección de color selectiva HSL.
+Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.11 incorpora máscaras Bézier animables.
 
 ## Funciones
 
@@ -22,6 +22,7 @@ Editor de video local para Windows x64, con interfaz de escritorio WebView2, mot
 - Configurar atajos de teclado y activar el cierre automático de huecos al eliminar clips en cada pista. Los cambios de montaje se pueden deshacer.
 - Activar pistas magnéticas para insertar, mover, recortar y eliminar clips desplazando los cortes siguientes. La guía de arrastre muestra el punto de inserción.
 - Ajustar tono, saturación y luminancia en ocho gamas de color, con vista previa y exportación local.
+- Dibujar máscaras Bézier con tangentes, suavizado y fotogramas clave. Los recortes y cambios de velocidad conservan la animación.
 - Consultar y editar el proyecto compartido mediante MCP por stdio.
 
 La transcripción automática local queda para una fase posterior. El reencuadre detecta movimiento y puede seguir elementos ajenos al sujeto deseado. La cobertura y las fases pendientes están en [la revisión de funciones](PARITY.md).
@@ -39,6 +40,8 @@ Abre **Atajos** para reasignar o quitar combinaciones y restaurar los valores pr
 El botón ◇ activa el magnetismo y cierra los huecos existentes de esa pista. Al arrastrar, la guía señala el borde de inserción. Los clips superpuestos se desplazan como bloques para conservar las transiciones. Los grupos mantienen sus distancias y, si varias pistas magnéticas no comparten un borde compatible, se solicita moverlas por separado. Los títulos, subtítulos y marcadores mantienen sus tiempos absolutos.
 
 En el inspector, abre **Corrección de color → Color selectivo HSL**. Los cambios se previsualizan al ajustar cada gama. Codex puede modificar una gama con `clip_settings`, por ejemplo `{"hsl":{"red":{"hue":20}}}` dentro de `settings`. Los ajustes parciales conservan las demás gamas.
+
+En **Máscara**, elige **Bézier animable** y abre el editor. Selecciona un punto para crear o arrastrar sus tangentes. Añade claves en distintos tiempos y ajusta su contorno, suavizado e interpolación. Dividir o quitar puntos modifica la topología de todas las claves. Codex puede usar `maskBezier` y `maskKeyframes` mediante `clip_settings`. La exportación genera las máscaras animadas localmente.
 
 Usa Ctrl o Mayús al pulsar un clip para añadirlo o quitarlo de la selección. Ctrl+A selecciona los clips de pistas desbloqueadas y Escape limpia la selección. Arrastra un clip seleccionado para mover el grupo conservando las distancias. El desplazamiento entre pistas requiere tipos compatibles.
 

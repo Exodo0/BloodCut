@@ -34,6 +34,11 @@ const rev={expectedRevision:num};
 const hslBand=schema({hue:{type:'integer',minimum:-180,maximum:180},saturation:{type:'integer',minimum:-100,maximum:100},
   luminance:{type:'integer',minimum:-100,maximum:100}});
 const hslFields=Object.fromEntries(hslBands.map(b=>[b.id,hslBand]));
+const coordinate={type:'integer',minimum:0,maximum:1000};
+const bezierPoint=schema(Object.fromEntries(['x','y','inX','inY','outX','outY'].map(k=>[k,coordinate])),['x','y','inX','inY','outX','outY']);
+const bezierPoints={type:'array',minItems:3,maxItems:16,items:bezierPoint};
+const maskKey=schema({timeMs:num,points:bezierPoints,feather:{type:'integer',minimum:0,maximum:100},
+  easing:{type:'string',enum:['linear','easeIn','easeOut','easeInOut']},easeFrom:{type:'number',minimum:0,maximum:1},easeTo:{type:'number',minimum:0,maximum:1}},['timeMs','points','feather']);
 const colorCurvePoints={type:'array',minItems:2,maxItems:8,items:{type:'object',properties:{x:{type:'integer',minimum:0,maximum:255},y:{type:'integer',minimum:0,maximum:255}},required:['x','y'],additionalProperties:false}};
 const titleFields={text:str,startMs:num,endMs:num,size:{type:'integer',minimum:24,maximum:160},x:{type:'number',minimum:0,maximum:1},y:{type:'number',minimum:0,maximum:1},color:{type:'string',enum:['white','yellow','coral','black']},box:{type:'boolean'}};
 const titleMotionFields={animation:{type:'string',enum:['none','fade','rise','slide']},animationMs:{type:'integer',minimum:100,maximum:5000}};
@@ -71,7 +76,8 @@ const tools=[
     hsl:{anyOf:[{type:'null'},schema(hslFields)]},
     keyColor:{type:'string',enum:['none','green','blue']},keySimilarity:{type:'integer',minimum:1,maximum:100},keyBlend:{type:'integer',minimum:0,maximum:100},
     fit:{type:'string',enum:['contain','cover']},
-    maskType:{type:'string',enum:['none','rectangle','ellipse','polygon']},
+    maskType:{type:'string',enum:['none','rectangle','ellipse','polygon','bezier']},
+    maskBezier:bezierPoints,maskKeyframes:{type:'array',maxItems:100,items:maskKey},
     maskPoints:{type:'array',minItems:3,maxItems:16,items:{type:'object',properties:{x:{type:'integer',minimum:0,maximum:1000},y:{type:'integer',minimum:0,maximum:1000}},required:['x','y'],additionalProperties:false}},
     maskX:{type:'integer',minimum:0,maximum:100},maskY:{type:'integer',minimum:0,maximum:100},
     maskWidth:{type:'integer',minimum:1,maximum:100},maskHeight:{type:'integer',minimum:1,maximum:100},

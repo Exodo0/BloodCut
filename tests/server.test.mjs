@@ -8,6 +8,7 @@ import path from 'node:path';
 import net from 'node:net';
 import {fileURLToPath} from 'node:url';
 import {defaultHsl} from '../public/hsl.js';
+import {bezierFromPoints} from '../public/bezier.js';
 import fsSync from 'node:fs';
 
 const exec = promisify(execFile);
@@ -119,6 +120,43 @@ test('FFmpeg exports a vertical video with visible captions', {timeout: 120000},
   } finally {await cleanup(s, dir);}
 });
 const engine = process.env.BLOODCUT_ENGINE || path.join(root,'blood','bloodcut-engine.exe');
+test('Máscaras Bézier animadas se exportan y conservan sus claves al dividir', {timeout:120000,skip:!fsSync.existsSync(engine)},async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-bezier-'));let s;
+  try {
+    const file=path.join(dir,'red.mp4'),ff=process.env.FFMPEG||'ffmpeg';
+    await exec(ff,['-v','error','-f','lavfi','-i','color=red:s=160x90:r=24:d=1','-c:v','libx264',file]);
+    s=await startServer(dir);
+    const imp=await fetch(s.url+'/api/import?name=red.mp4',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(file)});
+    const m=await imp.json();assert.equal(imp.status,200);
+    const cmd=async c=>{const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
+    const rect=(x,z)=>bezierFromPoints([{x,y:100},{x:z,y:100},{x:z,y:900},{x,y:900}]);
+    const a=rect(50,400),b=rect(600,950);
+    await cmd({type:'setCanvas',canvas:'landscape'});
+    await cmd({type:'addClip',clip:{id:'c',mediaId:m.id,trackId:'video-1',startMs:0,inMs:0,outMs:1000}});
+    await cmd({type:'setClipSettings',clipId:'c',settings:{maskType:'bezier',maskBezier:a,maskKeyframes:[
+      {timeMs:0,points:a,feather:0,easing:'linear'},{timeMs:1000,points:b,feather:0,easing:'linear'}]}});
+    const job=await request(s,'/api/export',{resolution:720,fps:24,quality:'small'});
+    let state;for(let i=0;i<1000;i++){state=(await request(s,'/api/jobs/'+job.value.id)).value;if(state.status!=='running')break;await delay(100);}
+    assert.equal(state.status,'complete',state.error);
+    const out=path.join(dir,'out.mp4');await fs.writeFile(out,Buffer.from(await (await fetch(s.url+state.download)).arrayBuffer()));
+    const pixels=async t=>(await exec(ff,['-v','error','-ss',String(t),'-i',out,'-frames:v','1','-vf','scale=10:2,format=rgb24','-f','rawvideo','pipe:1'],{encoding:'buffer'})).stdout;
+    const first=await pixels(0),last=await pixels(.9);
+    assert.ok(first[2*3]>100&&first[8*3]<50,'Inicio '+[...first]);
+    assert.ok(last[2*3]<50&&last[8*3]>100,'Final '+[...last]);
+    const fast=await cmd({type:'setClipSettings',clipId:'c',settings:{speedPct:200}});
+    assert.equal(fast.clips[0].maskKeyframes.at(-1).timeMs,500);
+    await cmd({type:'undo'});
+    const split=await cmd({type:'split',clipId:'c',atMs:500,newId:'right'});
+    assert.equal(split.clips.find(c=>c.id==='right').maskKeyframes[0].timeMs,0);
+    assert.equal(split.clips.find(c=>c.id==='c').maskKeyframes.at(-1).timeMs,500);
+    const track=await cmd({type:'addTrack',kind:'video',name:'Overlay'});
+    await cmd({type:'addClip',clip:{id:'static',mediaId:m.id,trackId:track.tracks.at(-1).id,startMs:0,inMs:0,outMs:1000}});
+    await cmd({type:'setClipSettings',clipId:'static',settings:{maskType:'bezier',maskBezier:rect(450,550)}});
+    const again=await request(s,'/api/export',{resolution:720,fps:24,quality:'small'});
+    for(let i=0;i<1000;i++){state=(await request(s,'/api/jobs/'+again.value.id)).value;if(state.status!=='running')break;await delay(100);}
+    assert.equal(state.status,'complete',state.error);
+  }finally{await cleanup(s,dir);}
+});
 test('Color HSL se valida y se aplica a la exportación', {timeout:120000,skip:!fsSync.existsSync(engine)},async()=>{
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-hsl-'));let s;
   try {

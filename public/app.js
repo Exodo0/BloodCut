@@ -9,6 +9,7 @@ import {wavFromAudio} from './voiceover.js';
 import {interpolationFactor} from './interpolation.js';
 import {stickers} from './stickers.js';
 import {setupPolygonEditor} from './polygon-editor.js';
+import {setupBezierEditor} from './bezier-editor.js';
 import {blendModes} from './blending.js';
 import {colorCurveCss} from './color-curves.js';
 import {setupColorCurves} from './color-curve-editor.js';
@@ -520,10 +521,10 @@ function syncMedia() {
     layer.style.opacity=String(fadeLevel(c,elapsed));
     layer.style.mixBlendMode=c.blendMode||'normal';
     const look=[colorFilters(c).css,colorCurveCss(c.colorCurves)].filter(v=>v&&v!=='none').join(' ')||'none';
-    const mask=maskStyle(c),wipe=elapsed<(c.fadeInMs||0)?previewWipe(c,elapsed):null;
+    const mask=maskStyle(c,elapsed),wipe=elapsed<(c.fadeInMs||0)?previewWipe(c,elapsed):null;
     layer.style.maskImage=wipe?[...(mask.image==='none'?[]:[mask.image]),wipe].join(','):mask.image;
     layer.style.maskComposite=wipe?'intersect':mask.composite;
-    layer.style.maskSize=c.maskType==='polygon'?'100% 100%':'auto';
+    layer.style.maskSize=['polygon','bezier'].includes(c.maskType)?'100% 100%':'auto';
     video.style.objectFit=c.fit||'contain';
     const crop=cropAt(c,elapsed);video.style.objectPosition=crop.x+'% '+crop.y+'%';
     const orientation='rotate('+(c.rotation||0)+'deg) scale('+(c.flipX?-1:1)+','+(c.flipY?-1:1)+')';
@@ -694,7 +695,8 @@ $('undo').onclick = () => command('undo');
 $('redo').onclick = () => command('redo');
 $('canvas-select').onchange = e => command('setCanvas',{canvas:e.target.value});
 function updateMaskControls() {
-  const polygon=$('mask-type').value==='polygon';$('polygon-open').hidden=!polygon;$('mask-bounds').hidden=polygon;
+  const polygon=$('mask-type').value==='polygon',bezier=$('mask-type').value==='bezier';
+  $('polygon-open').hidden=!polygon;$('bezier-open').hidden=!bezier;$('mask-bounds').hidden=polygon||bezier;$('mask-feather-label').hidden=bezier;
 }
 $('mask-type').onchange=updateMaskControls;
 setupPolygonEditor({
@@ -704,6 +706,9 @@ setupPolygonEditor({
   getSource:c=>videos.get(c.id)?.video,
   save:points=>command('setClipSettings',{clipId:selected,settings:{maskType:'polygon',maskPoints:points}})
 });
+setupBezierEditor({getClip:()=>project?.clips.find(c=>c.id===selected),getCanvas:()=>canvases[project.canvas]||canvases.vertical,
+  getSource:c=>videos.get(c.id)?.video,getPosition:()=>position,seekTo:ms=>{stop();seek(ms);},
+  save:(id,settings)=>command('setClipSettings',{clipId:id,settings})});
 setupColorCurves({getClip:()=>project?.clips.find(c=>c.id===selected),save:curves=>command('setClipSettings',{clipId:selected,settings:{colorCurves:curves}})});
 setupHslEditor({getClip:()=>project?.clips.find(c=>c.id===selected),preview:(id,settings)=>{hslPreview=id?{id,settings}:null;syncMedia();},
   save:(id,hsl)=>command('setClipSettings',{clipId:id,settings:{hsl}})});
