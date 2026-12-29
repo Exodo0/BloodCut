@@ -19,7 +19,7 @@ import {blendFilter} from './public/blending.js';
 import {colorCurveFilter} from './public/color-curves.js';
 import {hasHsl,hslCube,mergeHsl} from './public/hsl.js';
 import {sliceMaskKeys,bezierAt,rasterizeBezier,validMaskKeys} from './public/bezier.js';
-import {transitionTypes,transitionScale,slideOffset,isZoom,isSlide} from './public/transitions.js';
+import {transitionTypes,transitionScale,slideOffset,hasScaleMotion,isSlide,isDip,shapeFilter,spinFilter} from './public/transitions.js';
 import {validTrackingAnchors,validTrackingFrames} from './public/subject-tracking.js';
 import {subjectOverlayFrames} from './public/subject-projection.js';
 import {createProxyCache} from './proxy-cache.mjs';
@@ -929,6 +929,9 @@ async function exportVideo(options={}) {
       const mask=maskFilter(settings);if(mask)vf+=','+mask;
       const wipe=wipeFilter(settings);if(wipe)vf+=','+wipe;
       else if(fadeIn&&settings.transitionType==='dissolve')vf+=',fade=t=in:st=0:d='+fadeIn+':alpha=1';
+      const shape=shapeFilter(settings);if(shape)vf+=','+shape;
+      if(fadeIn&&isDip(settings.transitionType))vf+=',fade=t=in:st='+fadeIn/2+':d='+fadeIn/2+':alpha=1';
+      const spin=spinFilter(settings);if(spin)vf+=','+spin;
       if(fadeOut)vf+=',fade=t=out:st='+Math.max(0,len/1000-fadeOut)+':d='+fadeOut+':alpha=1';
       vf+=',setpts=PTS+'+start+'/TB';
       const zoom=transitionScale(settings,start);
@@ -986,11 +989,17 @@ async function exportVideo(options={}) {
   for(const text of [...(snapshot.captions||[]),...(snapshot.titles||[])])totalDuration=Math.max(totalDuration,text.endMs/1000);
   filters.unshift('color=c=black:s='+width+'x'+height+':r='+fps+':d='+totalDuration+'[base]');
   let last='base';for(const v of videos){const next='o'+v.n;let pos='';
-    if(v.keyframes?.length||((v.settings.fadeInMs||0)>0&&(isSlide(v.settings.transitionType)||isZoom(v.settings.transitionType)))) {
+    if(v.keyframes?.length||((v.settings.fadeInMs||0)>0&&(isSlide(v.settings.transitionType)||hasScaleMotion(v.settings.transitionType)))) {
       const x=curve(v.keyframes,'x',v.start,0),y=curve(v.keyframes,'y',v.start,0),offset=slideOffset(v.settings,v.start);
       pos="x='(W-w)/2+W*(("+x+")+ ("+offset.x+"))':y='(H-h)/2+H*(("+y+")+ ("+offset.y+"))':";
     }
     const blend=blendFilter(v.blendMode),enable='enable=between(t\\,'+v.start+'\\,'+v.end+')';
+    if(v.settings.fadeInMs&&isDip(v.settings.transitionType)) {
+      const k=v.n,half=v.settings.fadeInMs/2000,finish=v.start+half*2;
+      filters.push('color=c='+(v.settings.transitionType==='dipBlack'?'black':'white')+':s='+width+'x'+height+':r='+fps+':d='+totalDuration+',format=yuva420p,fade=t=in:st='+v.start+':d='+half+':alpha=1[dip'+k+']');
+      filters.push('['+last+'][dip'+k+']overlay=enable=between(t\\,'+v.start+'\\,'+finish+'):eof_action=pass[withdip'+k+']');
+      last='withdip'+k;
+    }
     if(!blend)filters.push('['+last+'][v'+v.n+']overlay='+pos+enable+':eof_action=pass['+next+']');
     else {
       const k=v.n;

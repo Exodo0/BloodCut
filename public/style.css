@@ -290,3 +290,4 @@ button.polygon-handle[aria-pressed="true"] { background: #7656dc; outline: 2px s
 #hsl-dialog input[type="range"] { display: block; width: 100%; }
 #hsl-dialog output { color: var(--muted); font-variant-numeric: tabular-nums; }
 #hsl-dialog .dialog-actions { margin-top: 12px; }
+.transition-dip { position: absolute; inset: 0; pointer-events: none; }

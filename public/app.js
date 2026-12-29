@@ -18,7 +18,7 @@ import {setupSubjectEditor} from './subject-editor.js';
 import {setupProxies} from './proxy-client.js';
 import {PreviewCache} from './playback-cache.js';
 import {TimelineIndex} from './timeline-index.js';
-import {transitionMotion} from './transitions.js';
+import {transitionMotion,shapePreview} from './transitions.js';
 import {setupShortcuts} from './shortcuts.js';
 import {magneticPlace} from './magnetic.js';
 const $ = id => document.getElementById(id);
@@ -507,7 +507,7 @@ function syncMedia() {
     }
     const entry=videos.get(c.id),{layer,video}=entry;
     if(entry.url!==previewUrl){entry.mediaId=previewId;entry.url=previewUrl;video.src=previewUrl;}
-    layer.style.zIndex=String(index);
+    layer.style.zIndex=String(index*2+2);
     const keys=(c.keyframes||[]).slice().sort((a,b)=>a.timeMs-b.timeMs);
     const elapsed=position-c.startMs;
     const before=keys.filter(k=>k.timeMs<=elapsed).at(-1) || keys[0];
@@ -516,15 +516,19 @@ function syncMedia() {
     if(before && after) {
       const ratio=after.timeMs===before.timeMs?0:interpolationFactor(before,(elapsed-before.timeMs)/(after.timeMs-before.timeMs));
       const mix=(a,b)=>a+(b-a)*ratio;
-      layer.style.transform='translate('+((mix(before.x,after.x)+motion.x)*100)+'%, '+((mix(before.y,after.y)+motion.y)*100)+'%) scale('+(mix(before.scale,after.scale)*motion.scale)+')';
-    } else layer.style.transform='translate('+(motion.x*100)+'%, '+(motion.y*100)+'%) scale('+motion.scale+')';
-    layer.style.opacity=String(fadeLevel(c,elapsed));
+      layer.style.transform='translate('+((mix(before.x,after.x)+motion.x)*100)+'%, '+((mix(before.y,after.y)+motion.y)*100)+'%) rotate('+motion.rotation+'deg) scale('+(mix(before.scale,after.scale)*motion.scale)+')';
+    } else layer.style.transform='translate('+(motion.x*100)+'%, '+(motion.y*100)+'%) rotate('+motion.rotation+'deg) scale('+motion.scale+')';
+    layer.style.opacity=String(fadeLevel(c,elapsed)*motion.enter);
+    if(motion.dip) {
+      if(!entry.dip){entry.dip=el('div','transition-dip');$('preview-layers').append(entry.dip);}
+      entry.dip.style.zIndex=String(index*2+1);entry.dip.style.background=motion.dip.color;entry.dip.style.opacity=String(motion.dip.opacity);
+    } else if(entry.dip){entry.dip.remove();entry.dip=null;}
     layer.style.mixBlendMode=c.blendMode||'normal';
     const look=[colorFilters(c).css,colorCurveCss(c.colorCurves)].filter(v=>v&&v!=='none').join(' ')||'none';
-    const mask=maskStyle(c,elapsed),wipe=elapsed<(c.fadeInMs||0)?previewWipe(c,elapsed):null;
+    const mask=maskStyle(c,elapsed),shape=shapePreview(c,elapsed),wipe=shape||(elapsed<(c.fadeInMs||0)?previewWipe(c,elapsed):null);
     layer.style.maskImage=wipe?[...(mask.image==='none'?[]:[mask.image]),wipe].join(','):mask.image;
     layer.style.maskComposite=wipe?'intersect':mask.composite;
-    layer.style.maskSize=['polygon','bezier'].includes(c.maskType)?'100% 100%':'auto';
+    layer.style.maskSize=shape||['polygon','bezier'].includes(c.maskType)?'100% 100%':'auto';
     video.style.objectFit=c.fit||'contain';
     const crop=cropAt(c,elapsed);video.style.objectPosition=crop.x+'% '+crop.y+'%';
     const orientation='rotate('+(c.rotation||0)+'deg) scale('+(c.flipX?-1:1)+','+(c.flipY?-1:1)+')';
@@ -550,8 +554,8 @@ function syncMedia() {
       setPlayback(video,playing);
     }
   }
-  for(const [id,{layer,video}] of videos)if(!wantedVideos.has(id)){
-    if(video.tagName==='VIDEO')previewCache.release(video);layer.remove();videos.delete(id);
+  for(const [id,{layer,video,dip}] of videos)if(!wantedVideos.has(id)){
+    if(video.tagName==='VIDEO')previewCache.release(video);layer.remove();dip?.remove();videos.delete(id);
   }
   previewCache.update(upcoming.slice(0,3).map(c=>({id:c.id,url:proxyController.url(c.stabilizedId||c.mediaId),time:c.inMs/1000})));
   $('preview-empty').hidden=!!visible.length;

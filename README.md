@@ -1,12 +1,12 @@
 # BloodCut
 
-Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.11 incorpora máscaras Bézier animables.
+Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.12 incorpora nuevas transiciones de apertura, giro y paso de color.
 
 ## Funciones
 
 - Importar video, audio e imágenes PNG, JPEG y WebP. La biblioteca genera miniaturas y la línea de tiempo muestra formas de onda.
 - Mover, recortar, dividir, duplicar y eliminar clips. Seleccionar y mover o eliminar grupos, bloquear pistas, cerrar huecos, ajustar a bordes, ampliar la línea de tiempo y deshacer o rehacer cambios.
-- Combinar pistas de video y audio, silenciar u ocultar pistas y aplicar disoluciones, barridos, deslizamientos o zoom entre clips consecutivos. La transición desplaza los clips posteriores de esa pista.
+- Combinar pistas de video y audio, silenciar u ocultar pistas y aplicar disoluciones, barridos, deslizamientos, zoom, iris, aperturas centrales, giro y pasos a negro o blanco entre clips consecutivos. La transición desplaza los clips posteriores de esa pista.
 - Abrir el visor de origen para marcar entrada y salida, insertar o sobrescribir en el cursor. Deslizar el contenido de un clip manteniendo su posición y duración.
 - Ajustar velocidad fija o mediante curvas, volumen, fundidos, color, ajuste al lienzo y clave de color verde o azul. Animar escala, posición y volumen con fotogramas clave.
 - Usar interpolación lineal o suave, rotar, reflejar y posicionar el recorte. Crear máscaras rectangulares, elípticas o poligonales con suavizado. Ajustar brillo, contraste, saturación y curvas RGB editables.

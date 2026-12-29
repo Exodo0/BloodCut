@@ -5,6 +5,7 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {hslBands} from './public/hsl.js';
+import {transitionTypes} from './public/transitions.js';
 const root=path.dirname(fileURLToPath(import.meta.url));
 const version=JSON.parse(fs.readFileSync(path.join(root,'package.json'),'utf8')).version;
 const base='http://127.0.0.1:'+(process.env.BLOODCUT_PORT||4317);
@@ -106,7 +107,7 @@ const tools=[
   ['ducking_clear','Quitar la atenuación automática',schema({clipId:str,...rev},['clipId'])],
   ['reverse_clear','Restaurar la dirección original del clip',schema({clipId:str,...rev},['clipId'])],
   ['stabilization_clear','Quitar la estabilización de un clip',schema({clipId:str,...rev},['clipId'])],
-  ['transition_dissolve','Aplicar una transición desde el clip anterior y desplazar los clips siguientes',schema({clipId:str,durationMs:num,transitionType:{type:'string',enum:['dissolve','wipeLeft','wipeRight','slideLeft','slideRight','slideUp','slideDown','zoomIn','zoomOut']},...rev},['clipId','durationMs'])],
+  ['transition_dissolve','Aplicar una transición desde el clip anterior y desplazar los clips siguientes',schema({clipId:str,durationMs:num,transitionType:{type:'string',enum:transitionTypes},...rev},['clipId','durationMs'])],
   ['canvas_set','Cambiar el formato del lienzo',schema({canvas:{type:'string',enum:['vertical','landscape','square']},...rev},['canvas'])],
   ['marker_add','Añadir un marcador a la línea de tiempo',schema({timeMs:num,label:str,...rev},['timeMs','label'])],
   ['marker_update','Editar un marcador',schema({id:str,timeMs:num,label:str,...rev},['id','timeMs','label'])],

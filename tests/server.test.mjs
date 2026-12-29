@@ -781,6 +781,39 @@ test('Transiciones de deslizamiento y zoom mantienen el movimiento al exportar',
   }finally{await cleanup(s,dir);}
 });
 
+test('Iris, aperturas, giro y pasos de color se renderizan durante la transición', {timeout:180000,skip:!fsSync.existsSync(engine)},async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-shapes-transition-'));let s;
+  try {
+    const ffmpeg=process.env.FFMPEG||'ffmpeg';s=await startServer(dir);
+    const color=async name=>{
+      const file=path.join(dir,name+'.png');
+      await exec(ffmpeg,['-v','error','-f','lavfi','-i','color='+name+':s=160x160','-frames:v','1','-threads','1',file]);
+      const r=await fetch(s.url+'/api/import?name='+name+'.png',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(file)});
+      assert.equal(r.status,200);return r.json();
+    };
+    const blue=await color('blue'),red=await color('red');
+    const cmd=async c=>{const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
+    await cmd({type:'setCanvas',canvas:'square'});
+    await cmd({type:'addClip',clip:{id:'a',mediaId:red.id,trackId:'video-1',startMs:0,inMs:0,outMs:1000}});
+    await cmd({type:'addClip',clip:{id:'b',mediaId:blue.id,trackId:'video-1',startMs:1000,inMs:0,outMs:1000}});
+    for(const type of ['iris','centerX','centerY','diagonal','spin','dipBlack','dipWhite']) {
+      await cmd({type:'crossfade',clipId:'b',durationMs:500,transitionType:type});
+      const start=await request(s,'/api/export',{resolution:720,fps:24,quality:'small'});assert.equal(start.status,200);
+      let job;for(let i=0;i<1200;i++){job=(await request(s,'/api/jobs/'+start.value.id)).value;if(job.status!=='running')break;await delay(100);}
+      assert.equal(job.status,'complete',type+': '+job.error);
+      const file=path.join(dir,type+'.mp4');await fs.writeFile(file,Buffer.from(await (await fetch(s.url+job.download)).arrayBuffer()));
+      const sample=async(t,x,y)=>(await exec(ffmpeg,['-v','error','-ss',String(t),'-i',file,'-frames:v','1','-vf','crop=2:2:'+x+':'+y+',format=rgb24','-f','rawvideo','pipe:1'],{encoding:'buffer'})).stdout;
+      const center=await sample(.75,360,360),corner=await sample(.75,20,20),right=await sample(.75,700,700);
+      const blueish=p=>p[2]>150&&p[2]>p[0]*1.5,reddish=p=>p[0]>150&&p[0]>p[2]*1.5;
+      if(type==='iris'||type==='centerX'||type==='centerY'||type==='spin')assert.ok(blueish(center)&&reddish(corner),type+': '+[...center]+' / '+[...corner]);
+      if(type==='diagonal')assert.ok(blueish(corner)&&reddish(right),type+': '+[...corner]+' / '+[...right]);
+      if(type==='dipBlack')assert.ok([...center].every(v=>v<40),type+': '+[...center]);
+      if(type==='dipWhite')assert.ok([...center].every(v=>v>210),type+': '+[...center]);
+      await cmd({type:'undo'});
+    }
+  }finally{await cleanup(s,dir);}
+});
+
 test('Seguimiento guiado local usa el sujeto elegido y guarda referencias reutilizables', {timeout:120000,skip:!fsSync.existsSync(engine)},async()=>{
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-subject-'));let s;
   try {
