@@ -15,6 +15,7 @@ import {setupTitleMotionEditor} from './title-motion-editor.js';
 import {gifRates,estimatedMegabytes} from './export-settings.js';
 import {setupExportPresets} from './export-presets-editor.js';
 import {setupExportQueue} from './export-queue-editor.js';
+import {setupSpeedRamp} from './speed-ramp-editor.js';
 import {setupProjectRecovery} from './project-recovery-editor.js';
 import {typographyCss,titlePalette,titleCssColor,defaultTypography} from './typography.js';
 import {setupTypographyFields} from './typography-editor.js';
@@ -1156,6 +1157,8 @@ setupMaskBoundsEditor({getClip:()=>project?.clips.find(c=>c.id===selected),getPo
     height:+$('mask-height').value,feather:+$('mask-feather').value}),
   save:(id,settings)=>command('setClipSettings',{clipId:id,settings})});
 const openCurves=setupColorCurves({getClip:()=>project?.clips.find(c=>c.id===selected),save:curves=>command('setClipSettings',{clipId:selected,settings:{colorCurves:curves}})});
+setupSpeedRamp({getClip:()=>project?.clips.find(c=>c.id===selected),
+  save:(clipId,speedCurve)=>command('setClipSettings',{clipId,settings:{speedCurve}})});
 openAdjustment=setupAdjustmentEditor({getProject:()=>project,getPosition:()=>position,command,openCurves,
   preview:draft=>{adjustmentDraft=draft;if(project)syncMedia();}});
 censorEditor=setupCensorEditor({getProject:()=>project,getPosition:()=>position,

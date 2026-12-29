@@ -190,6 +190,7 @@
         <details class="effect-group">
           <summary>Curva de velocidad</summary>
           <label class="check-label"><input id="curve-enabled" type="checkbox"> Usar curva</label>
+          <button type="button" id="speed-ramp-open">Editar gráfica de velocidad</button>
           <div id="curve-points"></div>
           <button type="button" id="curve-add">Añadir punto</button>
           <button type="button" id="curve-pulse">Aplicar pulso</button>
@@ -860,6 +861,22 @@
   </details>
   <div class="dialog-actions"><button type="button" id="audio-mix-play">Reproducir vista previa</button><button type="button" id="audio-mix-reset">Restablecer</button></div>
   <div class="dialog-actions"><button type="button" id="audio-mix-close">Cancelar</button><button type="button" id="audio-mix-save" class="primary">Guardar</button></div>
+</dialog>
+<dialog id="speed-ramp-dialog" aria-labelledby="speed-ramp-heading">
+  <h2 id="speed-ramp-heading" class="panel-title">Curva de velocidad</h2>
+  <p class="muted">Arrastra los puntos para cambiar la velocidad. Pulsa la gráfica para añadir un punto.</p>
+  <label>Preajuste<select id="speed-ramp-preset"><option value="custom">Personalizada</option></select></label>
+  <label>Intensidad del preajuste <output id="speed-ramp-strength-value">100%</output><input id="speed-ramp-strength" type="range" min="0" max="100" value="100"></label>
+  <svg id="speed-ramp-graph" viewBox="0 0 520 240" role="img" tabindex="0" aria-label="Velocidad según la posición del origen"></svg>
+  <div class="speed-ramp-fields">
+    <label>Punto<select id="speed-ramp-point"></select></label>
+    <label>Posición del origen (%)<input id="speed-ramp-at" type="number" min="0" max="100" step=".1"></label>
+    <label>Velocidad (%)<input id="speed-ramp-rate" type="number" min="25" max="400" step="1"></label>
+  </div>
+  <div class="dialog-actions"><button id="speed-ramp-add" type="button">Añadir punto</button><button id="speed-ramp-remove" type="button">Quitar punto</button><button id="speed-ramp-reset" type="button">Velocidad fija</button></div>
+  <p id="speed-ramp-duration" class="muted" role="status"></p>
+  <p id="speed-ramp-status" class="muted" role="status"></p>
+  <div class="dialog-actions"><button id="speed-ramp-close" type="button">Cancelar</button><button id="speed-ramp-save" type="button" class="primary">Aplicar velocidad</button></div>
 </dialog>
 </body>
 </html>

@@ -415,3 +415,13 @@ button.polygon-handle[aria-pressed="true"] { background: #7656dc; outline: 2px s
 .export-queue-item { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; }
 .export-queue-item progress { width: 100%; }
 .export-queue-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+#speed-ramp-dialog { width: min(600px, calc(100% - 36px)); max-height: 90vh; overflow: auto; }
+#speed-ramp-dialog > label { display: block; margin: 12px 0; }
+#speed-ramp-strength { width: 100%; }
+#speed-ramp-graph { display: block; width: 100%; background: var(--raised); border-radius: 8px; touch-action: none; }
+#speed-ramp-graph .ramp-grid { stroke: var(--line); stroke-width: 1; }
+#speed-ramp-graph .ramp-label { fill: var(--muted); font-size: 11px; }
+#speed-ramp-graph .ramp-line { fill: none; stroke: var(--accent); stroke-width: 2.5; }
+#speed-ramp-graph .ramp-point { fill: #ffbd70; stroke: #16171d; stroke-width: 1.5; cursor: move; }
+#speed-ramp-graph .ramp-point.active { fill: white; stroke: var(--accent); stroke-width: 2; }
+.speed-ramp-fields { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; margin: 12px 0; }

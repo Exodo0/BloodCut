@@ -302,6 +302,12 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:120000,skip:
       await waitFor(()=>evaluate("document.getElementById('status').textContent==='Proyecto abierto' && document.querySelectorAll('#tracks .clip').length===1"));
       await evaluate("delete window.confirm;true");
       await evaluate("document.querySelector('#tracks .clip').click();true");
+      await evaluate("document.getElementById('speed-ramp-open').click();document.getElementById('speed-ramp-preset').value='rise';document.getElementById('speed-ramp-preset').dispatchEvent(new Event('change'));true");
+      assert.equal(await evaluate("document.getElementById('speed-ramp-dialog').open && document.querySelectorAll('#speed-ramp-graph .ramp-point').length===2"),true);
+      await evaluate("document.getElementById('speed-ramp-add').click();document.getElementById('speed-ramp-rate').value='125';document.getElementById('speed-ramp-rate').dispatchEvent(new Event('change'));document.getElementById('speed-ramp-save').click();true");
+      await waitFor(()=>evaluate("!document.getElementById('speed-ramp-dialog').open"));
+      await evaluate("document.getElementById('speed-ramp-open').click();document.getElementById('speed-ramp-reset').click();document.getElementById('speed-ramp-save').click();true");
+      await waitFor(()=>evaluate("!document.getElementById('speed-ramp-dialog').open"));
       await evaluate("document.querySelector('#media-list .media-item button').click();true");
       await waitFor(()=>evaluate("document.querySelectorAll('#tracks .clip').length === 2 && !document.getElementById('transition-form').hidden"));
       await evaluate("document.getElementById('transition-type').value='iris';document.getElementById('transition-form').requestSubmit();true");

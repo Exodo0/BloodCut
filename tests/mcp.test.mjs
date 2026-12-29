@@ -200,6 +200,12 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     const addedVideo=await fetch(base+'/api/command',{method:'POST',headers:{...headers,'content-type':'application/json'},
       body:JSON.stringify({type:'addClip',clip:{id:'av',mediaId:medium.id,trackId:'video-1',startMs:0,inMs:0,outMs:1000}})});
     assert.equal(addedVideo.status,200);
+    const ramps=await rpc('tools/call',{name:'speed_ramp_list',arguments:{}});
+    assert.ok(JSON.parse(ramps.result.content[0].text).some(p=>p.id==='rise'));
+    const ramp=await rpc('tools/call',{name:'speed_ramp_apply',arguments:{clipId:'av',preset:'rise',strength:50}});
+    assert.ok(!ramp.result.isError,JSON.stringify(ramp));
+    assert.equal(JSON.parse(ramp.result.content[0].text).clips.find(c=>c.id==='av').speedCurve[0].rate,75);
+    await rpc('tools/call',{name:'project_undo',arguments:{}});
     const detected=await rpc('tools/call',{name:'scene_detect',arguments:{clipId:'av',threshold:.25,minGapMs:100}});
     assert.ok(!detected.result.isError,JSON.stringify(detected));
     const sceneJob=JSON.parse(detected.result.content[0].text).id;let scenes;

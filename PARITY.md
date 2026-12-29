@@ -1,8 +1,8 @@
 # Cobertura y próximas fases
 
-BloodCut busca cubrir la edición cotidiana de video corto con una interfaz y gráficos propios. La versión 0.57 no ofrece paridad completa con CapCut. La revisión toma como referencia las funciones descritas en las guías oficiales de [CapCut para PC](https://www.capcut.com/resource/how-to-use-capcut-on-pc) y del [editor de escritorio](https://www.capcut.com/tools/desktop-video-editor). Las funciones de CapCut pueden variar por plataforma y región.
+BloodCut busca cubrir la edición cotidiana de video corto con una interfaz y gráficos propios. La versión 0.59 no ofrece paridad completa con CapCut. La revisión toma como referencia las funciones descritas en las guías oficiales de [CapCut para PC](https://www.capcut.com/resource/how-to-use-capcut-on-pc) y del [editor de escritorio](https://www.capcut.com/tools/desktop-video-editor). Las funciones de CapCut pueden variar por plataforma y región.
 
-## Disponible en 0.58
+## Disponible en 0.59
 
 | Área | Alcance |
 | --- | --- |
@@ -14,7 +14,7 @@ BloodCut busca cubrir la edición cotidiana de video corto con una interfaz y gr
 | Navegación | Zoom progresivo hasta el detalle de fotogramas, regla adaptable al tramo visible, salto por tiempo, seguimiento del cabezal y controles para ajustar todo el montaje. Miniaturas limitadas al área visible en clips largos. |
 | Composición | Orden editable de pistas de video, escala, posición, giro y opacidad animados, interpolación suave, espejo, recorte, máscaras rectangulares, elípticas y Bézier animables, máscaras poligonales, inversión y suavizado, clave de color personalizada con cuentagotas y reducción de derrame, siete modos de mezcla, desenfoque, nitidez, viñeta y grano animables. Movimiento y escala visuales de clips y títulos, giro de clips desde el visor. Diseños de pantalla dividida para dos a cuatro clips con separación y orden editables. |
 | Censura | Cobertura negra o desenfoque por zona rectangular o elíptica con claves, suavizado y copia independiente del seguimiento al lienzo. Edición visual y por MCP. La cobertura requiere revisión manual. |
-| Tiempo | Velocidad fija y curvas, inversión de video y audio, congelación y transiciones de disolución, barrido, deslizamiento, zoom, iris, aperturas centrales, giro y paso a negro o blanco. Detección local de cambios de plano con umbral, duración mínima y revisión de cortes antes de dividir clips vinculados. |
+| Tiempo | Velocidad fija y curvas con editor gráfico, puntos arrastrables, cinco preajustes originales, intensidad y duración calculada. Preajustes desde MCP. Inversión de video y audio, congelación y transiciones de disolución, barrido, deslizamiento, zoom, iris, aperturas centrales, giro y paso a negro o blanco. Detección local de cambios de plano con umbral, duración mínima y revisión de cortes antes de dividir clips vinculados. |
 | Animación | Entrada y salida independientes para clips de video con fundido, desplazamiento y zoom. Duración y curvas editables, conservación de fase al dividir y controles por MCP. |
 | Imagen | Brillo, contraste, saturación, estilos básicos, curvas RGB, HSL selectivo en ocho gamas, capas de ajuste de color y desenfoque sobre pistas inferiores, fondo de lienzo sólido o desenfocado por clip, estabilización local, reencuadre por movimiento y seguimiento guiado con referencias. Gráficos vinculados a la trayectoria. |
 | Fondo | Segmentación local U²-Net para imágenes y videos, resultado transparente reversible con audio, progreso y cancelación. |

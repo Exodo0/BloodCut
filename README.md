@@ -1,6 +1,6 @@
 # BloodCut
 
-Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.58 incorpora exportación por lotes con una cola local.
+Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.59 incorpora un editor gráfico de velocidad.
 
 ## Funciones
 
@@ -88,6 +88,8 @@ La transcripción automática local queda para una fase posterior. El reencuadre
 **Exportar por lotes.** Abre **Exportar**, configura una salida y pulsa **Añadir a cola**. Repite el proceso para otras resoluciones, formatos o rangos. Cada salida conserva el montaje y sus ajustes en el momento de añadirla. Abre **Cola** para iniciar las salidas en orden, pausar las siguientes, cancelar, reintentar o descargar resultados. Al cerrar durante una exportación, esa salida queda interrumpida y la cola se pausa para revisión. Los archivos de origen deben seguir disponibles. Retirar una salida de la cola conserva su archivo exportado. MCP ofrece `export_queue_list`, `export_queue_add` y `export_queue_action`.
 
 ## Flujo de edición
+
+**Editar la velocidad.** Selecciona un clip y abre **Velocidad y efectos**, **Curva de velocidad**, **Editar gráfica de velocidad**. Arrastra los puntos, pulsa la gráfica para añadir otros o usa los campos numéricos. Los preajustes permiten ajustar la intensidad. La gráfica muestra la posición del origen y la duración calculada antes de aplicar. **Velocidad fija** restaura la velocidad fija del clip. Los clips vinculados se retiman juntos. MCP ofrece `speed_ramp_list` y `speed_ramp_apply`.
 
 Activa **Solo sin usar**, selecciona los resultados y pulsa **Retirar medios**. BloodCut protege los medios usados por clips o efectos y conserva los archivos locales. La operación se puede deshacer. Codex puede usar `media_remove`.
 
