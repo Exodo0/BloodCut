@@ -94,6 +94,12 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:120000,skip:
       const input=await send('DOM.querySelector',{nodeId:doc.root.nodeId,selector:'#files'});
       await send('DOM.setFileInputFiles',{nodeId:input.nodeId,files:[clip]});
       await waitFor(()=>evaluate("document.querySelector('#media-list .media-item button') !== null"));
+      await evaluate("document.querySelector('#media-list button[title=\"Reenlazar archivo\"]').click();true");
+      assert.equal(await evaluate("document.getElementById('media-relink-dialog').open"),true);
+      const relinkInput=await send('DOM.querySelector',{nodeId:doc.root.nodeId,selector:'#media-relink-file'});
+      await send('DOM.setFileInputFiles',{nodeId:relinkInput.nodeId,files:[clip]});
+      await evaluate("document.getElementById('media-relink-form').requestSubmit();true");
+      await waitFor(()=>evaluate("!document.getElementById('media-relink-dialog').open"));
       await evaluate("document.getElementById('library-bin-add').click();document.getElementById('library-bin-name').value='Rodaje';document.getElementById('library-bin-form').requestSubmit();true");
       await waitFor(()=>evaluate("!document.getElementById('library-bin-dialog').open && document.getElementById('library-bin').value!=='all'"));
       await evaluate("document.getElementById('library-bin').value='all';document.getElementById('library-bin').dispatchEvent(new Event('change'));document.querySelector('#media-list button[title=\"Editar información del medio\"]').click();true");

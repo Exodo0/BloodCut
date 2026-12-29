@@ -56,6 +56,44 @@ async function cleanup(s, dir) {
   await fs.rm(dir, {recursive: true, force: true, maxRetries: 5, retryDelay: 100});
 }
 
+test('Los medios desconectados viajan con el proyecto y se reenlazan por huella', {timeout:120000}, async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-relink-'));let a,b;
+  try {
+    const source=path.join(dir,'source.wav'),wrong=path.join(dir,'wrong.wav'),ff=process.env.FFMPEG||'ffmpeg';
+    for(const [file,hz] of [[source,440],[wrong,880]])
+      await exec(ff,['-v','error','-f','lavfi','-i','sine=frequency='+hz+':duration=1',file]);
+    a=await startServer(path.join(dir,'a'));b=await startServer(path.join(dir,'b'));
+    const imp=await fetch(a.url+'/api/import?name=source.wav',{method:'POST',headers:{'x-bloodcut-token':a.token},body:await fs.readFile(source)});
+    assert.equal(imp.status,200);const m=await imp.json();assert.match(m.sha256,/^[a-f0-9]{64}$/);
+    assert.equal((await request(a,'/api/command',{type:'addClip',clip:{id:'audio',mediaId:m.id,trackId:'audio-1',startMs:0,inMs:0,outMs:800}})).status,200);
+    await fs.rm(m.path);
+    const checked=await request(a,'/api/command',{type:'checkMedia'});assert.equal(checked.value.media[0].offline,true);
+    assert.equal((await fetch(a.url+'/api/media/'+m.id)).status,404);
+    const failed=await request(a,'/api/export',{format:'wav'});assert.equal(failed.status,400);assert.match(failed.value.error,/sin conexión/);
+    const bundle=await fetch(a.url+'/api/project/bundle?key='+a.token);assert.equal(bundle.status,200);
+    const upload=await fetch(b.url+'/api/project/import',{method:'POST',headers:{'x-bloodcut-token':b.token,'x-bloodcut-revision':'0'},body:await bundle.arrayBuffer()});
+    const p=await upload.json();assert.equal(upload.status,200,JSON.stringify(p));assert.equal(p.media[0].offline,true);assert.equal(p.clips[0].id,'audio');
+    const relink=async(file,revision,unverified=false)=>fetch(b.url+'/api/relink?'+new URLSearchParams({id:m.id,name:'source.wav',unverified:unverified?'1':'0'}),
+      {method:'POST',headers:{'x-bloodcut-token':b.token,'x-bloodcut-revision':String(revision)},body:await fs.readFile(file)});
+    const bad=await relink(wrong,p.revision);assert.equal(bad.status,400);assert.match((await bad.json()).error,/huella/);
+    assert.equal((await relink(source,p.revision+1)).status,400);
+    const good=await relink(source,p.revision);const restored=await good.json();assert.equal(good.status,200,JSON.stringify(restored));
+    assert.equal(restored.media[0].id,m.id);assert.equal(restored.media[0].sha256,m.sha256);assert.equal(restored.media[0].offline,false);
+    assert.deepEqual(restored.clips,p.clips);
+    const render=await request(b,'/api/export',{format:'wav'});assert.equal(render.status,200);
+    let job;for(let i=0;i<200;i++){job=(await request(b,'/api/jobs/'+render.value.id)).value;if(job.status!=='running')break;await delay(50);}
+    assert.equal(job.status,'complete',job.error);
+    const undo=await request(b,'/api/command',{type:'undo'});assert.equal(undo.value.media[0].offline,true);
+    const legacy=structuredClone(undo.value);delete legacy.media[0].sha256;
+    const opened=await request(b,'/api/command',{type:'openProject',project:legacy});assert.equal(opened.status,200,JSON.stringify(opened.value));
+    assert.equal((await relink(source,opened.value.revision)).status,400);
+    const confirmed=await relink(source,opened.value.revision,true);assert.equal(confirmed.status,200,JSON.stringify(await confirmed.json()));
+  } finally {
+    for(const s of [a,b])if(s){s.child.kill();await new Promise(r=>s.child.exitCode!==null?r():s.child.once('close',r));}
+    await fs.rm(dir,{recursive:true,force:true,maxRetries:5,retryDelay:100});
+  }
+});
+
 test('Los paquetes portátiles conservan medios y edición en otra instalación', {timeout:120000}, async()=>{
   const rootDir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-bundle-'));
   const aDir=path.join(rootDir,'a'),bDir=path.join(rootDir,'b');let a,b;

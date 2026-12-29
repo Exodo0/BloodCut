@@ -39,6 +39,7 @@
         <label class="check-label"><input id="library-favorites" type="checkbox"> Solo favoritos</label>
         <label class="check-label"><input id="library-unused" type="checkbox"> Solo sin usar</label>
         <div class="library-actions"><button id="library-select" type="button">Seleccionar resultados</button><button id="library-edit" type="button">Editar selección</button><button id="library-remove" type="button">Retirar medios</button><button id="library-clear" type="button">Quitar selección</button></div>
+        <div class="library-actions"><button id="media-check" type="button">Comprobar archivos</button><button id="media-relink" type="button">Reenlazar</button></div>
         <small id="library-count" class="muted" role="status"></small>
       </div>
       <div id="media-list" class="media-list"></div>
@@ -380,6 +381,17 @@
   </section>
   <footer class="statusbar"><span id="status" role="status" aria-live="polite">Iniciando BloodCut…</span><span id="processing-status"></span><button id="processing-cancel" hidden>Cancelar proceso</button></footer>
 </main>
+<dialog id="media-relink-dialog" aria-labelledby="media-relink-heading">
+  <form id="media-relink-form">
+    <h2 id="media-relink-heading">Reenlazar medios</h2>
+    <p>Selecciona el medio y su archivo original. Los cortes y ajustes se conservan.</p>
+    <label>Medio<select id="media-relink-select" required></select></label>
+    <label>Archivo original<input id="media-relink-file" type="file" accept=".mp4,.mov,.mkv,.webm,.avi,.mp3,.wav,.m4a,.aac,.ogg,.png,.jpg,.jpeg,.webp" required></label>
+    <label id="media-relink-confirm-row" class="check-label" hidden><input id="media-relink-confirm" type="checkbox"> Confirmo que es el archivo correcto aunque no exista una huella original.</label>
+    <p id="media-relink-status" role="status"></p>
+    <div class="dialog-actions"><button id="media-relink-close" type="button">Cancelar</button><button id="media-relink-submit" class="primary" type="submit">Reenlazar archivo</button></div>
+  </form>
+</dialog>
 <dialog id="clips-paste-dialog" aria-labelledby="clips-paste-heading">
   <h2 id="clips-paste-heading" class="panel-title">Destino de pegado</h2>
   <p class="muted">El clip de referencia se coloca en la pista y el tiempo elegidos. Los demás conservan sus distancias.</p>

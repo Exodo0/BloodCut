@@ -32,6 +32,7 @@ import {trackAudio,hasTrackSolo,trackAudible,trackGain} from './track-audio.js';
 import {setupTrackMixer} from './track-mixer.js';
 import {setupTrackOrderEditor} from './track-order-editor.js';
 import {setupMediaLibrary} from './media-library.js';
+import {setupMediaRelink} from './media-relink-editor.js';
 import {setupAudioMixEditor} from './audio-mix-editor.js';
 import {setupSourceEditor} from './source-editor.js';
 import {setupSubjectEditor} from './subject-editor.js';
@@ -263,18 +264,25 @@ async function command(type, args = {}) {
     return true;
   } catch (e) { fail(e); await refresh().catch(fail); return false; }
 }
+const openRelink=setupMediaRelink({getProject:()=>project,check:()=>command('checkMedia'),status,
+  relink:async(id,file,confirmed)=>{
+    project=await api('/api/relink?'+new URLSearchParams({id,name:file.name,unverified:confirmed?'1':'0'}),
+      {method:'POST',headers:{'x-bloodcut-revision':String(project.revision)},body:file});
+    waveforms.delete(id);render();
+  }});
 function renderMedia() {
   const list = $('media-list'); list.replaceChildren();
   mediaLibrary?.sync();const visible=mediaLibrary?.visible()||project.media.filter(m=>!m.derivedFrom);
   if (!visible.length) { list.append(el('div','empty',project.media.length?'No hay medios que coincidan.':'Tu biblioteca está vacía. Importa un archivo de video o audio.')); return; }
   const limit=mediaLibrary?.getLimit()??visible.length;
   for (const m of visible.slice(0,limit)) {
-    const item = el('div','media-item'); item.draggable = true;
+    const item = el('div','media-item'); item.draggable = !m.offline;
     item.addEventListener('dragstart', e => {dragContext={mediaId:m.id};e.dataTransfer.setData('application/bloodcut-media', m.id);});
-    const icon = m.hasVideo ? el('img') : el('span','muted','♫');
-    if(m.hasVideo){icon.src='/api/thumbnail/'+encodeURIComponent(m.id);icon.alt='';icon.loading='lazy';}
+    const icon = m.offline ? el('span','muted','⚠') : m.hasVideo ? el('img') : el('span','muted','♫');
+    if(m.hasVideo&&!m.offline){icon.src='/api/thumbnail/'+encodeURIComponent(m.id);icon.alt='';icon.loading='lazy';}
     const info = el('div'); info.style.flex = '1';
     info.append(el('div','',m.name), el('small','muted',m.hasImage?'Imagen':clock(m.durationMs)));
+    if(m.offline)info.append(el('small','muted','Sin conexión'));
     if(mediaLibrary?.isUsed(m.id))info.append(el('small','muted','En uso'));
     const proxy=proxyController.status(m.id);
     if(proxy?.status==='ready')info.append(el('div','proxy-badge','Proxy listo'));
@@ -282,19 +290,22 @@ function renderMedia() {
     const add = el('button','','＋'); add.title = 'Añadir a la línea de tiempo';
     add.addEventListener('click', () => addMedia(m.id).catch(fail));
     const inspect=el('button','','◉');inspect.title='Abrir visor de origen';inspect.onclick=()=>openSource(m);
+    add.disabled=inspect.disabled=!!m.offline;
+    const relink=el('button','','↻');relink.title='Reenlazar archivo';relink.onclick=()=>openRelink(m.id);
     const check=el('input');check.type='checkbox';check.checked=mediaLibrary?.selected.has(m.id)||false;check.setAttribute('aria-label','Seleccionar '+m.name);
     check.onchange=()=>mediaLibrary.select(m.id,check.checked);
     const favorite=el('button','',m.favorite?'★':'☆');favorite.title=m.favorite?'Quitar favorito':'Marcar favorito';favorite.setAttribute('aria-pressed',String(!!m.favorite));
     favorite.onclick=()=>command('setMediaInfo',{mediaIds:[m.id],settings:{favorite:!m.favorite}});
     const edit=el('button','','✎');edit.title='Editar información del medio';edit.onclick=()=>mediaLibrary.openInfo([m.id]);
     if(m.tags?.length)info.append(el('small','muted',m.tags.join(' · ')));
-    const actions=el('div','library-item-actions');actions.append(add,inspect,favorite,edit);
+    const actions=el('div','library-item-actions');actions.append(add,inspect,relink,favorite,edit);
     item.append(check,icon,info,actions);list.append(item);
   }
   if(visible.length>limit){const more=el('button','','Mostrar más');more.onclick=()=>mediaLibrary.more();list.append(more);}
 }
 async function addMedia(id, trackId, startMs) {
   const m = media(id); if (!m) return;
+  if(m.offline)throw Error('Reenlaza el medio antes de insertarlo');
   const track = project.tracks.find(t => t.id === trackId) ||
     project.tracks.find(t => t.kind === (m.hasVideo ? 'video' : 'audio'));
   if (!track) throw Error('No hay una pista compatible');
@@ -457,7 +468,7 @@ function renderTracks() {
     for (const c of trackClips.get(t.id)||[]) {
       const clip = el('div','clip' + (selection.has(c.id) ? ' selected' : ''));
       const medium=media(c.mediaId);
-      if(medium?.hasAudio&&!c.muted&&!t.muted) {
+      if(medium?.hasAudio&&!medium.offline&&!c.muted&&!t.muted) {
         const canvas=el('canvas','clip-wave');canvas.width=512;canvas.height=30;clip.append(canvas);
         if(!waveforms.has(medium.id))waveforms.set(medium.id,api('/api/waveform/'+medium.id).catch(()=>null));
         waveforms.get(medium.id).then(bins=>{
@@ -697,7 +708,7 @@ function syncMedia() {
   const audioTrackIndex=audioTracks===project.tracks?trackIndex:new Map(audioTracks.map(t=>[t.id,t]));
   const solo=hasTrackSolo(audioTracks);
   const active = timelineIndex.active(position).filter(c=>!track(c)?.hidden);
-  const visible = active.filter(c => track(c)?.kind === 'video' && media(c.mediaId)?.hasVideo)
+  const visible = active.filter(c => track(c)?.kind === 'video' && media(c.mediaId)?.hasVideo&&!media(c.mediaId)?.offline&&!media(c.stabilizedId)?.offline)
     .sort((a,b)=>trackOrder.get(a.trackId)-trackOrder.get(b.trackId)||a.startMs-b.startMs);
   const order=new Map(trackOrder);order.set('__adjustment',project.tracks.length);
   const layers=adjustmentIndex.activeInOrder(position).filter(a=>a.id!==adjustmentDraft?.id);
@@ -706,7 +717,7 @@ function syncMedia() {
   const activeAdjustments=layers.filter(a=>a.enabled&&!track(a)?.hidden&&position>=a.startMs&&position<a.endMs);
   const visualOrder=[...visible,...activeAdjustments].sort((a,b)=>visualCompare(order,a,b));
   const z=new Map(visualOrder.map((c,i)=>[c.id,i*4+4]));
-  const upcoming=timelineIndex.upcoming(position,2000).filter(c=>!track(c)?.hidden&&track(c)?.kind==='video'&&media(c.mediaId)?.hasVideo&&!media(c.mediaId)?.hasImage);
+  const upcoming=timelineIndex.upcoming(position,2000).filter(c=>!track(c)?.hidden&&track(c)?.kind==='video'&&media(c.mediaId)?.hasVideo&&!media(c.mediaId)?.offline&&!media(c.stabilizedId)?.offline&&!media(c.mediaId)?.hasImage);
   proxyController.ensure([...visible,...upcoming.slice(0,3)].map(c=>c.stabilizedId||c.mediaId));
   const wantedVideos=new Set();
   for(const original of visible) {
@@ -829,10 +840,11 @@ function syncMedia() {
   for(const [id,overlay] of adjustmentOverlays)if(!wantedAdjustments.has(id)){overlay.remove();adjustmentOverlays.delete(id);}
   previewCache.update(upcoming.slice(0,3).map(c=>({id:c.id,url:proxyController.url(c.stabilizedId||c.mediaId),time:c.inMs/1000})));
   $('preview-empty').hidden=!!visible.length;
+  $('preview-empty').textContent=active.some(c=>track(c)?.kind==='video'&&(media(c.mediaId)?.offline||media(c.stabilizedId)?.offline))?'Medio sin conexión. Reenlázalo desde la biblioteca.':'Importa un video para comenzar';
   const wanted = new Set();
   for (const c of active) {
     const audioTrack=audioTrackIndex.get(c.trackId);
-    if (!media(c.mediaId)?.hasAudio || c.muted || !trackAudible(audioTrack,solo) || (!c.volumeKeyframes?.length&&c.volumePct===0)) continue;
+    if (!media(c.mediaId)?.hasAudio || media(c.mediaId)?.offline || c.muted || !trackAudible(audioTrack,solo) || (!c.volumeKeyframes?.length&&c.volumePct===0)) continue;
     wanted.add(c.id);
     const audioUrl=proxyController.url(c.mediaId);
     if (!audio.has(c.id)) {

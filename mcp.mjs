@@ -89,6 +89,8 @@ const tools=[
   ['clip_ripple_delete','Eliminar un clip y cerrar el hueco en su pista',schema({clipId:str,...rev},['clipId'])],
   ['clip_add','Añadir un medio importado a una pista',schema({mediaId:str,trackId:str,startMs:num,inMs:num,outMs:num,...rev},['mediaId','trackId','startMs','inMs','outMs'])],
   ['media_import','Importar un archivo autorizado, opcionalmente a una carpeta de medios',schema({file:str,binId:str},['file'])],
+  ['media_check','Comprobar qué archivos del proyecto están disponibles',schema({...rev})],
+  ['media_relink','Reenlazar un medio con un archivo autorizado y verificar su huella',schema({mediaId:str,file:str,allowUnverified:{type:'boolean'},...rev},['mediaId','file'])],
   ['media_bin_add','Crear una carpeta de medios',schema({id:str,name:str,parentId:{anyOf:[str,{type:'null'}]},...rev},['name'])],
   ['media_bin_update','Renombrar o mover una carpeta de medios',schema({id:str,settings:schema({name:str,parentId:{anyOf:[str,{type:'null'}]}}),...rev},['id','settings'])],
   ['media_bin_delete','Eliminar una carpeta vacía',schema({id:str,...rev},['id'])],
@@ -203,13 +205,24 @@ function validate(t,args) {
   for(const k of t[2].required)if(args[k]===undefined)throw Error('Falta '+k);
   for(const [k,v] of Object.entries(args)){const s=t[2].properties[k];if(!s||(s.type==='string'&&typeof v!=='string')||(s.type==='boolean'&&typeof v!=='boolean')||(s.type==='number'&&(!Number.isFinite(v)||v<(s.minimum??-Infinity)||v>(s.maximum??Infinity)))||(s.type==='object'&&(!v||typeof v!=='object'||Array.isArray(v)))||(s.type==='integer'&&(!Number.isSafeInteger(v)||v<(s.minimum??-Infinity)||v>(s.maximum??Infinity)))||(s.type==='array'&&(!Array.isArray(v)||v.length>s.maxItems))||(s.enum&&!s.enum.includes(v)))throw Error('Campo inválido: '+k);}
 }
-async function importFile(file,binId) {
+async function authorizedFile(file) {
   const real=await fsp.realpath(file);const roots=(process.env.BLOODCUT_IMPORT_ROOTS||root).split(path.delimiter);
   let allowed=false;for(const r of roots){try{const dir=await fsp.realpath(r);const rel=path.relative(dir,real);if(rel&&!rel.startsWith('..'+path.sep)&&rel!=='..'&&!path.isAbsolute(rel))allowed=true;}catch{}}
   if(!allowed||!(await fsp.stat(real)).isFile())throw Error('Archivo fuera de las carpetas autorizadas');
+  return real;
+}
+async function importFile(file,binId) {
+  const real=await authorizedFile(file);
   const send=async()=>fetch(base+'/api/import?name='+encodeURIComponent(path.basename(real))+(binId?'&binId='+encodeURIComponent(binId):''),{method:'POST',headers:{'x-bloodcut-token':await connect()},body:fs.createReadStream(real),duplex:'half'});
   let r=await send();if(r.status===403){token=null;r=await send();}
   const o=await r.json();if(!r.ok)throw Error(o.error||'Error de importación');return o;
+}
+async function relinkFile(a) {
+  const real=await authorizedFile(a.file),revision=a.expectedRevision??(await api('/api/state')).revision;
+  const query=new URLSearchParams({id:a.mediaId,name:path.basename(real),unverified:a.allowUnverified?'1':'0'});
+  const send=async()=>fetch(base+'/api/relink?'+query,{method:'POST',headers:{'x-bloodcut-token':await connect(),'x-bloodcut-revision':String(revision)},body:fs.createReadStream(real),duplex:'half'});
+  let r=await send();if(r.status===403){token=null;r=await send();}
+  const o=await r.json();if(!r.ok)throw Error(o.error||'Error de reenlace');return o;
 }
 async function call(name,a={}) {
   const t=tools.find(x=>x[0]===name);if(!t)throw Error('Herramienta desconocida');validate(t,a);
@@ -219,6 +232,8 @@ async function call(name,a={}) {
   if(name==='proxy_cancel')return api('/api/proxies/cancel','POST',{});
   if(name==='sticker_list')return api('/api/stickers');
   if(name==='media_import')return importFile(a.file,a.binId);
+  if(name==='media_check')return api('/api/command','POST',{type:'checkMedia',...a});
+  if(name==='media_relink')return relinkFile(a);
   if(name==='export_start')return api('/api/export','POST',a);
   if(name==='clip_stabilize')return api('/api/stabilize','POST',a);
   if(name==='background_remove')return api('/api/remove-background','POST',a);

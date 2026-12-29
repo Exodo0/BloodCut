@@ -35,6 +35,7 @@ import {trackAudio,validTrackAudio,hasTrackSolo,trackAudible,trackGain,trackPanF
 import {validateTrackOrder} from './public/track-order.js';
 import {validMediaBins,validMediaLibrary,validMediaInfo} from './public/media-library-data.js';
 import {mediaRemovalSet} from './public/media-usage.js';
+import {mediaExtensions,sameMediaShape,hashFile,receiveMedia,resolveProjectMedia} from './media-relink.mjs';
 import {keyHex,spillFilter} from './public/chroma-key.js';
 import {planClipPaste} from './public/timeline-clipboard.js';
 import {sliceAudioMixKeys,validAudioMixKeys,audioMixCommands} from './public/audio-automation.js';
@@ -79,6 +80,7 @@ function retimeText(item,kind,startMs,endMs) {
 await fsp.mkdir(mediaDir,{recursive:true});
 let project;
 try { project = JSON.parse(await fsp.readFile(projectFile,'utf8')); } catch(e) { if(e.code!=='ENOENT') throw e; project=initial(); }
+project.media=project.media.map(m=>({...m,offline:!!m.offline||!fs.existsSync(m.path)}));
 const history=[], future=[];
 const clipboards=new Map();
 function validFrames(frames,limit=Number.MAX_SAFE_INTEGER) {
@@ -513,7 +515,7 @@ async function command(c) {
       if(!medium) {
         const id=randomUUID(),file=path.join(mediaDir,id+'.png');
         await fsp.copyFile(path.join(root,'assets','stickers',sticker.id+'.png'),file);
-        medium={id,name:sticker.name,path:file,...await probe(file),builtinSticker:sticker.id,derivedFrom:'builtin'};
+        medium={id,name:sticker.name,path:file,...await probe(file),sha256:await hashFile(file),builtinSticker:sticker.id,derivedFrom:'builtin'};
         next={...next,media:[...next.media,medium]};
       }
       let track=next.tracks.find(t=>t.role==='stickers');
@@ -532,9 +534,7 @@ async function command(c) {
       const media=[];
       for(const m of p.media) {
         if(!m||typeof m.id!=='string'||typeof m.path!=='string')throw Error('Medio inválido');
-        const file=await fsp.realpath(m.path), rel=path.relative(mediaRoot,file);
-        if(!rel||rel.startsWith('..'+path.sep)||rel==='..'||path.isAbsolute(rel))throw Error('Medio fuera de la biblioteca local');
-        const info=await probe(file);media.push({...m,path:file,...info});
+        media.push(await resolveProjectMedia(mediaRoot,m,probe));
       }
       if(p.tracks.some(t=>!t||typeof t.id!=='string'||!['video','audio'].includes(t.kind)||(t.audio!=null&&!validTrackAudio(t.audio)))||
         p.clips.some(x=>!x||typeof x.id!=='string'||!p.tracks.some(t=>t.id===x.trackId)||!media.some(m=>m.id===x.mediaId&&x.outMs<=m.durationMs)||![x.startMs,x.inMs,x.outMs].every(n=>Number.isSafeInteger(n)&&n>=0)||x.outMs<=x.inMs)||
@@ -582,12 +582,22 @@ async function command(c) {
       // Keep the local files for undo and existing project history.
       return save({...project,media:project.media.filter(m=>!removed.has(m.id)),sourceRanges,revision:project.revision+1});
     }
+    if(c.type==='checkMedia') {
+      const media=[];
+      for(const m of project.media) {
+        let offline=!fs.existsSync(m.path);
+        if(!offline&&m.sha256) {try{offline=await hashFile(m.path)!==m.sha256;}catch{offline=true;}}
+        media.push({...m,offline});
+      }
+      if(media.every((m,i)=>m.offline===project.media[i].offline))return project;
+      return save({...project,media,revision:project.revision+1});
+    }
     if(c.type==='setTrack') {
       const track=project.tracks.find(t=>t.id===c.trackId);
       if(!track||typeof c.muted!=='boolean'||typeof c.hidden!=='boolean'||(c.locked!=null&&typeof c.locked!=='boolean')||(c.ripple!=null&&typeof c.ripple!=='boolean')||(c.magnetic!=null&&typeof c.magnetic!=='boolean'))throw Error('Pista inválida');
       let next={...project,revision:project.revision+1,tracks:project.tracks.map(t=>t.id===track.id?{...t,muted:c.muted,hidden:c.hidden,...(c.locked!=null?{locked:c.locked}:{}),...(c.ripple!=null?{ripple:c.ripple}:{}),...(c.magnetic!=null?{magnetic:c.magnetic}:{})}:t)};
       if(c.magnetic&&!track.magnetic)next=packTracks(next,[track.id]);
-      return save(next);
+      return await save(next);
     }
     if(c.type==='setTrackAudio') {
       if(!Array.isArray(c.tracks)||!c.tracks.length||c.tracks.length>200||new Set(c.tracks.map(t=>t?.trackId)).size!==c.tracks.length)
@@ -748,7 +758,7 @@ async function command(c) {
       const mediaId=randomUUID(),file=path.join(mediaDir,mediaId+'.png'),rightId=randomUUID(),freezeId=randomUUID();
       try {
         await exec(process.env.FFMPEG||'ffmpeg',['-v','error','-ss',String((clip.inMs+offset)/1000),'-i',effective.path,'-frames:v','1','-threads','1',file],{windowsHide:true});
-        const image={id:mediaId,name:source.name+' · Fotograma',path:file,...await probe(file),derivedFrom:source.id,derivedKind:'freeze'};
+        const image={id:mediaId,name:source.name+' · Fotograma',path:file,...await probe(file),sha256:await hashFile(file),derivedFrom:source.id,derivedKind:'freeze'};
         let next=await runEngine({type:'split',clipId:clip.id,atMs:clip.startMs+offset,newId:rightId});
         const left=next.clips.find(x=>x.id===clip.id),right=next.clips.find(x=>x.id===rightId);
         right.startMs=c.atMs+c.durationMs;
@@ -1038,16 +1048,31 @@ async function probe(file) {
 }
 async function importMedia(req,name,binId=null) {
   const id=randomUUID(), ext=path.extname(name).toLowerCase();
-  if(!['.mp4','.mov','.mkv','.webm','.avi','.mp3','.wav','.m4a','.aac','.ogg','.png','.jpg','.jpeg','.webp'].includes(ext)) throw Error('Formato no permitido');
+  if(!mediaExtensions.has(ext)) throw Error('Formato no permitido');
   const file=path.join(mediaDir,id+ext);
-  const out=fs.createWriteStream(file,{flags:'wx'}); let size=0;
-  try {for await(const chunk of req) {size+=chunk.length; if(size>2*1024**3) throw Error('Archivo demasiado grande'); if(!out.write(chunk)) await new Promise(r=>out.once('drain',r));} await new Promise((r,j)=>out.end(e=>e?j(e):r())); const info=await probe(file);
+  try {const sha256=await receiveMedia(req,file),info=await probe(file);
     return await serial(async()=>{
       if(binId!=null&&!(project.mediaBins||[]).some(b=>b.id===binId))throw Error('Carpeta de destino no encontrada');
-      const item={id,name:path.basename(name),path:file,...info,...(binId?{binId}:{})};
+      const item={id,name:path.basename(name),path:file,...info,sha256,offline:false,...(binId?{binId}:{})};
       await save({...project,revision:project.revision+1,media:[...project.media,item]});return item;
     });
-  } catch(e) {out.destroy(); await fsp.rm(file,{force:true}).catch(()=>{}); throw e;}
+  } catch(e) {await fsp.rm(file,{force:true}).catch(()=>{}); throw e;}
+}
+async function relinkMedia(req,id,name,allowUnverified,revision) {
+  const old=project.media.find(m=>m.id===id),ext=path.extname(name).toLowerCase();
+  if(!old||!mediaExtensions.has(ext)||ext!==path.extname(old.path).toLowerCase())throw Error('Selecciona un archivo del mismo formato');
+  const file=path.join(mediaDir,randomUUID()+ext);
+  try {
+    const sha256=await receiveMedia(req,file),info=await probe(file);
+    const expected=old.sha256||(fs.existsSync(old.path)?await hashFile(old.path):null);
+    if(expected&&sha256!==expected)throw Error('El archivo no coincide con la huella del medio original');
+    if(!expected&&(!allowUnverified||!sameMediaShape(old,info)))throw Error('Sin huella original se requiere confirmar y usar un archivo con los mismos datos técnicos');
+    return await serial(async()=>{
+      if(!Number.isSafeInteger(revision)||revision!==project.revision||!project.media.some(m=>m.id===id&&m.path===old.path))throw Error('El proyecto cambió. Vuelve a intentar el reenlace.');
+      const next={...project,revision:project.revision+1,media:project.media.map(m=>m.id===id?{...m,...info,path:file,sha256,offline:false}:m)};
+      return save(next);
+    });
+  } catch(e){await fsp.rm(file,{force:true}).catch(()=>{});throw e;}
 }
 function json(res,status,obj) {res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(obj));}
 async function body(req) {let s='';for await(const chunk of req){s+=chunk;if(s.length>1024*1024) throw Error('Solicitud demasiado grande');}return JSON.parse(s||'{}');}
@@ -1266,7 +1291,7 @@ async function reverseClip(clipId) {
       }
       await fsp.writeFile(path.join(work,'list.txt'),files.map(f=>"file '"+f+"'").join('\n'));
       await run(['-f','concat','-safe','1','-i','list.txt','-c:v','copy','-c:a','aac','-movflags','+faststart',output],.9,.99);
-      const derived={id:mediaId,name:source.name+' · Invertido',path:output,...await probe(output),
+      const derived={id:mediaId,name:source.name+' · Invertido',path:output,...await probe(output),sha256:await hashFile(output),
         derivedFrom:source.id,derivedKind:'reverse'};
       await serial(async()=>{
         if(job.status==='cancelled')throw Error('Cancelado');
@@ -1314,7 +1339,7 @@ async function stabilize(clipId,strength='medium') {
         await run(['-i',source.path,'-map','0:v:0','-map','0:a:0?','-vf',
           'scale=trunc(iw/2)*2:trunc(ih/2)*2,vidstabtransform=input='+trf+':smoothing='+smoothing+':optzoom=1',
           '-c:v','libx264','-preset','fast','-crf','18','-pix_fmt','yuv420p','-c:a','aac','-movflags','+faststart',out],.45,.99);
-        derived={id:outputId,name:source.name+' · Estabilizado',path:output,...await probe(output),
+        derived={id:outputId,name:source.name+' · Estabilizado',path:output,...await probe(output),sha256:await hashFile(output),
           derivedFrom:source.id,stabilizationStrength:strength};
       }
       await serial(async()=>{
@@ -1346,7 +1371,7 @@ async function removeBackground(clipId) {
       let derived=project.media.find(m=>m.backgroundRemoval?.sourceId===source.id&&m.backgroundRemoval.inMs===inMs&&m.backgroundRemoval.outMs===outMs);
       if(!derived) {
         const result=await renderBackground({source,clip,output,job});
-        derived={id:mediaId,name:source.name+' · Sin fondo',path:output,...await probe(output),hasAlpha:true,
+        derived={id:mediaId,name:source.name+' · Sin fondo',path:output,...await probe(output),sha256:await hashFile(output),hasAlpha:true,
           derivedFrom:source.id,backgroundRemoval:{sourceId:source.id,inMs,outMs,frames:result.frames}};
       }
       await serial(async()=>{
@@ -1457,6 +1482,9 @@ async function exportVideo(options={}) {
     anyVideo ||= !!(m.hasVideo&&track?.kind==='video');
     anyAudio ||= !!(m.hasAudio&&!settings.muted&&trackAudible(track,solo)&&(settings.volumePct>0||clip.volumeKeyframes?.some(k=>k.volumePct>0)));
     if(exportRange&&(clip.startMs+len<=exportRange.startMs||clip.startMs>=exportRange.endMs))continue;
+    const needed=(!audioOnly&&m.hasVideo&&track?.kind==='video')||(!videoOnly&&m.hasAudio&&!settings.muted&&trackAudible(track,solo)&&(settings.volumePct>0||clip.volumeKeyframes?.some(k=>k.volumePct>0)));
+    if(!needed)continue;
+    if(m.offline||!fs.existsSync(m.path))throw Error('Medio sin conexión: '+m.name+'. Reenlázalo antes de exportar.');
     if(m.hasImage)args.push('-loop','1','-framerate','30');
     args.push('-ss',String(clip.inMs/1000),'-t',String((clip.outMs-clip.inMs)/1000));
     if(m.backgroundRemoval&&!m.hasImage)args.push('-c:v','libvpx-vp9');
@@ -1798,9 +1826,14 @@ const server=http.createServer(async(req,res)=>{
       } finally {await fsp.rm(file,{force:true}).catch(()=>{});}
     }
     if(p==='/api/import'&&req.method==='POST') return json(res,200,await importMedia(req,u.searchParams.get('name')||'',u.searchParams.get('binId')));
-    if(p.startsWith('/api/media/')&&req.method==='GET') {const m=project.media.find(x=>x.id===p.split('/').pop());if(!m) return json(res,404,{error:'Medio no encontrado'});return serveFile(req,res,m.path);}
+    if(p==='/api/relink'&&req.method==='POST') {
+      const revision=req.headers['x-bloodcut-revision'];
+      if(revision==null)throw Error('Revisión requerida');
+      return json(res,200,await relinkMedia(req,u.searchParams.get('id'),u.searchParams.get('name')||'',u.searchParams.get('unverified')==='1',Number(revision)));
+    }
+    if(p.startsWith('/api/media/')&&req.method==='GET') {const m=project.media.find(x=>x.id===p.split('/').pop());if(!m||m.offline||!fs.existsSync(m.path))return json(res,404,{error:'Medio sin conexión'});return serveFile(req,res,m.path);}
     if(p.startsWith('/api/thumbnail/')&&req.method==='GET') {
-      const m=project.media.find(x=>x.id===p.split('/').pop());if(!m?.hasVideo)return json(res,404,{error:'Miniatura no disponible'});
+      const m=project.media.find(x=>x.id===p.split('/').pop());if(!m?.hasVideo||m.offline||!fs.existsSync(m.path))return json(res,404,{error:'Miniatura no disponible'});
       const dir=path.join(data,'thumbnails');await fsp.mkdir(dir,{recursive:true});
       const key=createHash('sha256').update(String(m.id)).digest('hex'),file=path.join(dir,key+'.jpg');
       if(!fs.existsSync(file)) {
@@ -1812,7 +1845,7 @@ const server=http.createServer(async(req,res)=>{
     }
     if(p.startsWith('/api/waveform/')&&req.method==='GET') {
       const m=project.media.find(x=>x.id===p.split('/').pop());
-      if(!m)return json(res,404,{error:'Medio no encontrado'});
+      if(!m||m.offline||!fs.existsSync(m.path))return json(res,404,{error:'Medio sin conexión'});
       return json(res,200,await waveform(m));
     }
     if(p==='/api/export'&&req.method==='POST') return json(res,200,await exportVideo(await body(req)));

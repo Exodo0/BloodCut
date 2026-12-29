@@ -16,7 +16,7 @@ async function port() {
 }
 test('MCP stdio: initialize, discover, edit shared project and reject invalid calls',{timeout:20000},async()=>{
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-mcp-')),p=await port();
-  const env={...process.env,BLOODCUT_DATA:dir,BLOODCUT_PORT:String(p)};
+  const env={...process.env,BLOODCUT_DATA:dir,BLOODCUT_PORT:String(p),BLOODCUT_IMPORT_ROOTS:dir};
   const server=spawn(process.execPath,['server.mjs'],{cwd:root,env,stdio:'ignore',windowsHide:true});
   let mcp, reader;
   try {
@@ -35,7 +35,7 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     assert.equal(init.result.serverInfo.name,'BloodCut');
     mcp.stdin.write(JSON.stringify({jsonrpc:'2.0',method:'notifications/initialized'})+'\n');
     const list=await rpc('tools/list');assert.ok(list.result.tools.some(t=>t.name==='clip_split'));
-    for(const name of ['media_bin_add','media_bin_update','media_bin_delete','media_info_set'])assert.ok(list.result.tools.some(t=>t.name===name));
+    for(const name of ['media_bin_add','media_bin_update','media_bin_delete','media_info_set','media_check','media_relink'])assert.ok(list.result.tools.some(t=>t.name===name));
     assert.equal(list.result.tools.find(t=>t.name==='media_remove').annotations.destructiveHint,true);
     const bin=await rpc('tools/call',{name:'media_bin_add',arguments:{id:'test-bin',name:'Rodaje'}});
     assert.ok(!bin.result.isError,JSON.stringify(bin));
@@ -166,6 +166,12 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     const base='http://127.0.0.1:'+p,headers={'x-bloodcut-token':token};
     const uploaded=await fetch(base+'/api/import?name=av.mp4',{method:'POST',headers,body:await fs.readFile(file)});
     assert.equal(uploaded.status,200);const medium=await uploaded.json();
+    const checked=await rpc('tools/call',{name:'media_check',arguments:{}});assert.ok(!checked.result.isError,JSON.stringify(checked));
+    const relinked=await rpc('tools/call',{name:'media_relink',arguments:{mediaId:medium.id,file}});
+    assert.ok(!relinked.result.isError,JSON.stringify(relinked));
+    assert.equal(JSON.parse(relinked.result.content[0].text).media.find(m=>m.id===medium.id).sha256,medium.sha256);
+    const denied=await rpc('tools/call',{name:'media_relink',arguments:{mediaId:medium.id,file:path.join(root,'package.json')}});
+    assert.equal(denied.result.isError,true);
     const savedRange=await rpc('tools/call',{name:'source_range_set',arguments:{mediaId:medium.id,range:{inMs:100,outMs:600}}});
     assert.ok(!savedRange.result.isError,JSON.stringify(savedRange));
     assert.deepEqual(JSON.parse(savedRange.result.content[0].text).sourceRanges[medium.id],{inMs:100,outMs:600});

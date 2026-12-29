@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import * as fsp from 'node:fs/promises';
 import path from 'node:path';
-import {randomUUID} from 'node:crypto';
+import {randomUUID,createHash} from 'node:crypto';
 import {Transform} from 'node:stream';
 import {pipeline} from 'node:stream/promises';
 import {ZipFile} from 'yazl';
@@ -18,11 +18,20 @@ export async function streamProjectBundle(project,mediaDir,destination) {
   const root=await fsp.realpath(mediaDir),files=[],media=[];
   let total=0;
   for(const [i,m] of project.media.entries()) {
-    const file=await fsp.realpath(m.path),ext=path.extname(file).toLowerCase(),stat=await fsp.stat(file);
+    const ext=path.extname(m.path).toLowerCase(),entry='media/'+String(i).padStart(6,'0')+ext;
+    if(!extensions.has(ext))throw Error('Formato de medio inválido');
+    if(m.offline) {media.push({...m,path:entry,offline:true});continue;}
+    let file;
+    try{file=await fsp.realpath(m.path);}catch(e){
+      if(e.code!=='ENOENT')throw e;
+      const parent=await fsp.realpath(path.dirname(m.path));
+      if(parent!==root&&!inside(root,parent))throw Error('Medio fuera de la biblioteca local');
+      media.push({...m,path:entry,offline:true});continue;
+    }
+    const stat=await fsp.stat(file);
     if(!inside(root,file)||!stat.isFile()||!extensions.has(ext))throw Error('Medio fuera de la biblioteca o formato inválido');
     total+=stat.size;if(total>maxBytes)throw Error('El proyecto supera el tamaño permitido');
-    const entry='media/'+String(i).padStart(6,'0')+ext;
-    files.push({file,entry});media.push({...m,path:entry});
+    files.push({file,entry});media.push({...m,path:entry,offline:false});
   }
   const manifest=Buffer.from(JSON.stringify({format:'bloodcut-project',version:1,project:{...project,media}}));
   if(manifest.length>maxManifest)throw Error('El proyecto es demasiado grande');
@@ -67,18 +76,26 @@ export async function importProjectBundle(file,mediaDir,openProject) {
     if(!manifestEntry)throw Error('Falta el proyecto en el paquete');
     const chunks=[];for await(const chunk of await entryStream(zip,manifestEntry))chunks.push(chunk);
     const manifest=JSON.parse(Buffer.concat(chunks).toString('utf8')),p=manifest.project;
-    if(manifest.format!=='bloodcut-project'||manifest.version!==1||!p||!Array.isArray(p.media)||
-      p.media.length!==entries.size-1||new Set(p.media.map(m=>m?.id)).size!==p.media.length)
+    if(manifest.format!=='bloodcut-project'||manifest.version!==1||!p||!Array.isArray(p.media)||p.media.length>=maxEntries||
+      new Set(p.media.map(m=>m?.id)).size!==p.media.length)
       throw Error('Manifiesto de proyecto inválido');
-    const paths=new Set(),media=[];
+    const paths=new Set(),media=[];let present=0;
     for(const m of p.media) {
       if(!m||typeof m.id!=='string'||!m.id||typeof m.path!=='string'||!m.path.startsWith('media/')||
-        !entries.has(m.path)||paths.has(m.path))throw Error('Medio del paquete inválido');
+        !/^media\/\d{6}\.[a-z0-9]+$/.test(m.path)||!extensions.has(path.extname(m.path))||
+        (!entries.has(m.path)&&m.offline!==true)||paths.has(m.path))throw Error('Medio del paquete inválido');
       paths.add(m.path);
-      const target=path.join(mediaDir,randomUUID()+path.extname(m.path));created.push(target);
-      await pipeline(await entryStream(zip,entries.get(m.path)),fs.createWriteStream(target,{flags:'wx'}));
-      media.push({...m,path:target});
+      const target=path.join(mediaDir,randomUUID()+path.extname(m.path));
+      if(entries.has(m.path)) {
+        present++;created.push(target);const hash=createHash('sha256');
+        const meter=new Transform({transform(chunk,encoding,done){hash.update(chunk);done(null,chunk);}});
+        await pipeline(await entryStream(zip,entries.get(m.path)),meter,fs.createWriteStream(target,{flags:'wx'}));
+        const digest=hash.digest('hex');if(m.sha256&&m.sha256!==digest)throw Error('La huella de un medio del paquete no coincide');
+        m.sha256=digest;
+      }
+      media.push({...m,path:target,offline:!entries.has(m.path)});
     }
+    if(present!==entries.size-1)throw Error('El paquete contiene medios no declarados');
     return await openProject({...p,media});
   } catch(e) {
     await Promise.all(created.map(f=>fsp.rm(f,{force:true}).catch(()=>{})));throw e;
