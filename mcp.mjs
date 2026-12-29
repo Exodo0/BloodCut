@@ -40,6 +40,10 @@ const bezierPoint=schema(Object.fromEntries(['x','y','inX','inY','outX','outY'].
 const bezierPoints={type:'array',minItems:3,maxItems:16,items:bezierPoint};
 const maskKey=schema({timeMs:num,points:bezierPoints,feather:{type:'integer',minimum:0,maximum:100},
   easing:{type:'string',enum:['linear','easeIn','easeOut','easeInOut']},easeFrom:{type:'number',minimum:0,maximum:1},easeTo:{type:'number',minimum:0,maximum:1}},['timeMs','points','feather']);
+const effectAmount={type:'integer',minimum:0,maximum:100};
+const effectFields={blur:effectAmount,sharpen:effectAmount};
+const effectKey=schema({timeMs:num,...effectFields,easing:{type:'string',enum:['linear','easeIn','easeOut','easeInOut']},
+  easeFrom:{type:'number',minimum:0,maximum:1},easeTo:{type:'number',minimum:0,maximum:1}},['timeMs','blur','sharpen']);
 const colorCurvePoints={type:'array',minItems:2,maxItems:8,items:{type:'object',properties:{x:{type:'integer',minimum:0,maximum:255},y:{type:'integer',minimum:0,maximum:255}},required:['x','y'],additionalProperties:false}};
 const titleFields={text:str,startMs:num,endMs:num,size:{type:'integer',minimum:24,maximum:160},x:{type:'number',minimum:0,maximum:1},y:{type:'number',minimum:0,maximum:1},color:{type:'string',enum:['white','yellow','coral','black']},box:{type:'boolean'}};
 const titleMotionFields={animation:{type:'string',enum:['none','fade','rise','slide']},animationMs:{type:'integer',minimum:100,maximum:5000}};
@@ -74,6 +78,8 @@ const tools=[
     muted:{type:'boolean'},look:{type:'string',enum:['normal','mono','vivid','bright','soft']},fadeInMs:num,fadeOutMs:num,audioTailMs:num,
     blendMode:{type:'string',enum:['normal','multiply','screen','overlay','darken','lighten','difference']},
     colorCurves:{anyOf:[{type:'null'},schema({master:colorCurvePoints,r:colorCurvePoints,g:colorCurvePoints,b:colorCurvePoints},['master','r','g','b'])]},
+    layerEffects:{anyOf:[{type:'null'},schema(effectFields,['blur','sharpen'])]},
+    layerEffectKeys:{type:'array',maxItems:32,items:effectKey},
     hsl:{anyOf:[{type:'null'},schema(hslFields)]},
     keyColor:{type:'string',enum:['none','green','blue']},keySimilarity:{type:'integer',minimum:1,maximum:100},keyBlend:{type:'integer',minimum:0,maximum:100},
     fit:{type:'string',enum:['contain','cover']},

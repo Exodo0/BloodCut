@@ -20,6 +20,7 @@ import {colorCurveFilter} from './public/color-curves.js';
 import {hasHsl,hslCube,mergeHsl} from './public/hsl.js';
 import {sliceMaskKeys,bezierAt,rasterizeBezier,validMaskKeys} from './public/bezier.js';
 import {transitionTypes,transitionScale,slideOffset,hasScaleMotion,isSlide,isDip,shapeFilter,spinFilter} from './public/transitions.js';
+import {sliceLayerEffectKeys,validLayerEffectKeys,effectPasses,effectExpression} from './public/layer-effects.js';
 import {validTrackingAnchors,validTrackingFrames} from './public/subject-tracking.js';
 import {subjectOverlayFrames} from './public/subject-projection.js';
 import {createProxyCache} from './proxy-cache.mjs';
@@ -160,6 +161,7 @@ async function splitProject(input,clip,atMs,newId) {
   for(const key of ['volumeKeyframes','duckKeyframes'])if(clip[key]?.length){left[key]=sliceVolume(clip,0,cut,key);right[key]=sliceVolume(clip,cut,len,key);}
   if(clip.cropFrames?.length){left.cropFrames=sliceCrop(clip,0,cut);right.cropFrames=sliceCrop(clip,cut,len);}
   if(clip.maskKeyframes?.length){left.maskKeyframes=sliceMaskKeys(clip,0,cut);right.maskKeyframes=sliceMaskKeys(clip,cut,len);}
+  if(clip.layerEffectKeys?.length){left.layerEffectKeys=sliceLayerEffectKeys(clip,0,cut);right.layerEffectKeys=sliceLayerEffectKeys(clip,cut,len);}
   return next;
 }
 async function command(c) {
@@ -346,6 +348,7 @@ async function command(c) {
         if(clip.duckKeyframes?.length){left.duckKeyframes=sliceVolume(clip,0,cut,'duckKeyframes');right.duckKeyframes=sliceVolume(clip,cut,len,'duckKeyframes');}
         if(clip.cropFrames?.length){left.cropFrames=sliceCrop(clip,0,cut);right.cropFrames=sliceCrop(clip,cut,len);}
         if(clip.maskKeyframes?.length){left.maskKeyframes=sliceMaskKeys(clip,0,cut);right.maskKeyframes=sliceMaskKeys(clip,cut,len);}
+        if(clip.layerEffectKeys?.length){left.layerEffectKeys=sliceLayerEffectKeys(clip,0,cut);right.layerEffectKeys=sliceLayerEffectKeys(clip,cut,len);}
         next.clips=next.clips.map(x=>x.id!==left.id&&x.trackId===clip.trackId&&x.startMs>=c.atMs?{...x,startMs:x.id===rightId?x.startMs:x.startMs+c.durationMs}:x);
         next.media=[...next.media,image];
         const sampled=sampleFrame(clip.keyframes||[],cut);
@@ -353,6 +356,7 @@ async function command(c) {
           fadeInMs:0,fadeOutMs:0,audioTailMs:0,muted:true,stabilizedId:null,volumeKeyframes:[],duckKeyframes:[],
           cropFrames:clip.cropFrames?.length?[{timeMs:0,...cropAt(clip,cut)}]:[],
           maskKeyframes:clip.maskKeyframes?.length?sliceMaskKeys(clip,cut,cut):[],
+          layerEffectKeys:clip.layerEffectKeys?.length?sliceLayerEffectKeys(clip,cut,cut):[],
           keyframes:sampled?[{...sampled,timeMs:0}]:[]};
         delete frozen.reverseSource;
         delete frozen.trackingAnchors;delete frozen.trackingFrames;delete frozen.trackingQuality;delete frozen.subjectLink;
@@ -407,7 +411,8 @@ async function command(c) {
       if(Object.hasOwn(c.settings,'hsl'))s.hsl=mergeHsl(clip.hsl,c.settings.hsl);
       if(!validCurve(s.speedCurve))throw Error('Curva de velocidad inválida');
       if(clip.speedCurve&&s.speedCurve&&s.speedPct!==(clip.speedPct??100))throw Error('Desactiva la curva para usar velocidad fija');
-      const check=Object.hasOwn(c.settings,'maskKeyframes')?s:{...s,maskKeyframes:[]};
+      const check={...s,maskKeyframes:Object.hasOwn(c.settings,'maskKeyframes')?s.maskKeyframes:[],
+        layerEffectKeys:Object.hasOwn(c.settings,'layerEffectKeys')?s.layerEffectKeys:[]};
       if(!validSettings(check,duration({...clip,...s})))throw Error('Ajustes inválidos o fundidos demasiado largos');
       const settings=Object.fromEntries(Object.keys(clipDefaults(clip)).map(k=>[k,s[k]]));
       const updated={...clip,...settings};
@@ -428,6 +433,10 @@ async function command(c) {
         updated.maskKeyframes=[...new Map(clip.maskKeyframes.map(k=>{const timeMs=Math.max(0,Math.min(duration(updated),Math.round(sourceToTime(updated,timeToSource(clip,k.timeMs)))));return [timeMs,{...k,timeMs}];})).values()];
       }
       if(!validMaskKeys(updated.maskKeyframes,updated.maskBezier,duration(updated)))throw Error('Claves de máscara incompatibles');
+      if(clip.layerEffectKeys?.length&&!Object.hasOwn(c.settings,'layerEffectKeys')&&(speed(clip)!==speed(updated)||JSON.stringify(clip.speedCurve??null)!==JSON.stringify(updated.speedCurve??null))) {
+        updated.layerEffectKeys=[...new Map(clip.layerEffectKeys.map(k=>{const timeMs=Math.max(0,Math.min(duration(updated),Math.round(sourceToTime(updated,timeToSource(clip,k.timeMs)))));return [timeMs,{...k,timeMs}];})).values()];
+      }
+      if(!validLayerEffectKeys(updated.layerEffectKeys,duration(updated)))throw Error('Claves de efectos incompatibles');
       const next={...project,revision:project.revision+1,clips:project.clips.map(x=>x.id===clip.id?updated:x)};
       return save(magneticTrim(project,next,clip.id));
     }
@@ -489,6 +498,7 @@ async function command(c) {
         if(original.duckKeyframes?.length)trimmed.duckKeyframes=sliceVolume(original,sourceToTime(original,c.inMs-original.inMs),sourceToTime(original,c.outMs-original.inMs),'duckKeyframes');
         if(original.cropFrames?.length)trimmed.cropFrames=sliceCrop(original,sourceToTime(original,c.inMs-original.inMs),sourceToTime(original,c.outMs-original.inMs));
         if(original.maskKeyframes?.length)trimmed.maskKeyframes=sliceMaskKeys(original,Math.round(sourceToTime(original,c.inMs-original.inMs)),Math.round(sourceToTime(original,c.outMs-original.inMs)));
+        if(original.layerEffectKeys?.length)trimmed.layerEffectKeys=sliceLayerEffectKeys(original,Math.round(sourceToTime(original,c.inMs-original.inMs)),Math.round(sourceToTime(original,c.outMs-original.inMs)));
         trimmed.fadeInMs=Math.min(original.fadeInMs||0,len);
         trimmed.fadeOutMs=Math.min(original.fadeOutMs||0,len-trimmed.fadeInMs);
         trimmed.audioTailMs=Math.min(original.audioTailMs||0,len-trimmed.fadeInMs);
@@ -906,6 +916,15 @@ async function exportVideo(options={}) {
       const look=colorFilters(settings).ffmpeg;if(look)vf+=','+look;
       const curves=colorCurveFilter(settings.colorCurves);if(curves)vf+=','+curves;
       vf+=',format=yuva420p';
+      for(const effect of effectPasses(settings)) {
+        const tag=effect+n,expr='('+effectExpression(settings,effect)+')/100';
+        const filter=effect==='blur'?'gblur=sigma='+Math.max(.01,Math.min(width,height)*.012)+':steps=3:planes=7':'unsharp=5:5:1.5:5:5:1.5';
+        filters.push(vf+',split=2[original'+tag+'][effect'+tag+']');
+        filters.push('[effect'+tag+']'+filter+',format=yuva420p[filtered'+tag+']');
+        const mix="A+(B-A)*("+expr+")";
+        filters.push('[original'+tag+'][filtered'+tag+"]blend=c0_expr='"+mix+"':c1_expr='"+mix+"':c2_expr='"+mix+"':c3_expr='A':shortest=1[effectout"+tag+']');
+        vf='[effectout'+tag+']null';
+      }
       if(['polygon','bezier'].includes(settings.maskType)) {
         let input;
         if(settings.maskType==='bezier'&&settings.maskKeyframes?.length>1) {

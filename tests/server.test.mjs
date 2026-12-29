@@ -814,6 +814,41 @@ test('Iris, aperturas, giro y pasos de color se renderizan durante la transició
   }finally{await cleanup(s,dir);}
 });
 
+test('Desenfoque y nitidez animados se exportan y conservan claves al dividir', {timeout:120000,skip:!fsSync.existsSync(engine)},async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-layer-effects-'));let s;
+  try {
+    const ffmpeg=process.env.FFMPEG||'ffmpeg',file=path.join(dir,'edge.png');
+    await exec(ffmpeg,['-v','error','-f','lavfi','-i','color=gray:s=160x160,drawbox=x=80:y=0:w=80:h=160:color=white:t=fill','-frames:v','1','-threads','1',file]);
+    s=await startServer(dir);
+    const imported=await fetch(s.url+'/api/import?name=edge.png',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(file)});
+    assert.equal(imported.status,200);const m=await imported.json();
+    const cmd=async c=>{const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
+    await cmd({type:'setCanvas',canvas:'square'});
+    await cmd({type:'addClip',clip:{id:'a',mediaId:m.id,trackId:'video-1',startMs:0,inMs:0,outMs:2000}});
+    const render=async name=>{
+      const start=await request(s,'/api/export',{resolution:720,fps:24,quality:'small'});assert.equal(start.status,200,JSON.stringify(start.value));
+      let job;for(let i=0;i<1200;i++){job=(await request(s,'/api/jobs/'+start.value.id)).value;if(job.status!=='running')break;await delay(100);}
+      assert.equal(job.status,'complete',job.error);const out=path.join(dir,name+'.mp4');
+      await fs.writeFile(out,Buffer.from(await (await fetch(s.url+job.download)).arrayBuffer()));return out;
+    };
+    const sample=async(out,t)=>(await exec(ffmpeg,['-v','error','-ss',String(t),'-i',out,'-frames:v','1','-vf','crop=32:2:344:360,format=rgb24','-f','rawvideo','pipe:1'],{encoding:'buffer'})).stdout;
+    const baseline=await sample(await render('base'),.75);
+    const keys=[{timeMs:0,blur:0,sharpen:0},{timeMs:1000,blur:100,sharpen:0}];
+    assert.equal((await request(s,'/api/command',{type:'setClipSettings',clipId:'a',settings:{layerEffectKeys:[{timeMs:3000,blur:100,sharpen:0}]}})).status,400);
+    await cmd({type:'setClipSettings',clipId:'a',settings:{layerEffectKeys:keys}});
+    const out=await render('blur'),early=await sample(out,0),late=await sample(out,.75);
+    const diff=(a,b)=>[...a].reduce((s,v,i)=>s+Math.abs(v-b[i]),0);
+    assert.ok(diff(baseline,late)>diff(baseline,early)+100,'El desenfoque aumenta con el tiempo');
+    await cmd({type:'setClipSettings',clipId:'a',settings:{layerEffects:{blur:0,sharpen:100},layerEffectKeys:[]}});
+    const sharp=await sample(await render('sharp'),.75);assert.ok(diff(baseline,sharp)>100,'La nitidez modifica el borde');
+    await cmd({type:'setClipSettings',clipId:'a',settings:{layerEffectKeys:keys}});
+    const split=await cmd({type:'split',clipId:'a',atMs:500,newId:'b'});
+    assert.equal(split.clips.find(c=>c.id==='b').layerEffectKeys[0].blur,50);
+    const changed=await cmd({type:'setClipSettings',clipId:'b',settings:{speedPct:200}});
+    assert.equal(changed.clips.find(c=>c.id==='b').layerEffectKeys.at(-1).timeMs,250);
+  }finally{await cleanup(s,dir);}
+});
+
 test('Seguimiento guiado local usa el sujeto elegido y guarda referencias reutilizables', {timeout:120000,skip:!fsSync.existsSync(engine)},async()=>{
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-subject-'));let s;
   try {

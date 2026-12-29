@@ -291,3 +291,10 @@ button.polygon-handle[aria-pressed="true"] { background: #7656dc; outline: 2px s
 #hsl-dialog output { color: var(--muted); font-variant-numeric: tabular-nums; }
 #hsl-dialog .dialog-actions { margin-top: 12px; }
 .transition-dip { position: absolute; inset: 0; pointer-events: none; }
+#layer-effects-dialog { position: fixed; inset: auto 18px 18px auto; margin: 0; width: min(360px, calc(100% - 36px)); max-height: 85vh; overflow: auto; }
+#layer-effects-dialog::backdrop { background: #0003; }
+#layer-effects-dialog label { display: block; margin: 12px 0; }
+#layer-effects-dialog input[type="range"] { display: block; width: 100%; }
+#layer-effects-dialog output { color: var(--muted); font-variant-numeric: tabular-nums; }
+.layer-key-row { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; align-items: center; padding: 8px 0; }
+#layer-effects-dialog .dialog-actions { margin-top: 12px; flex-wrap: wrap; }

@@ -5,6 +5,7 @@ import {validColorCurves} from './color-curves.js';
 import {validHsl} from './hsl.js';
 import {defaultBezier,validBezier,validMaskKeys} from './bezier.js';
 import {transitionTypes} from './transitions.js';
+import {defaultLayerEffects,validLayerEffects,validLayerEffectKeys} from './layer-effects.js';
 // Shared timeline calculations for the editor and local service.
 export const canvases = {
   vertical: {width:1080,height:1920,label:'Vertical · 9:16'},
@@ -28,7 +29,8 @@ export const clipDefaults = c => ({
   maskWidth:c.maskWidth ?? 80,maskHeight:c.maskHeight ?? 80,maskFeather:c.maskFeather ?? 0,maskPoints:c.maskPoints ?? defaultPolygon(),speedCurve:c.speedCurve ?? null,
   maskBezier:c.maskBezier??defaultBezier(),maskKeyframes:c.maskKeyframes??[],
   brightness:c.brightness ?? 0,contrast:c.contrast ?? 100,saturation:c.saturation ?? 100,transitionType:c.transitionType ?? 'dissolve',
-  flipX:c.flipX ?? false,flipY:c.flipY ?? false,rotation:c.rotation ?? 0,gainDb:c.gainDb ?? 0,cropX:c.cropX ?? 50,cropY:c.cropY ?? 50,blendMode:c.blendMode??'normal',colorCurves:c.colorCurves??null,hsl:c.hsl??null
+  flipX:c.flipX ?? false,flipY:c.flipY ?? false,rotation:c.rotation ?? 0,gainDb:c.gainDb ?? 0,cropX:c.cropX ?? 50,cropY:c.cropY ?? 50,blendMode:c.blendMode??'normal',colorCurves:c.colorCurves??null,hsl:c.hsl??null,
+  layerEffects:c.layerEffects??defaultLayerEffects(),layerEffectKeys:c.layerEffectKeys??[]
 });
 export function validSettings(s, len) {
   return Number.isInteger(s.speedPct)&&s.speedPct>=25&&s.speedPct<=400&&
@@ -43,7 +45,8 @@ export function validSettings(s, len) {
     [s.contrast,s.saturation].every(n=>Number.isInteger(n)&&n>=0&&n<=200)&&
     transitionTypes.includes(s.transitionType)&&typeof s.flipX==='boolean'&&typeof s.flipY==='boolean'&&
     Number.isInteger(s.rotation)&&s.rotation>=0&&s.rotation<360&&Number.isFinite(s.gainDb)&&s.gainDb>=-24&&s.gainDb<=24&&
-    [s.cropX,s.cropY].every(n=>Number.isInteger(n)&&n>=0&&n<=100)&&Object.hasOwn(blendModes,s.blendMode)&&validColorCurves(s.colorCurves)&&validHsl(s.hsl);
+    [s.cropX,s.cropY].every(n=>Number.isInteger(n)&&n>=0&&n<=100)&&Object.hasOwn(blendModes,s.blendMode)&&validColorCurves(s.colorCurves)&&validHsl(s.hsl)&&
+    validLayerEffects(s.layerEffects)&&validLayerEffectKeys(s.layerEffectKeys,len);
 }
 export function colorFilters(c) {
   const s={brightness:c.brightness??0,contrast:c.contrast??100,saturation:c.saturation??100,look:c.look??'normal'},base=looks[s.look]||looks.normal,css=base.css==='none'?'':base.css,ff=base.ffmpeg;

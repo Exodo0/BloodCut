@@ -13,6 +13,8 @@ import {setupBezierEditor} from './bezier-editor.js';
 import {blendModes} from './blending.js';
 import {colorCurveCss} from './color-curves.js';
 import {setupColorCurves} from './color-curve-editor.js';
+import {layerEffectsAt,createLayerEffectFilter} from './layer-effects.js';
+import {setupLayerEffectEditor} from './layer-effect-editor.js';
 import {setupSourceEditor} from './source-editor.js';
 import {setupSubjectEditor} from './subject-editor.js';
 import {setupProxies} from './proxy-client.js';
@@ -31,6 +33,7 @@ const el = (tag, cls, text) => {
 };
 let token = '', project = null, selected = null, position = 0, playing = false;
 let hslPreview=null;
+let layerPreview=null;
 const clipHsl=c=>hslPreview?.id===c.id?hslPreview.settings:c.hsl;
 const selection=new Set();
 let dragContext=null;
@@ -410,6 +413,7 @@ function renderInspector() {
   $('split').disabled = !c; $('delete').disabled = !c;
   $('duplicate').disabled = !c;
   $('ripple-delete').disabled = !c;
+  $('layer-effects-open').hidden=!c||trackIndex.get(c.trackId)?.kind!=='video';
   if (c) {
     $('in-ms').value = seconds(c.inMs); $('out-ms').value = seconds(c.outMs); $('start-ms').value = seconds(c.startMs);
     const s=clipDefaults(c);
@@ -524,7 +528,13 @@ function syncMedia() {
       entry.dip.style.zIndex=String(index*2+1);entry.dip.style.background=motion.dip.color;entry.dip.style.opacity=String(motion.dip.opacity);
     } else if(entry.dip){entry.dip.remove();entry.dip=null;}
     layer.style.mixBlendMode=c.blendMode||'normal';
-    const look=[colorFilters(c).css,colorCurveCss(c.colorCurves)].filter(v=>v&&v!=='none').join(' ')||'none';
+    const effects=layerEffectsAt(layerPreview?.id===c.id?{...c,...layerPreview.settings}:c,elapsed);
+    let effectCss='';
+    if(effects.blur||effects.sharpen) {
+      if(!entry.effectFilter)entry.effectFilter=createLayerEffectFilter();
+      effectCss=entry.effectFilter.update(effects,Math.min(layer.clientWidth,layer.clientHeight));
+    }
+    const look=[colorFilters(c).css,colorCurveCss(c.colorCurves),effectCss].filter(v=>v&&v!=='none').join(' ')||'none';
     const mask=maskStyle(c,elapsed),shape=shapePreview(c,elapsed),wipe=shape||(elapsed<(c.fadeInMs||0)?previewWipe(c,elapsed):null);
     layer.style.maskImage=wipe?[...(mask.image==='none'?[]:[mask.image]),wipe].join(','):mask.image;
     layer.style.maskComposite=wipe?'intersect':mask.composite;
@@ -554,8 +564,8 @@ function syncMedia() {
       setPlayback(video,playing);
     }
   }
-  for(const [id,{layer,video,dip}] of videos)if(!wantedVideos.has(id)){
-    if(video.tagName==='VIDEO')previewCache.release(video);layer.remove();dip?.remove();videos.delete(id);
+  for(const [id,{layer,video,dip,effectFilter}] of videos)if(!wantedVideos.has(id)){
+    if(video.tagName==='VIDEO')previewCache.release(video);layer.remove();dip?.remove();effectFilter?.destroy();videos.delete(id);
   }
   previewCache.update(upcoming.slice(0,3).map(c=>({id:c.id,url:proxyController.url(c.stabilizedId||c.mediaId),time:c.inMs/1000})));
   $('preview-empty').hidden=!!visible.length;
@@ -714,6 +724,9 @@ setupBezierEditor({getClip:()=>project?.clips.find(c=>c.id===selected),getCanvas
   getSource:c=>videos.get(c.id)?.video,getPosition:()=>position,seekTo:ms=>{stop();seek(ms);},
   save:(id,settings)=>command('setClipSettings',{clipId:id,settings})});
 setupColorCurves({getClip:()=>project?.clips.find(c=>c.id===selected),save:curves=>command('setClipSettings',{clipId:selected,settings:{colorCurves:curves}})});
+setupLayerEffectEditor({getClip:()=>{const c=project?.clips.find(c=>c.id===selected);return c&&{...c,timelineDuration:duration(c)};},
+  getPosition:()=>position,seekTo:ms=>{stop();seek(ms);},preview:(id,settings)=>{layerPreview=id?{id,settings}:null;syncMedia();},
+  save:(id,settings)=>command('setClipSettings',{clipId:id,settings})});
 setupHslEditor({getClip:()=>project?.clips.find(c=>c.id===selected),preview:(id,settings)=>{hslPreview=id?{id,settings}:null;syncMedia();},
   save:(id,hsl)=>command('setClipSettings',{clipId:id,settings:{hsl}})});
 const proxyController=setupProxies({api,report:status,onChange:()=>{if(project){renderMedia();syncMedia();}}});

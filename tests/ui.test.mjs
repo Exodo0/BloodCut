@@ -76,6 +76,15 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:30000,skip:!
       await evaluate("document.getElementById('undo').click();true");
       await waitFor(()=>evaluate("document.querySelectorAll('#tracks .clip').length === 1"));
       await evaluate("document.querySelector('#tracks .clip').click();true");
+      await evaluate("document.getElementById('layer-effects-open').click();document.getElementById('layer-time').value='0';document.getElementById('layer-time').dispatchEvent(new Event('input'));document.getElementById('layer-blur').value='20';document.getElementById('layer-blur').dispatchEvent(new Event('input'));document.getElementById('layer-key-add').click();document.getElementById('layer-time').value='1000';document.getElementById('layer-time').dispatchEvent(new Event('input'));document.getElementById('layer-blur').value='80';document.getElementById('layer-blur').dispatchEvent(new Event('input'));true");
+      assert.equal(await evaluate("document.querySelectorAll('#layer-key-list .layer-key-row').length"),2);
+      await waitFor(()=>evaluate("document.querySelector('#preview-layers video')?.style.filter.includes('layer-effect-')"));
+      await evaluate("document.getElementById('layer-save').click();true");
+      await waitFor(()=>evaluate("!document.getElementById('layer-effects-dialog').open"));
+      await evaluate("document.getElementById('layer-effects-open').click();true");
+      assert.equal(await evaluate("document.querySelectorAll('#layer-key-list .layer-key-row').length"),2);
+      await evaluate("document.getElementById('layer-reset').click();document.getElementById('layer-save').click();true");
+      await waitFor(()=>evaluate("!document.getElementById('layer-effects-dialog').open"));
       await evaluate("document.getElementById('hsl-open').click();document.getElementById('hsl-hue').value='120';document.getElementById('hsl-hue').dispatchEvent(new Event('input'));true");
       await waitFor(()=>evaluate("document.querySelector('#preview-layers canvas') !== null"));
       await evaluate("document.getElementById('hsl-save').click();true");
