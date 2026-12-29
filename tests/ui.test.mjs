@@ -312,6 +312,18 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:240000,skip:
       await waitFor(()=>evaluate("document.getElementById('status').textContent==='Proyecto abierto' && document.querySelectorAll('#tracks .clip').length===1"));
       await evaluate("delete window.confirm;true");
       await evaluate("document.querySelector('#tracks .clip').click();true");
+      await evaluate("document.getElementById('volume-graph-open').click();document.getElementById('volume-graph-preset').value='both';document.getElementById('volume-graph-preset').dispatchEvent(new Event('change'));true");
+      assert.equal(await evaluate("document.getElementById('volume-graph-dialog').open && document.querySelectorAll('#volume-graph-svg .volume-point').length>=3"),true);
+      await waitFor(()=>evaluate("!!document.querySelector('#volume-graph-svg .volume-wave')"));
+      const point=await evaluate("(()=>{const p=document.querySelector('#volume-graph-svg [data-index=\"1\"]');p.scrollIntoView({block:'center'});const r=p.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()");
+      await send('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',clickCount:1,...point});
+      await send('Input.dispatchMouseEvent',{type:'mouseMoved',button:'left',buttons:1,x:point.x,y:point.y+15});
+      await send('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',clickCount:1,x:point.x,y:point.y+15});
+      assert.ok(Number(await evaluate("document.getElementById('volume-graph-value').value"))<100);
+      await evaluate("document.getElementById('volume-graph-point').value='1';document.getElementById('volume-graph-point').dispatchEvent(new Event('change'));document.getElementById('volume-graph-value').value='75';document.getElementById('volume-graph-value').dispatchEvent(new Event('change'));document.getElementById('volume-graph-save').click();true");
+      await waitFor(()=>evaluate("!document.getElementById('volume-graph-dialog').open"));
+      await evaluate("document.getElementById('undo').click();true");
+      await waitFor(()=>evaluate("(async()=>{const {token}=await (await fetch('/api/session')).json(),p=await (await fetch('/api/state',{headers:{'x-bloodcut-token':token}})).json();return !p.clips[0].volumeKeyframes?.length})()"));
       await evaluate("document.getElementById('color-lut-open').click();document.getElementById('color-lut-select').value='builtin-amber';document.getElementById('color-lut-select').dispatchEvent(new Event('change'));document.getElementById('color-lut-strength').value='50';document.getElementById('color-lut-strength').dispatchEvent(new Event('input'));true");
       assert.equal(await evaluate("document.getElementById('color-lut-dialog').open && document.getElementById('color-lut-value').textContent==='50%'"),true);
       await evaluate("document.getElementById('color-lut-save').click();true");

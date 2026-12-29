@@ -11,6 +11,8 @@ import {canvases} from './public/canvas-formats.js';
 import {attributeGroups} from './public/clip-attributes.js';
 import {videoRates,gifRates,videoCodecs,audioBitrates} from './public/export-settings.js';
 import {rampPresets,presetRamp} from './public/speed-ramp.js';
+import {envelopePreset} from './public/volume-envelope.js';
+import {duration} from './public/editing.js';
 const root=path.dirname(fileURLToPath(import.meta.url));
 const version=JSON.parse(fs.readFileSync(path.join(root,'package.json'),'utf8')).version;
 const base='http://127.0.0.1:'+(process.env.BLOODCUT_PORT||4317);
@@ -84,6 +86,10 @@ const titlePhase=schema({type:{type:'string',enum:['none','fade','up','down','le
 const titleMotionFields={animation:{type:'string',enum:['none','fade','rise','slide']},animationMs:{type:'integer',minimum:100,maximum:5000},
   motion:{anyOf:[{type:'null'},schema({enter:titlePhase,exit:titlePhase},['enter','exit'])]}};
 const tools=[
+  ['volume_envelope_apply','Aplicar un preajuste de volumen animado al clip',schema({
+    clipId:str,preset:{type:'string',enum:['in','out','both','dip']},
+    fadeMs:{type:'integer',minimum:1,maximum:600000},depth:{type:'integer',minimum:0,maximum:100},...rev
+  },['clipId','preset'])],
   ['color_lut_list','Listar looks de color y su uso en el proyecto',schema()],
   ['color_lut_import','Importar un archivo RGB 3D .cube autorizado al proyecto',schema({file:str,name:str,...rev},['file'])],
   ['color_lut_apply','Aplicar o quitar un look de color de un clip',schema({
@@ -287,6 +293,12 @@ async function relinkFile(a) {
 }
 async function call(name,a={}) {
   const t=tools.find(x=>x[0]===name);if(!t)throw Error('Herramienta desconocida');validate(t,a);
+  if(name==='volume_envelope_apply'){
+    const project=await api('/api/state'),clip=project.clips.find(c=>c.id===a.clipId);
+    if(!clip)throw Error('Clip inexistente');
+    const keyframes=envelopePreset(a.preset,duration(clip),clip.volumePct??100,a.fadeMs??1000,a.depth??25);
+    return api('/api/command','POST',{type:'setVolumeKeyframes',clipId:clip.id,keyframes,expectedRevision:a.expectedRevision??project.revision});
+  }
   if(name==='color_lut_list')return api('/api/color-luts');
   if(name==='color_lut_import'||name==='color_lut_delete'){
     const expectedRevision=a.expectedRevision??(await api('/api/state')).revision;

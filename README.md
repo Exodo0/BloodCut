@@ -1,6 +1,10 @@
 # BloodCut
 
-Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.61 incorpora una biblioteca de looks de color con importación de LUT 3D.
+<p align="center">
+  <img src="assets/blood-moon-hero.png" alt="Luna de sangre atravesada por un corte diagonal luminoso" width="900">
+</p>
+
+Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.62 incorpora una gráfica de volumen con forma de onda y escucha previa.
 
 ## Funciones
 
@@ -142,6 +146,8 @@ El botón ◇ activa el magnetismo y cierra los huecos existentes de esa pista. 
 En el inspector, abre **Corrección de color → Color selectivo HSL**. Los cambios se previsualizan al ajustar cada gama. Codex puede modificar una gama con `clip_settings`, por ejemplo `{"hsl":{"red":{"hue":20}}}` dentro de `settings`. Los ajustes parciales conservan las demás gamas.
 
 **Biblioteca de looks.** Selecciona un clip de video y abre **Biblioteca de looks** en el inspector. Elige uno de los cuatro estilos incluidos o importa un archivo `.cube` RGB 3D de 2 a 33 puntos por eje, con dominio 0–1. Ajusta la intensidad y activa **Ver origen sin look** para comparar. Los proyectos guardan hasta ocho looks importados. Para eliminar uno, quítalo primero de los clips que lo usan. Codex dispone de `color_lut_list`, `color_lut_import`, `color_lut_apply` y `color_lut_delete`. La importación por MCP usa las carpetas autorizadas para medios.
+
+**Gráfica de volumen.** Selecciona un clip con audio y abre **Editar gráfica de volumen**. Arrastra los puntos, pulsa la gráfica para añadir otros o introduce tiempos y niveles. Los preajustes permiten crear entradas, salidas y reducciones de volumen. **Escuchar clip** reproduce los cambios antes de aplicarlos. Cancelar descarta el borrador. La forma de onda sigue el recorte y la velocidad del clip. MCP ofrece `volume_envelope_apply` y `clip_volume_keyframes`.
 
 En **Máscara**, elige **Bézier animable** y abre el editor. Selecciona un punto para crear o arrastrar sus tangentes. Añade claves en distintos tiempos y ajusta su contorno, suavizado e interpolación. Dividir o quitar puntos modifica la topología de todas las claves. Codex puede usar `maskBezier` y `maskKeyframes` mediante `clip_settings`. La exportación genera las máscaras animadas localmente.
 

@@ -1,5 +1,36 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
-  <rect width="256" height="256" rx="52" fill="#17141d"/>
-  <path fill="#ff625e" fill-rule="evenodd" d="M61 48H150C179 48 196 65 196 88C196 101 189 111 177 119L61 141V48ZM94 78V111L145 101C157 99 162 94 162 87C162 80 156 78 145 78H94Z"/>
-  <path fill="#ff625e" fill-rule="evenodd" d="M61 152L177 130C195 136 205 149 205 167C205 192 185 208 152 208H61V152ZM94 167V179H151C165 179 172 174 172 166C172 159 166 156 157 155L94 167Z"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-labelledby="title">
+  <title id="title">BloodCut — luna de sangre</title>
+  <defs>
+    <radialGradient id="moon" cx="68%" cy="25%" r="83%">
+      <stop stop-color="#ff755c"/>
+      <stop offset=".38" stop-color="#d92d30"/>
+      <stop offset=".75" stop-color="#8d1725"/>
+      <stop offset="1" stop-color="#4c101d"/>
+    </radialGradient>
+    <clipPath id="disc"><circle cx="128" cy="126" r="91"/></clipPath>
+    <clipPath id="cut"><path d="M0 0H256V146L0 198ZM0 204L256 152V256H0Z"/></clipPath>
+  </defs>
+  <rect x="2" y="2" width="252" height="252" rx="52" fill="#101116" stroke="#34252c" stroke-width="2"/>
+  <g clip-path="url(#cut)">
+    <g clip-path="url(#disc)">
+      <circle cx="128" cy="126" r="91" fill="url(#moon)"/>
+      <g fill="#511326" opacity=".32">
+        <path d="M48 99Q71 69 93 80T123 106Q108 122 92 120T69 143L44 135Z"/>
+        <path d="M122 64Q150 46 175 63L188 81 172 98 150 91 132 104 117 91Z"/>
+        <path d="M104 142Q125 117 144 131L163 145 146 165 119 178 94 170Z"/>
+        <path d="M158 176L181 154 205 151 214 176 186 198Z"/>
+      </g>
+      <g fill="none" stroke="#ff9270" opacity=".46">
+        <circle cx="157" cy="76" r="8" stroke-width="2.5"/>
+        <circle cx="87" cy="102" r="11" stroke-width="2"/>
+        <circle cx="121" cy="123" r="5" stroke-width="2"/>
+        <circle cx="172" cy="118" r="12" stroke-width="2"/>
+        <circle cx="99" cy="164" r="7" stroke-width="2"/>
+        <circle cx="146" cy="187" r="9" stroke-width="2"/>
+        <circle cx="191" cy="92" r="4" stroke-width="2"/>
+        <circle cx="67" cy="129" r="4" stroke-width="2"/>
+      </g>
+    </g>
+  </g>
+  <path d="M26 192L230 150" fill="none" stroke="#ff594d" stroke-width="2.5" stroke-linecap="round"/>
 </svg>

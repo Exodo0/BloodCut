@@ -48,6 +48,7 @@ import {setupBeatEditor} from './beat-editor.js';
 import {setupSplitLayoutEditor} from './split-layout-editor.js';
 import {setupTextStyleEditor} from './text-style-editor.js';
 import {setupAudioMixEditor} from './audio-mix-editor.js';
+import {setupVolumeEnvelope} from './volume-envelope-editor.js';
 import {setupSourceEditor} from './source-editor.js';
 import {setupSubjectEditor} from './subject-editor.js';
 import {setupProxies} from './proxy-client.js';
@@ -87,6 +88,7 @@ let layerPreview=null;
 let adjustmentDraft=null,openAdjustment=null,censorEditor=null;
 const adjustmentOverlays=new Map();
 let audioMixPreview=null;
+let volumePreview=null,volumeGraphUpdate=null;
 let visualEditor=null,visualDraft=null,visualTitleId=null;
 const clipHsl=c=>hslPreview?.id===c.id?hslPreview.settings:c.hsl;
 const lutOptions=c=>({lut:resolveLut(c.lutId,project?.colorLuts||[]),lutStrength:c.lutStrength??100});
@@ -792,6 +794,7 @@ function renderInspector() {
 }
 function syncMedia() {
   if (!project) return;
+  volumeGraphUpdate?.();
   indexProject();
   const track = c => trackIndex.get(c.trackId);
   const audioTracks=trackMixer?.tracksForPreview(project.tracks)||project.tracks;
@@ -936,7 +939,8 @@ function syncMedia() {
   const wanted = new Set();
   for (const c of active) {
     const audioTrack=audioTrackIndex.get(c.trackId);
-    if (!media(c.mediaId)?.hasAudio || media(c.mediaId)?.offline || c.muted || !trackAudible(audioTrack,solo) || (!c.volumeKeyframes?.length&&c.volumePct===0)) continue;
+    const volume=volumePreview?.id===c.id?{...c,...volumePreview.settings}:c;
+    if (!media(c.mediaId)?.hasAudio || media(c.mediaId)?.offline || c.muted || !trackAudible(audioTrack,solo) || (!volume.volumeKeyframes?.length&&volume.volumePct===0)) continue;
     wanted.add(c.id);
     const audioUrl=proxyController.url(c.mediaId);
     if (!audio.has(c.id)) {
@@ -951,7 +955,7 @@ function syncMedia() {
     entry.chain?.updateTrack(trackAudio(audioTrack).pan);
     if(entry.url!==audioUrl){entry.url=audioUrl;a.src=audioUrl;}
     const source=timeToSource(c,elapsed),target=(source+c.inMs)/1000;
-    const level=volumeAt(c,elapsed)/100*duckAt(c,elapsed)*Math.pow(10,(c.gainDb||0)/20)*trackGain(audioTrack)*fadeLevel(c,elapsed,true);
+    const level=volumeAt(volume,elapsed)/100*duckAt(c,elapsed)*Math.pow(10,(c.gainDb||0)/20)*trackGain(audioTrack)*fadeLevel(c,elapsed,true);
     if(gain)gain.gain.value=level;else a.volume=Math.min(1,level);
     const rate=rateAtSource(c,source);if(Math.abs(a.playbackRate-rate)>.001)a.playbackRate=rate;
     if (Math.abs(a.currentTime-target) > (playing ? .15 : .002)) {try {a.currentTime=target;} catch {}}
@@ -1015,7 +1019,7 @@ function tick(now) {
   playbackMetrics.frame(now-lastTick);
   if(now-playbackMetrics.lastQuality>=500)playbackMetrics.sampleVideos([...videos.values()].map(e=>e.video),now);
   position += Math.min(100,now-lastTick); lastTick=now;
-  const mixClip=$('audio-mix-dialog').open&&project?.clips.find(c=>c.id===selected);
+  const mixClip=($('audio-mix-dialog').open||$('volume-graph-dialog').open)&&project?.clips.find(c=>c.id===selected);
   if(mixClip&&!recording&&position>=mixClip.startMs+duration(mixClip)){position=mixClip.startMs;stop();return;}
   if (!recording&&position >= total()) {position=total(); stop(); return;}
   syncMedia();
@@ -1232,6 +1236,17 @@ setupAudioMixEditor({getClip:()=>project?.clips.find(c=>c.id===selected),getPosi
   play:()=>{if(playing){stop();return false;}const c=project?.clips.find(x=>x.id===selected);if(!c)return false;
     seek(c.startMs);$('play').click();return playing;},
   stop,save:(id,settings)=>command('setClipSettings',{clipId:id,settings})});
+volumeGraphUpdate=setupVolumeEnvelope({getClip:()=>project?.clips.find(c=>c.id===selected),getMedia:c=>media(c.mediaId),
+  getPosition:()=>position,seekTo:ms=>{stop();seek(ms);},isPlaying:()=>playing,
+  preview:(id,settings)=>{volumePreview=id?{id,settings}:null;syncMedia();},
+  loadWave:m=>{
+    if(!m?.hasAudio||m.offline)return null;
+    if(!waveforms.has(m.id))waveforms.set(m.id,api('/api/waveform/'+m.id).catch(()=>null));
+    return waveforms.get(m.id);
+  },
+  play:()=>{if(playing){stop();return false;}const c=project?.clips.find(x=>x.id===selected);if(!c)return false;
+    seek(c.startMs);$('play').click();return playing;},
+  stop,save:(clipId,keyframes)=>command('setVolumeKeyframes',{clipId,keyframes})});
 setupHslEditor({getClip:()=>project?.clips.find(c=>c.id===selected),preview:(id,settings)=>{hslPreview=id?{id,settings}:null;syncMedia();},
   save:(id,hsl)=>command('setClipSettings',{clipId:id,settings:{hsl}})});
 const proxyController=setupProxies({api,report:status,onChange:()=>{if(project){renderMedia();syncMedia();}}});

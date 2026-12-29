@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>BloodCut · Editor de video</title>
-  <link rel="icon" href="/assets/favicon.svg">
+  <link rel="icon" type="image/png" href="/assets/bloodcut-icon.png">
   <link rel="stylesheet" href="/style.css">
   <style>[hidden] { display:none !important }</style>
   <script type="module" src="/app.js"></script>
@@ -12,7 +12,7 @@
 <body>
 <main class="app-shell">
   <header class="topbar">
-    <div class="brand"><img src="/assets/bloodcut-icon.svg" alt="">BloodCut</div>
+    <div class="brand"><img src="/assets/bloodcut-icon.png" alt="">BloodCut</div>
     <span class="muted" id="revision">Proyecto local</span>
     <input id="project-file" type="file" accept=".json,.bloodcut" hidden>
     <button id="new-project">Nuevo</button>
@@ -168,6 +168,7 @@
       </form>
       <form id="volume-key-form" class="inspector-fields" hidden style="margin-top:12px">
         <h3 class="panel-title">Volumen animado</h3>
+        <button type="button" id="volume-graph-open">Editar gráfica de volumen</button>
         <label>Tiempo en clip (s)<input id="volume-key-time" type="number" min="0" step=".001" value="0" required></label>
         <label>Volumen (%)<input id="volume-key-pct" type="number" min="0" max="200" value="100" required></label>
         <button type="button" id="volume-key-playhead">Usar cursor</button>
@@ -903,7 +904,7 @@
   <div class="dialog-actions"><button id="source-crop-reset" type="button">Restablecer</button><button id="source-crop-close" type="button">Cancelar</button><button id="source-crop-save" type="button" class="primary">Aplicar recorte</button></div>
 </dialog>
 <dialog id="welcome-dialog" aria-labelledby="welcome-heading">
-  <div class="welcome-brand"><img src="/assets/bloodcut-icon.svg" alt=""><span>BloodCut</span></div>
+  <div class="welcome-brand"><img src="/assets/bloodcut-icon.png" alt=""><span>BloodCut</span></div>
   <h2 id="welcome-heading">Bienvenido a BloodCut</h2>
   <p class="muted">Tu espacio local para montar, ajustar y exportar video.</p>
   <ol class="welcome-steps">
@@ -913,6 +914,27 @@
   </ol>
   <p class="muted">Puedes volver a esta guía desde la barra superior. Codex también puede controlar el editor mediante MCP.</p>
   <div class="dialog-actions"><button id="welcome-close" type="button">Empezar a editar</button><button id="welcome-import" type="button" class="primary">Importar medios</button></div>
+</dialog>
+<dialog id="volume-graph-dialog" aria-labelledby="volume-graph-heading">
+  <h2 id="volume-graph-heading" class="panel-title">Gráfica de volumen</h2>
+  <p class="muted">Arrastra los puntos para ajustar el nivel. Pulsa la gráfica para añadir un punto.</p>
+  <svg id="volume-graph-svg" viewBox="0 0 600 222" tabindex="0" role="group" aria-label="Gráfica editable de volumen"></svg>
+  <div class="volume-graph-fields">
+    <label>Punto<select id="volume-graph-point"></select></label>
+    <label>Tiempo (s)<input id="volume-graph-time" type="number" min="0" step=".001"></label>
+    <label>Volumen (%)<input id="volume-graph-value" type="number" min="0" max="200" step="1"></label>
+  </div>
+  <div class="dialog-actions"><button id="volume-graph-add" type="button">Añadir en cursor</button><button id="volume-graph-remove" type="button">Quitar punto</button><button id="volume-graph-clear" type="button">Nivel fijo</button></div>
+  <div class="volume-graph-fields">
+    <label>Preajuste<select id="volume-graph-preset">
+      <option value="custom">Personalizado</option><option value="in">Entrada gradual</option>
+      <option value="out">Salida gradual</option><option value="both">Entrada y salida</option>
+      <option value="dip">Bajar y recuperar</option>
+    </select></label>
+    <label>Rampa (s)<input id="volume-graph-fade" type="number" min=".001" step=".001" value="1"></label>
+    <label>Nivel reducido (%)<input id="volume-graph-depth" type="number" min="0" max="100" step="1" value="25"></label>
+  </div>
+  <div class="dialog-actions"><button id="volume-graph-play" type="button">Escuchar clip</button><button id="volume-graph-close" type="button">Cancelar</button><button id="volume-graph-save" type="button" class="primary">Aplicar volumen</button></div>
 </dialog>
 <dialog id="color-lut-dialog" aria-labelledby="color-lut-heading">
   <h2 id="color-lut-heading" class="panel-title">Biblioteca de looks</h2>

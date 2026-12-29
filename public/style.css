@@ -452,3 +452,14 @@ button.polygon-handle[aria-pressed="true"] { background: #7656dc; outline: 2px s
 .color-lut-preview { background: #101115; border-radius: 8px; overflow: hidden; }
 .color-lut-preview canvas { display: block; width: 100%; height: auto; }
 #color-lut-dialog .dialog-actions { margin-top: 12px; flex-wrap: wrap; }
+#volume-graph-dialog { width: min(680px, calc(100% - 36px)); max-height: 90vh; overflow: auto; }
+#volume-graph-svg { display: block; width: 100%; background: var(--raised); border-radius: 8px; touch-action: none; }
+#volume-graph-svg .volume-wave { fill: #7594b340; }
+#volume-graph-svg .volume-grid { stroke: var(--line); stroke-width: 1; }
+#volume-graph-svg .volume-label { fill: var(--muted); font-size: 11px; pointer-events: none; }
+#volume-graph-svg .volume-line { fill: none; stroke: var(--accent); stroke-width: 2.5; pointer-events: none; }
+#volume-graph-svg .volume-cursor { stroke: #f4f2f0; stroke-width: 1; stroke-dasharray: 3 3; pointer-events: none; }
+#volume-graph-svg .volume-point { fill: #ffbd70; stroke: var(--bg); stroke-width: 1.5; cursor: move; }
+#volume-graph-svg .volume-point.active { fill: white; stroke: var(--accent); stroke-width: 2; }
+.volume-graph-fields { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; margin: 14px 0; }
+#volume-graph-dialog .dialog-actions { margin-top: 12px; flex-wrap: wrap; }

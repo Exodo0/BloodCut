@@ -200,6 +200,12 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     const addedVideo=await fetch(base+'/api/command',{method:'POST',headers:{...headers,'content-type':'application/json'},
       body:JSON.stringify({type:'addClip',clip:{id:'av',mediaId:medium.id,trackId:'video-1',startMs:0,inMs:0,outMs:1000}})});
     assert.equal(addedVideo.status,200);
+    assert.ok(list.result.tools.some(t=>t.name==='volume_envelope_apply'));
+    const envelope=await rpc('tools/call',{name:'volume_envelope_apply',arguments:{clipId:'av',preset:'both',fadeMs:200}});
+    assert.ok(!envelope.result.isError,JSON.stringify(envelope));
+    assert.deepEqual(JSON.parse(envelope.result.content[0].text).clips.find(c=>c.id==='av').volumeKeyframes,
+      [{timeMs:0,volumePct:0},{timeMs:200,volumePct:100},{timeMs:800,volumePct:100},{timeMs:1000,volumePct:0}]);
+    await rpc('tools/call',{name:'clip_volume_keyframes',arguments:{clipId:'av',keyframes:[]}});
     for(const name of ['color_lut_list','color_lut_import','color_lut_apply','color_lut_delete'])assert.ok(list.result.tools.some(t=>t.name===name));
     const lutList=await rpc('tools/call',{name:'color_lut_list',arguments:{}});
     assert.ok(JSON.parse(lutList.result.content[0].text).some(l=>l.id==='builtin-amber'&&l.builtin));
