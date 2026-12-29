@@ -849,6 +849,43 @@ test('Desenfoque y nitidez animados se exportan y conservan claves al dividir', 
   }finally{await cleanup(s,dir);}
 });
 
+test('Viñeta y grano animados modifican la exportación y el grano cambia entre fotogramas', {timeout:120000,skip:!fsSync.existsSync(engine)},async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-grain-'));let s;
+  try {
+    const ffmpeg=process.env.FFMPEG||'ffmpeg',file=path.join(dir,'gray.png');
+    await exec(ffmpeg,['-v','error','-f','lavfi','-i','color=gray:s=160x160','-frames:v','1','-threads','1',file]);
+    s=await startServer(dir);
+    const imported=await fetch(s.url+'/api/import?name=gray.png',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(file)});
+    assert.equal(imported.status,200);const m=await imported.json();
+    const cmd=async c=>{const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
+    await cmd({type:'setCanvas',canvas:'square'});
+    await cmd({type:'addClip',clip:{id:'a',mediaId:m.id,trackId:'video-1',startMs:0,inMs:0,outMs:2000}});
+    await cmd({type:'setClipSettings',clipId:'a',settings:{layerEffectKeys:[
+      {timeMs:0,blur:0,sharpen:0,vignette:0,grain:0},{timeMs:1000,blur:0,sharpen:0,vignette:100,grain:100}]}});
+    const start=await request(s,'/api/export',{resolution:720,fps:24,quality:'small'});assert.equal(start.status,200,JSON.stringify(start.value));
+    let job;for(let i=0;i<1200;i++){job=(await request(s,'/api/jobs/'+start.value.id)).value;if(job.status!=='running')break;await delay(100);}
+    assert.equal(job.status,'complete',job.error);const out=path.join(dir,'effects.mp4');
+    await fs.writeFile(out,Buffer.from(await (await fetch(s.url+job.download)).arrayBuffer()));
+    const sample=async(t,x,y)=>(await exec(ffmpeg,['-v','error','-ss',String(t),'-i',out,'-frames:v','1','-vf','crop=32:32:'+x+':'+y+',format=gray','-f','rawvideo','pipe:1'],{encoding:'buffer'})).stdout;
+    const stats=p=>{const mean=[...p].reduce((a,b)=>a+b,0)/p.length;return {mean,sd:Math.sqrt([...p].reduce((a,b)=>a+(b-mean)**2,0)/p.length)};};
+    const base=stats(await sample(0,344,344)),center=stats(await sample(.75,344,344)),corner=stats(await sample(.75,16,16));
+    assert.ok(center.mean>corner.mean+20,JSON.stringify({center,corner}));
+    assert.ok(center.sd>base.sd+1,JSON.stringify({base,center}));
+    const next=await sample(.875,344,344),prior=await sample(.75,344,344);
+    assert.ok([...next].some((v,i)=>Math.abs(v-prior[i])>2),'El grano cambia con el tiempo');
+    await cmd({type:'setClipSettings',clipId:'a',settings:{layerEffectKeys:[]}});
+    const sticker=await cmd({type:'addSticker',stickerId:'arrow',startMs:0,durationMs:1000});
+    const graphic=sticker.clips.find(c=>c.id!=='a');
+    await cmd({type:'setClipSettings',clipId:graphic.id,settings:{layerEffects:{blur:30,sharpen:40,vignette:80,grain:60}}});
+    const combined=await request(s,'/api/export',{resolution:720,fps:24,quality:'small'});assert.equal(combined.status,200);
+    for(let i=0;i<1200;i++){job= (await request(s,'/api/jobs/'+combined.value.id)).value;if(job.status!=='running')break;await delay(100);}
+    assert.equal(job.status,'complete',job.error);
+    await fs.writeFile(out,Buffer.from(await (await fetch(s.url+job.download)).arrayBuffer()));
+    const transparent=stats(await sample(.75,16,16));
+    assert.ok(Math.abs(transparent.mean-base.mean)<8,'Los efectos conservan el alfa del gráfico '+JSON.stringify(transparent));
+  }finally{await cleanup(s,dir);}
+});
+
 test('Seguimiento guiado local usa el sujeto elegido y guarda referencias reutilizables', {timeout:120000,skip:!fsSync.existsSync(engine)},async()=>{
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-subject-'));let s;
   try {

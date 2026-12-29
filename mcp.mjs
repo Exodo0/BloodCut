@@ -41,7 +41,7 @@ const bezierPoints={type:'array',minItems:3,maxItems:16,items:bezierPoint};
 const maskKey=schema({timeMs:num,points:bezierPoints,feather:{type:'integer',minimum:0,maximum:100},
   easing:{type:'string',enum:['linear','easeIn','easeOut','easeInOut']},easeFrom:{type:'number',minimum:0,maximum:1},easeTo:{type:'number',minimum:0,maximum:1}},['timeMs','points','feather']);
 const effectAmount={type:'integer',minimum:0,maximum:100};
-const effectFields={blur:effectAmount,sharpen:effectAmount};
+const effectFields={blur:effectAmount,sharpen:effectAmount,vignette:effectAmount,grain:effectAmount};
 const effectKey=schema({timeMs:num,...effectFields,easing:{type:'string',enum:['linear','easeIn','easeOut','easeInOut']},
   easeFrom:{type:'number',minimum:0,maximum:1},easeTo:{type:'number',minimum:0,maximum:1}},['timeMs','blur','sharpen']);
 const colorCurvePoints={type:'array',minItems:2,maxItems:8,items:{type:'object',properties:{x:{type:'integer',minimum:0,maximum:255},y:{type:'integer',minimum:0,maximum:255}},required:['x','y'],additionalProperties:false}};

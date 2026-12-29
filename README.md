@@ -1,6 +1,6 @@
 # BloodCut
 
-Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.13 incorpora desenfoque y nitidez animables por capa.
+Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.14 incorpora viñeta y grano animables por capa.
 
 ## Funciones
 
@@ -23,7 +23,7 @@ Editor de video local para Windows x64, con interfaz de escritorio WebView2, mot
 - Activar pistas magnéticas para insertar, mover, recortar y eliminar clips desplazando los cortes siguientes. La guía de arrastre muestra el punto de inserción.
 - Ajustar tono, saturación y luminancia en ocho gamas de color, con vista previa y exportación local.
 - Dibujar máscaras Bézier con tangentes, suavizado y fotogramas clave. Los recortes y cambios de velocidad conservan la animación.
-- Animar desenfoque y nitidez con fotogramas clave e interpolación. Los efectos se aplican en el visor y en la exportación.
+- Animar desenfoque, nitidez, viñeta y grano con fotogramas clave e interpolación. Los efectos se aplican en el visor y en la exportación.
 - Consultar y editar el proyecto compartido mediante MCP por stdio.
 
 La transcripción automática local queda para una fase posterior. El reencuadre detecta movimiento y puede seguir elementos ajenos al sujeto deseado. La cobertura y las fases pendientes están en [la revisión de funciones](PARITY.md).
@@ -44,7 +44,7 @@ En el inspector, abre **Corrección de color → Color selectivo HSL**. Los camb
 
 En **Máscara**, elige **Bézier animable** y abre el editor. Selecciona un punto para crear o arrastrar sus tangentes. Añade claves en distintos tiempos y ajusta su contorno, suavizado e interpolación. Dividir o quitar puntos modifica la topología de todas las claves. Codex puede usar `maskBezier` y `maskKeyframes` mediante `clip_settings`. La exportación genera las máscaras animadas localmente.
 
-En **Desenfoque y nitidez animables**, ajusta las intensidades y añade un fotograma en el tiempo deseado. Al mover el tiempo y cambiar la intensidad se crea otra clave. Codex puede editar `layerEffects` y `layerEffectKeys` con `clip_settings`.
+En **Efectos de capa animables**, ajusta las intensidades y añade un fotograma en el tiempo deseado. Al mover el tiempo y cambiar la intensidad se crea otra clave. Codex puede editar `layerEffects` y `layerEffectKeys` con `clip_settings`. El visor aproxima la textura del grano de la exportación.
 
 Usa Ctrl o Mayús al pulsar un clip para añadirlo o quitarlo de la selección. Ctrl+A selecciona los clips de pistas desbloqueadas y Escape limpia la selección. Arrastra un clip seleccionado para mover el grupo conservando las distancias. El desplazamiento entre pistas requiere tipos compatibles.
 

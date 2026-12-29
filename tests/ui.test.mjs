@@ -14,7 +14,7 @@ const edge=process.env.BLOODCUT_EDGE || 'C:\\Program Files (x86)\\Microsoft\\Edg
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function port(){const s=net.createServer();await new Promise(r=>s.listen(0,'127.0.0.1',r));const p=s.address().port;await new Promise(r=>s.close(r));return p;}
 async function waitFor(fn){for(let i=0;i<150;i++){try{const v=await fn();if(v)return v;}catch{}await sleep(100);}throw Error('Timeout');}
-test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:30000,skip:!fsSync.existsSync(edge)||typeof WebSocket==='undefined'},async()=>{
+test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:60000,skip:!fsSync.existsSync(edge)||typeof WebSocket==='undefined'},async()=>{
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-ui-')),p=await port(),debug=await port();
   const server=spawn(process.execPath,['server.mjs'],{cwd:root,env:{...process.env,BLOODCUT_DATA:dir,BLOODCUT_PORT:String(p)},stdio:'ignore',windowsHide:true});
   let browser,ws;
@@ -76,8 +76,29 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:30000,skip:!
       await evaluate("document.getElementById('undo').click();true");
       await waitFor(()=>evaluate("document.querySelectorAll('#tracks .clip').length === 1"));
       await evaluate("document.querySelector('#tracks .clip').click();true");
+      await evaluate("document.getElementById('layer-effects-open').click();true");
+      await waitFor(()=>evaluate("document.querySelector('#preview-layers video')?.readyState >= 2"));
+      await evaluate("document.getElementById('layer-effects-dialog').style.visibility='hidden';document.querySelector('.preview-frame').scrollIntoView({block:'center'});true");
+      await sleep(250);
+      const capturePreview=async name=>{
+        const rect=await evaluate("(()=>{const r=document.getElementById('preview-layers').getBoundingClientRect();return {x:r.x+scrollX,y:r.y+scrollY,width:r.width,height:r.height,scale:1}})()");
+        const shot=await send('Page.captureScreenshot',{format:'png',clip:rect});
+        const png=path.join(dir,name+'.png');await fs.writeFile(png,Buffer.from(shot.data,'base64'));
+        return (await exec(process.env.FFMPEG||'ffmpeg',['-v','error','-i',png,'-vf','scale=80:80,format=rgb24','-frames:v','1','-f','rawvideo','pipe:1'],{encoding:'buffer'})).stdout;
+      };
+      const plain=await capturePreview('plain');
+      await evaluate("document.getElementById('layer-vignette').value='100';document.getElementById('layer-vignette').dispatchEvent(new Event('input'));true");
+      await sleep(250);
+      const vignette=await capturePreview('vignette');
+      const redAt=(p,x,y)=>p[(y*80+x)*3];
+      assert.ok(redAt(plain,8,40)>redAt(vignette,8,40)+15,'La viñeta oscurece el borde en el visor '+[redAt(plain,8,40),redAt(vignette,8,40),redAt(plain,40,40),redAt(vignette,40,40)]);
+      await evaluate("document.getElementById('layer-effects-dialog').style.visibility='';document.getElementById('layer-close').click();window.scrollTo(0,0);true");
+      await send('Page.bringToFront');
       await evaluate("document.getElementById('layer-effects-open').click();document.getElementById('layer-time').value='0';document.getElementById('layer-time').dispatchEvent(new Event('input'));document.getElementById('layer-blur').value='20';document.getElementById('layer-blur').dispatchEvent(new Event('input'));document.getElementById('layer-key-add').click();document.getElementById('layer-time').value='1000';document.getElementById('layer-time').dispatchEvent(new Event('input'));document.getElementById('layer-blur').value='80';document.getElementById('layer-blur').dispatchEvent(new Event('input'));true");
       assert.equal(await evaluate("document.querySelectorAll('#layer-key-list .layer-key-row').length"),2);
+      await evaluate("document.getElementById('layer-vignette').value='70';document.getElementById('layer-vignette').dispatchEvent(new Event('input'));document.getElementById('layer-grain').value='40';document.getElementById('layer-grain').dispatchEvent(new Event('input'));true");
+      await waitFor(()=>evaluate("!!document.querySelector('[result=graynoise]') && !!document.querySelector('[result=gradient][href^=\"data:image/svg+xml\"]')"));
+      assert.equal(await evaluate("document.getElementById('layer-grain-value').textContent"),'40 %');
       await waitFor(()=>evaluate("document.querySelector('#preview-layers video')?.style.filter.includes('layer-effect-')"));
       await evaluate("document.getElementById('layer-save').click();true");
       await waitFor(()=>evaluate("!document.getElementById('layer-effects-dialog').open"));

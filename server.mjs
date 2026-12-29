@@ -918,7 +918,8 @@ async function exportVideo(options={}) {
       vf+=',format=yuva420p';
       for(const effect of effectPasses(settings)) {
         const tag=effect+n,expr='('+effectExpression(settings,effect)+')/100';
-        const filter=effect==='blur'?'gblur=sigma='+Math.max(.01,Math.min(width,height)*.012)+':steps=3:planes=7':'unsharp=5:5:1.5:5:5:1.5';
+        const filter=effect==='blur'?'gblur=sigma='+Math.max(.01,Math.min(width,height)*.012)+':steps=3:planes=7':
+          effect==='sharpen'?'unsharp=5:5:1.5:5:5:1.5':effect==='vignette'?'vignette=angle=PI/4':'noise=c0s=40:c0f=t+u';
         filters.push(vf+',split=2[original'+tag+'][effect'+tag+']');
         filters.push('[effect'+tag+']'+filter+',format=yuva420p[filtered'+tag+']');
         const mix="A+(B-A)*("+expr+")";
@@ -1063,6 +1064,7 @@ async function exportVideo(options={}) {
   }
   args.push('-t',String(totalDuration));
   if(!audioOnly)args.push('-r',String(fps),'-c:v','libx264','-preset','veryfast','-crf',String({small:28,balanced:23,high:18}[quality]),'-pix_fmt','yuv420p','-movflags','+faststart');
+  if(!audioOnly&&snapshot.clips.some(c=>effectPasses(c).includes('grain')))args.push('-tune','grain');
   if(format==='mp3')args.push('-b:a',quality==='high'?'320k':quality==='small'?'128k':'192k');
   args.push('-progress','pipe:1',output);
   child=spawn(process.env.FFMPEG||'ffmpeg',args,{windowsHide:true,cwd:dir});

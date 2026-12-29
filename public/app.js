@@ -530,9 +530,9 @@ function syncMedia() {
     layer.style.mixBlendMode=c.blendMode||'normal';
     const effects=layerEffectsAt(layerPreview?.id===c.id?{...c,...layerPreview.settings}:c,elapsed);
     let effectCss='';
-    if(effects.blur||effects.sharpen) {
+    if(effects.blur||effects.sharpen||effects.vignette||effects.grain) {
       if(!entry.effectFilter)entry.effectFilter=createLayerEffectFilter();
-      effectCss=entry.effectFilter.update(effects,Math.min(layer.clientWidth,layer.clientHeight));
+      effectCss=entry.effectFilter.update(effects,layer.clientWidth,layer.clientHeight,elapsed);
     }
     const look=[colorFilters(c).css,colorCurveCss(c.colorCurves),effectCss].filter(v=>v&&v!=='none').join(' ')||'none';
     const mask=maskStyle(c,elapsed),shape=shapePreview(c,elapsed),wipe=shape||(elapsed<(c.fadeInMs||0)?previewWipe(c,elapsed):null);
