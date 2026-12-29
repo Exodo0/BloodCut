@@ -542,11 +542,14 @@
 <dialog id="hsl-dialog" aria-labelledby="hsl-heading">
   <h2 id="hsl-heading" class="panel-title">Color selectivo HSL</h2>
   <p class="muted">Ajusta el tono, la saturación y la luminancia de cada gama.</p>
+  <label>Tiempo <output id="hsl-time-value"></output><input id="hsl-time" type="range" min="0" max="1" step="1"></label>
   <label>Gama de color<select id="hsl-band"></select></label>
   <label>Tono <output id="hsl-hue-value"></output><input id="hsl-hue" type="range" min="-180" max="180" step="1"></label>
   <label>Saturación <output id="hsl-saturation-value"></output><input id="hsl-saturation" type="range" min="-100" max="100" step="1"></label>
   <label>Luminancia <output id="hsl-luminance-value"></output><input id="hsl-luminance" type="range" min="-100" max="100" step="1"></label>
   <div class="dialog-actions"><button id="hsl-reset-band" type="button">Restablecer gama</button><button id="hsl-reset-all" type="button">Restablecer todo</button></div>
+  <div class="dialog-actions"><button id="hsl-key-add" type="button">Añadir fotograma</button><button id="hsl-keys-clear" type="button">Quitar animación</button></div>
+  <div id="hsl-keys"></div>
   <div class="dialog-actions"><button id="hsl-close" type="button">Cancelar</button><button id="hsl-save" type="button" class="primary">Guardar</button></div>
 </dialog>
 <dialog id="shortcuts-dialog" aria-labelledby="shortcuts-heading">

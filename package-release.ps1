@@ -15,6 +15,7 @@ Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'project-recovery.mjs') -Destina
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'export-queue.mjs') -Destination $folder
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'caption-words-ass.mjs') -Destination $folder
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'caption-font-metrics.mjs') -Destination $folder
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'hsl-worker.mjs') -Destination $folder
 $modules = Join-Path $folder 'node_modules'
 New-Item -ItemType Directory -Path $modules | Out-Null
 foreach ($item in Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'node_modules')) {

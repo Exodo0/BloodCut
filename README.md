@@ -4,7 +4,7 @@
   <img src="assets/blood-moon-hero.png" alt="Luna de sangre atravesada por un corte diagonal luminoso" width="900">
 </p>
 
-Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.70 incorpora color animable por clip y máscaras combinadas.
+Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.71 incorpora color selectivo HSL animable por clip.
 
 ## Funciones
 
@@ -169,6 +169,8 @@ En **Máscara**, elige **Bézier animable** y abre el editor. Selecciona un punt
 Para rectángulos y elipses, abre **Animar posición y tamaño** y añade claves de centro, dimensiones y suavizado. **Invertir máscara** revela la zona exterior de cualquier forma. Codex puede usar `maskBoundsKeys` y `maskInverted` mediante `clip_settings`.
 
 Para animar el color de un clip, abre **Animar color**, sitúa el cabezal y añade fotogramas de brillo, contraste y saturación. Cada tramo admite interpolación. La vista previa y la exportación utilizan las claves del clip, que se conservan al dividir, recortar, cambiar velocidad o copiar atributos. Codex puede editar `colorKeys` mediante `clip_settings`.
+
+En **Color selectivo HSL**, añade fotogramas para animar tono, saturación y luminancia de las ocho gamas. Puedes elegir la interpolación de cada tramo. La exportación animada genera tablas de color localmente y requiere el filtro `haldclut` de FFmpeg. Codex puede enviar `hslKeys` con el color completo de cada fotograma mediante `clip_settings`.
 
 Para crear huecos o combinar zonas, aplica primero una máscara principal y abre **Máscaras adicionales**. Añade hasta tres rectángulos o elipses y elige restar, intersecar o añadir en orden. Cada forma tiene medidas, suavizado e inversión propios. Usa **Animar límites** y **Añadir clave** para mover y cambiar el tamaño de cada forma a lo largo del clip. Puedes editar los tiempos y la interpolación. Codex puede editar `extraMasks` y sus listas `keys` mediante `clip_settings`.
 

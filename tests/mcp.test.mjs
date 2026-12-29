@@ -72,6 +72,7 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     assert.ok(list.result.tools.find(t=>t.name==='clip_settings').inputSchema.properties.settings.properties.opacityKeyframes);
     assert.ok(list.result.tools.find(t=>t.name==='clip_settings').inputSchema.properties.settings.properties.extraMasks);
     assert.ok(list.result.tools.find(t=>t.name==='clip_settings').inputSchema.properties.settings.properties.colorKeys);
+    assert.ok(list.result.tools.find(t=>t.name==='clip_settings').inputSchema.properties.settings.properties.hslKeys);
     assert.deepEqual(list.result.tools.find(t=>t.name==='audio_crossfade').inputSchema.properties.curve.enum,['linear','equalPower']);
     assert.ok(list.result.tools.some(t=>t.name==='source_range_set'));
     const badRange=await rpc('tools/call',{name:'source_range_set',arguments:{mediaId:'missing',range:{inMs:0,outMs:100}}});
@@ -190,6 +191,11 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     assert.equal(JSON.parse(mixed.result.content[0].text).clips.find(c=>c.id===clip.id).audioMix.pan,-25);
     const hsl=await rpc('tools/call',{name:'clip_settings',arguments:{clipId:clip.id,settings:{hsl:{red:{hue:45},blue:{saturation:-20}}}}});
     assert.ok(!hsl.result.isError,JSON.stringify(hsl));
+    const {defaultHsl}=await import('../public/hsl.js');const hslEnd=defaultHsl();hslEnd.red.hue=90;
+    const animatedHsl=await rpc('tools/call',{name:'clip_settings',arguments:{clipId:clip.id,settings:{hslKeys:[
+      {timeMs:0,hsl:defaultHsl()},{timeMs:400,hsl:hslEnd,easing:'easeIn'}]}}});
+    assert.ok(!animatedHsl.result.isError,JSON.stringify(animatedHsl));
+    await rpc('tools/call',{name:'clip_settings',arguments:{clipId:clip.id,settings:{hslKeys:[]}}});
     const partial=await rpc('tools/call',{name:'clip_settings',arguments:{clipId:clip.id,settings:{hsl:{red:{luminance:10}}}}});
     assert.ok(!partial.result.isError,JSON.stringify(partial));
     const colors=JSON.parse(partial.result.content[0].text).clips.find(c=>c.id===clip.id).hsl;

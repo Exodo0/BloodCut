@@ -24,6 +24,7 @@ import {stickers} from './public/stickers.js';
 import {blendFilter} from './public/blending.js';
 import {colorCurveFilter} from './public/color-curves.js';
 import {hasHsl,hslCube,mergeHsl} from './public/hsl.js';
+import {hslAt,sliceHslKeys,validHslKeys,HSL_HALD_SIDE} from './public/hsl-automation.js';
 import {sliceMaskKeys,bezierAt,rasterizeBezier,validMaskKeys} from './public/bezier.js';
 import {sliceBounds,validBoundsKeys} from './public/mask-bounds.js';
 import {transitionTypes,transitionScale,slideOffset,hasScaleMotion,isSlide,isDip,shapeFilter,spinFilter} from './public/transitions.js';
@@ -303,6 +304,7 @@ async function splitProject(input,clip,atMs,newId) {
   if(clip.audioMixKeys?.length){left.audioMixKeys=sliceAudioMixKeys(clip,0,cut);right.audioMixKeys=sliceAudioMixKeys(clip,cut,len);}
   if(clip.layerEffectKeys?.length){left.layerEffectKeys=sliceLayerEffectKeys(clip,0,cut);right.layerEffectKeys=sliceLayerEffectKeys(clip,cut,len);}
   if(clip.colorKeys?.length){left.colorKeys=sliceGradeKeys(clip,0,cut);right.colorKeys=sliceGradeKeys(clip,cut,len);}
+  if(clip.hslKeys?.length){left.hslKeys=sliceHslKeys(clip,0,cut);right.hslKeys=sliceHslKeys(clip,cut,len);}
   return next;
 }
 async function splitLinkedAt(input,clip,atMs) {
@@ -435,6 +437,7 @@ async function trimProject(input,c) {
   if(original.audioMixKeys?.length)trimmed.audioMixKeys=sliceAudioMixKeys(original,Math.round(a),Math.round(b));
   if(original.layerEffectKeys?.length)trimmed.layerEffectKeys=sliceLayerEffectKeys(original,Math.round(a),Math.round(b));
   if(original.colorKeys?.length)trimmed.colorKeys=sliceGradeKeys(original,Math.round(a),Math.round(b));
+  if(original.hslKeys?.length)trimmed.hslKeys=sliceHslKeys(original,Math.round(a),Math.round(b));
   trimmed.fadeInMs=Math.min(original.fadeInMs||0,len);
   trimmed.fadeOutMs=Math.min(original.fadeOutMs||0,len-trimmed.fadeInMs);
   trimmed.audioTailMs=Math.min(original.audioTailMs||0,len-trimmed.fadeInMs);
@@ -1004,6 +1007,7 @@ async function command(c) {
         if(clip.extraMasks?.length){left.extraMasks=sliceExtraMasks(clip.extraMasks,0,cut);right.extraMasks=sliceExtraMasks(clip.extraMasks,cut,len);}
         if(clip.layerEffectKeys?.length){left.layerEffectKeys=sliceLayerEffectKeys(clip,0,cut);right.layerEffectKeys=sliceLayerEffectKeys(clip,cut,len);}
         if(clip.colorKeys?.length){left.colorKeys=sliceGradeKeys(clip,0,cut);right.colorKeys=sliceGradeKeys(clip,cut,len);}
+        if(clip.hslKeys?.length){left.hslKeys=sliceHslKeys(clip,0,cut);right.hslKeys=sliceHslKeys(clip,cut,len);}
         next.clips=next.clips.map(x=>x.id!==left.id&&x.trackId===clip.trackId&&x.startMs>=c.atMs?{...x,startMs:x.id===rightId?x.startMs:x.startMs+c.durationMs}:x);
         next.media=[...next.media,image];
         const sampled=sampleFrame(clip.keyframes||[],cut,clip.rotation);
@@ -1017,6 +1021,7 @@ async function command(c) {
           audioMixKeys:[],
           layerEffectKeys:clip.layerEffectKeys?.length?sliceLayerEffectKeys(clip,cut,cut):[],
           colorKeys:clip.colorKeys?.length?sliceGradeKeys(clip,cut,cut):[],
+          hslKeys:clip.hslKeys?.length?sliceHslKeys(clip,cut,cut):[],
           keyframes:sampled?[{...sampled,timeMs:0}]:[]};
         delete frozen.reverseSource;
         delete frozen.trackingAnchors;delete frozen.trackingFrames;delete frozen.trackingQuality;delete frozen.subjectLink;
@@ -1117,6 +1122,7 @@ async function command(c) {
         audioMixKeys:Object.hasOwn(c.settings,'audioMixKeys')?s.audioMixKeys:[],
         layerEffectKeys:Object.hasOwn(c.settings,'layerEffectKeys')?s.layerEffectKeys:[],
         colorKeys:Object.hasOwn(c.settings,'colorKeys')?s.colorKeys:[],
+        hslKeys:Object.hasOwn(c.settings,'hslKeys')?s.hslKeys:[],
         opacityKeyframes:Object.hasOwn(c.settings,'opacityKeyframes')?s.opacityKeyframes:[]};
       if(!validSettings(check,duration({...clip,...s})))throw Error('Ajustes inválidos o fundidos demasiado largos');
       const settings=Object.fromEntries(Object.keys(clipDefaults(clip)).map(k=>[k,s[k]]));
@@ -1166,6 +1172,10 @@ async function command(c) {
         updated.colorKeys=[...new Map(clip.colorKeys.map(k=>{const timeMs=Math.max(0,Math.min(duration(updated),Math.round(sourceToTime(updated,timeToSource(clip,k.timeMs)))));return [timeMs,{...k,timeMs}];})).values()];
       }
       if(!validGradeKeys(updated.colorKeys,duration(updated)))throw Error('Claves de color incompatibles');
+      if(clip.hslKeys?.length&&!Object.hasOwn(c.settings,'hslKeys')&&(speed(clip)!==speed(updated)||JSON.stringify(clip.speedCurve??null)!==JSON.stringify(updated.speedCurve??null))) {
+        updated.hslKeys=[...new Map(clip.hslKeys.map(k=>{const timeMs=Math.max(0,Math.min(duration(updated),Math.round(sourceToTime(updated,timeToSource(clip,k.timeMs)))));return [timeMs,{...k,timeMs}];})).values()];
+      }
+      if(!validHslKeys(updated.hslKeys,duration(updated)))throw Error('Claves HSL incompatibles');
       const retimed=speed(clip)!==speed(updated)||JSON.stringify(clip.speedCurve??null)!==JSON.stringify(updated.speedCurve??null);
       const group=retimed?linkedClips(project,[clip.id]):[clip],changes=new Map([[clip.id,updated]]);
       for(const other of group.filter(x=>x.id!==clip.id)) {
@@ -1175,8 +1185,8 @@ async function command(c) {
         const copy={...other,speedPct:updated.speedPct,speedCurve:updated.speedCurve};
         copy.clipMotion=resetClipMotionWindow(copy.clipMotion);
         copy.extraMasks=retimeExtraMasks(other.extraMasks,t=>Math.max(0,Math.min(duration(copy),Math.round(sourceToTime(copy,timeToSource(other,t))))));
-        if(!validSettings({...clipDefaults(copy),opacityKeyframes:[],audioMixKeys:[],colorKeys:[]},duration(copy)))throw Error('La velocidad excede los ajustes del clip vinculado');
-        for(const key of ['keyframes','volumeKeyframes','duckKeyframes','opacityKeyframes','cropFrames','maskKeyframes','maskBoundsKeys','audioMixKeys','layerEffectKeys','colorKeys']) {
+        if(!validSettings({...clipDefaults(copy),opacityKeyframes:[],audioMixKeys:[],colorKeys:[],hslKeys:[]},duration(copy)))throw Error('La velocidad excede los ajustes del clip vinculado');
+        for(const key of ['keyframes','volumeKeyframes','duckKeyframes','opacityKeyframes','cropFrames','maskKeyframes','maskBoundsKeys','audioMixKeys','layerEffectKeys','colorKeys','hslKeys']) {
           if(!other[key]?.length)continue;
           copy[key]=[...new Map(other[key].map(k=>{
             const timeMs=Math.max(0,Math.min(duration(copy),Math.round(sourceToTime(copy,timeToSource(other,k.timeMs)))));
@@ -1791,7 +1801,7 @@ async function exportVideo(options={},source=project,internal={}) {
   const exportRange=range==='work'?snapshot.workRange:range;
   if((range!=null&&!validWorkRange(exportRange,timelineExtent(snapshot))))throw Error('Rango de exportación inválido');
   const output=path.join(dir,id+'.'+(internal.compound?'webm':format)), args=['-hide_banner','-y'];
-  const filters=[], videos=[],audios=[],polygonMasks=[],animatedMasks=[],hslFiles=[],audioFiles=[];let n=0, totalDuration=0,anyVideo=false,anyAudio=false;
+  const filters=[], videos=[],audios=[],polygonMasks=[],animatedMasks=[],hslStreams=[],hslFiles=[],audioFiles=[];let n=0, totalDuration=0,anyVideo=false,anyAudio=false;
   const {width,height}=exportDimensions(snapshot,resolution);
   const solo=hasTrackSolo(snapshot.tracks);
   const ordered=[...snapshot.clips].sort((a,b)=>snapshot.tracks.findIndex(t=>t.id===a.trackId)-snapshot.tracks.findIndex(t=>t.id===b.trackId)||a.startMs-b.startMs);
@@ -1843,9 +1853,17 @@ async function exportVideo(options={},source=project,internal={}) {
         await fsp.writeFile(path.join(dir,name),lutCube(lut,settings.lutStrength),'utf8');hslFiles.push(name);
         vf+=',format=gbrap,lut3d=file='+name+':interp=trilinear';
       }
-      if(hasHsl(settings.hsl)) {
+      if(settings.hslKeys.length>1) {
+        const hi=hslStreams.length;hslStreams.push({settings,frames:Math.max(1,Math.ceil(len*fps/1000))});
+        filters.push(vf+',format=gbrap[hslpre'+n+']');
+        filters.push('[hslpre'+n+']split=2[hslcolor'+n+'][hslalpha'+n+']');
+        filters.push('[hslalpha'+n+']alphaextract[hslmask'+n+']');
+        filters.push('[hslcolor'+n+']format=gbrp[hslrgb'+n+']');
+        filters.push('[hslrgb'+n+'][__HSLANIM_'+hi+'__:v]haldclut=interp=trilinear[hslgraded'+n+']');
+        filters.push('[hslgraded'+n+'][hslmask'+n+']alphamerge[hsljoined'+n+']');vf='[hsljoined'+n+']null';
+      } else if(hasHsl(hslAt(settings,0))) {
         const name='hsl-'+id+'-'+n+'.cube';
-        await fsp.writeFile(path.join(dir,name),hslCube(settings.hsl),'utf8');hslFiles.push(name);
+        await fsp.writeFile(path.join(dir,name),hslCube(hslAt(settings,0)),'utf8');hslFiles.push(name);
         vf+=',format=gbrap,lut3d=file='+name+':interp=trilinear';
       }
       const look=settings.colorKeys.length?[colorFilters({look:settings.look}).ffmpeg,animatedGradeFilter(settings)].filter(Boolean).join(','):colorFilters(settings).ffmpeg;
@@ -1974,6 +1992,21 @@ async function exportVideo(options={},source=project,internal={}) {
     });
     args.push('-f','rawvideo','-pixel_format','gray','-video_size',maskSize+'x'+maskSize,'-framerate',rate,'-i','tcp://127.0.0.1:'+server.address().port);
     for(let j=0;j<filters.length;j++)filters[j]=filters[j].replaceAll('__ANIMASK_'+i+'__',String(n+polygonMasks.length+i));
+  }
+  for(const [i,m] of hslStreams.entries()) {
+    const server=net.createServer();
+    await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});
+    maskServers.push(server);
+    server.once('connection',socket=>{
+      maskSockets.push(socket);server.close();
+      const worker=new Worker(new URL('./hsl-worker.mjs',import.meta.url),{workerData:{...m,fps}});maskWorkers.push(worker);
+      socket.on('error',()=>{void worker.terminate();});socket.on('close',()=>{void worker.terminate();});
+      worker.on('message',msg=>{if(msg.done){socket.end();return;}
+        if(!socket.destroyed)socket.write(Buffer.from(msg.data),e=>{if(e)void worker.terminate();else worker.postMessage('next');});});
+      worker.on('error',e=>{if(job)job.error=e.message;child?.kill();});worker.postMessage('next');
+    });
+    args.push('-f','rawvideo','-pixel_format','rgb24','-video_size',HSL_HALD_SIDE+'x'+HSL_HALD_SIDE,'-framerate',rate,'-i','tcp://127.0.0.1:'+server.address().port);
+    for(let j=0;j<filters.length;j++)filters[j]=filters[j].replaceAll('__HSLANIM_'+i+'__',String(n+polygonMasks.length+animatedMasks.length+i));
   }
   if(internal.compound&&internal.durationMs)totalDuration=Math.max(totalDuration,internal.durationMs/1000);
   if(!videoOnly&&exportRange&&!audios.length&&anyAudio) {

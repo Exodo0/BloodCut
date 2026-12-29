@@ -472,6 +472,12 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:240000,skip:
       assert.equal(await evaluate("document.getElementById('hsl-hue').value"),'120');
       await evaluate("document.getElementById('hsl-reset-all').click();document.getElementById('hsl-save').click();true");
       await waitFor(()=>evaluate("!document.getElementById('hsl-dialog').open"));
+      await evaluate("document.getElementById('hsl-open').click();document.getElementById('hsl-key-add').click();document.getElementById('hsl-time').value=document.getElementById('hsl-time').max;document.getElementById('hsl-time').dispatchEvent(new Event('input'));document.getElementById('hsl-hue').value='90';document.getElementById('hsl-hue').dispatchEvent(new Event('input'));document.getElementById('hsl-save').click();true");
+      await waitFor(()=>evaluate("!document.getElementById('hsl-dialog').open"));
+      await evaluate("document.getElementById('hsl-open').click();true");
+      assert.equal(await evaluate("document.querySelectorAll('#hsl-keys .layer-key-row').length>=2"),true);
+      await evaluate("document.getElementById('hsl-keys-clear').click();document.getElementById('hsl-reset-all').click();document.getElementById('hsl-save').click();true");
+      await waitFor(()=>evaluate("!document.getElementById('hsl-dialog').open"));
       await evaluate("document.getElementById('key-color').value='custom';document.getElementById('key-color').dispatchEvent(new Event('change'));document.getElementById('key-sample-open').click();true");
       await waitFor(()=>evaluate("document.getElementById('key-sample-dialog').open && !document.getElementById('key-sample-save').disabled"));
       await evaluate("document.getElementById('key-sample-save').click();true");

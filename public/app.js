@@ -7,6 +7,7 @@ import {timelineExtent,validWorkRange} from './timeline-range.js';
 import {drawProcessed} from './chroma.js';
 import {setupChromaSampler} from './chroma-sampler.js';
 import {hasHsl} from './hsl.js';
+import {hslAt} from './hsl-automation.js';
 import {setupHslEditor} from './hsl-editor.js';
 import {maskStyle,previewWipe} from './masks.js';
 import {multiMaskStyle} from './multi-mask.js';
@@ -105,7 +106,7 @@ const adjustmentOverlays=new Map();
 let audioMixPreview=null;
 let volumePreview=null,volumeGraphUpdate=null;
 let visualEditor=null,visualDraft=null,visualTitleId=null;
-const clipHsl=c=>hslPreview?.id===c.id?hslPreview.settings:c.hsl;
+const clipHsl=c=>hslPreview?.id===c.id?hslPreview.settings:hslAt(c,playing?Math.floor((position-c.startMs)/100)*100:position-c.startMs);
 const lutOptions=c=>({lut:resolveLut(c.lutId,project?.colorLuts||[]),lutStrength:c.lutStrength??100});
 const selection=new Set();
 let attributeClipboard=null,attributeSourceName='';
@@ -1286,8 +1287,9 @@ volumeGraphUpdate=setupVolumeEnvelope({getClip:()=>project?.clips.find(c=>c.id==
   play:()=>{if(playing){stop();return false;}const c=project?.clips.find(x=>x.id===selected);if(!c)return false;
     seek(c.startMs);$('play').click();return playing;},
   stop,save:(clipId,keyframes)=>command('setVolumeKeyframes',{clipId,keyframes})});
-setupHslEditor({getClip:()=>project?.clips.find(c=>c.id===selected),preview:(id,settings)=>{hslPreview=id?{id,settings}:null;syncMedia();},
-  save:(id,hsl)=>command('setClipSettings',{clipId:id,settings:{hsl}})});
+setupHslEditor({getClip:()=>{const c=project?.clips.find(c=>c.id===selected);return c&&{...c,timelineDuration:duration(c)};},
+  getPosition:()=>position,seekTo:ms=>{stop();seek(ms);},preview:(id,settings)=>{hslPreview=id?{id,settings}:null;syncMedia();},
+  save:(id,settings)=>command('setClipSettings',{clipId:id,settings})});
 const proxyController=setupProxies({api,report:status,onChange:()=>{if(project){renderMedia();syncMedia();}}});
 const openSource=setupSourceEditor({getProject:()=>project,getSelected:()=>project?.clips.find(c=>c.id===selected),getPosition:()=>position,prepare:()=>stop(),
   saveRange:(mediaId,range)=>command('setSourceRange',{mediaId,range}),
