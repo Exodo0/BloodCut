@@ -28,6 +28,10 @@
       <input id="files" type="file" accept="video/*,audio/*,image/png,image/jpeg,image/webp" multiple hidden>
       <button id="import" class="button primary">＋ Importar medios</button>
       <div id="media-list" class="media-list"></div>
+      <details class="sticker-library" open>
+        <summary>Gráficos originales</summary>
+        <div id="sticker-list" class="sticker-grid"></div>
+      </details>
     </aside>
     <section class="viewer-panel">
       <h2 class="panel-title">Visor</h2>
@@ -48,6 +52,7 @@
       </div>
       <div class="transport">
         <button id="play" aria-label="Reproducir o pausar">▶</button>
+        <button id="record-voice" aria-label="Grabar voz en el cursor" title="Grabar voz en el cursor">● Voz</button>
         <input id="seek" type="range" min="0" max="1" value="0" aria-label="Posición de reproducción" style="flex:1">
         <span id="time">00:00.000</span>
       </div>
@@ -67,32 +72,108 @@
         <label>Escala<input id="key-scale" type="number" min=".1" max="4" step=".1" value="1" required></label>
         <label>Posición X<input id="key-x" type="number" step=".01" value="0" required></label>
         <label>Posición Y<input id="key-y" type="number" step=".01" value="0" required></label>
+        <label>Interpolación al siguiente<select id="key-easing"><option value="linear">Lineal</option><option value="easeIn">Acelerar</option><option value="easeOut">Desacelerar</option><option value="easeInOut">Suave</option></select></label>
         <button type="submit">Guardar fotograma</button>
         <button type="button" id="key-playhead">Usar cursor</button>
         <div id="keyframe-list"></div>
       </form>
+      <form id="volume-key-form" class="inspector-fields" hidden style="margin-top:12px">
+        <h3 class="panel-title">Volumen animado</h3>
+        <label>Tiempo en clip (s)<input id="volume-key-time" type="number" min="0" step=".001" value="0" required></label>
+        <label>Volumen (%)<input id="volume-key-pct" type="number" min="0" max="200" value="100" required></label>
+        <button type="button" id="volume-key-playhead">Usar cursor</button>
+        <button type="submit">Guardar volumen</button>
+        <div id="volume-key-list"></div>
+      </form>
       <form id="effects-form" class="inspector-fields" hidden style="margin-top:16px">
         <h3 class="panel-title">Velocidad y efectos</h3>
         <label>Velocidad (%)<input id="speed-pct" type="number" min="25" max="400" step="1" required></label>
+        <details class="effect-group">
+          <summary>Curva de velocidad</summary>
+          <label class="check-label"><input id="curve-enabled" type="checkbox"> Usar curva</label>
+          <div id="curve-points"></div>
+          <button type="button" id="curve-add">Añadir punto</button>
+          <button type="button" id="curve-pulse">Aplicar pulso</button>
+        </details>
         <label>Volumen (%)<input id="volume-pct" type="number" min="0" max="200" step="1" required></label>
+        <label>Ganancia (dB)<input id="gain-db" type="number" min="-24" max="24" step=".1" value="0" required></label>
         <label class="check-label"><input id="clip-muted" type="checkbox"> Silenciar clip</label>
         <label>Color<select id="clip-look">
           <option value="normal">Original</option><option value="mono">Blanco y negro</option>
           <option value="vivid">Vívido</option><option value="bright">Luminoso</option><option value="soft">Suave</option>
         </select></label>
         <label>Ajuste al lienzo<select id="clip-fit"><option value="contain">Mostrar completo</option><option value="cover">Rellenar y recortar</option></select></label>
+        <details class="effect-group">
+          <summary>Posición del recorte</summary>
+          <label>Horizontal (%)<input id="crop-x" type="number" min="0" max="100" value="50" required></label>
+          <label>Vertical (%)<input id="crop-y" type="number" min="0" max="100" value="50" required></label>
+        </details>
+        <details class="effect-group">
+          <summary>Orientación</summary>
+          <label class="check-label"><input id="flip-x" type="checkbox"> Espejo horizontal</label>
+          <label class="check-label"><input id="flip-y" type="checkbox"> Espejo vertical</label>
+          <label>Rotación (°)<input id="rotation" type="number" min="0" max="359" value="0" required></label>
+        </details>
+        <details class="effect-group">
+          <summary>Corrección de color</summary>
+          <label>Brillo<input id="color-brightness" type="number" min="-100" max="100" value="0" required></label>
+          <label>Contraste (%)<input id="color-contrast" type="number" min="0" max="200" value="100" required></label>
+          <label>Saturación (%)<input id="color-saturation" type="number" min="0" max="200" value="100" required></label>
+        </details>
         <label>Fundido de entrada (s)<input id="fade-in" type="number" min="0" step=".001" required></label>
         <label>Fundido de salida (s)<input id="fade-out" type="number" min="0" step=".001" required></label>
         <label>Fundido adicional de audio (s)<input id="audio-tail" type="number" min="0" step=".001" required></label>
         <label>Clave de color<select id="key-color"><option value="none">Desactivada</option><option value="green">Verde</option><option value="blue">Azul</option></select></label>
         <label>Similitud (%)<input id="key-similarity" type="number" min="1" max="100" value="20" required></label>
         <label>Mezcla (%)<input id="key-blend" type="number" min="0" max="100" value="10" required></label>
+        <details class="effect-group">
+          <summary>Máscara</summary>
+          <label>Forma<select id="mask-type"><option value="none">Ninguna</option><option value="rectangle">Rectángulo</option><option value="ellipse">Elipse</option></select></label>
+          <label>Centro X (%)<input id="mask-x" type="number" min="0" max="100" value="50" required></label>
+          <label>Centro Y (%)<input id="mask-y" type="number" min="0" max="100" value="50" required></label>
+          <label>Ancho (%)<input id="mask-width" type="number" min="1" max="100" value="80" required></label>
+          <label>Alto (%)<input id="mask-height" type="number" min="1" max="100" value="80" required></label>
+          <label>Suavizado (%)<input id="mask-feather" type="number" min="0" max="100" value="0" required></label>
+        </details>
         <button type="submit">Aplicar efectos</button>
       </form>
+      <section id="normalize-panel" class="inspector-fields" hidden style="margin-top:12px">
+        <h3 class="panel-title">Sonoridad</h3>
+        <label>Objetivo<select id="normalize-target"><option value="-16">Voz · −16 LUFS</option><option value="-14">Contenido web · −14 LUFS</option><option value="-23">Emisión · −23 LUFS</option></select></label>
+        <button type="button" id="normalize-start">Normalizar sonoridad</button>
+      </section>
+      <section id="reframe-panel" class="inspector-fields" hidden style="margin-top:12px">
+        <h3 class="panel-title">Reencuadre</h3>
+        <button type="button" id="reframe-start">Seguir movimiento</button>
+        <button type="button" id="reframe-clear" hidden>Quitar seguimiento</button>
+      </section>
+      <section id="duck-panel" class="inspector-fields" hidden style="margin-top:12px">
+        <h3 class="panel-title">Atenuar música</h3>
+        <label>Clip de voz<select id="duck-voice"></select></label>
+        <label>Atenuación<select id="duck-depth"><option value="12">Suave · 12 dB</option><option value="18" selected>Media · 18 dB</option><option value="24">Alta · 24 dB</option></select></label>
+        <button type="button" id="duck-start">Atenuar con voz</button>
+        <button type="button" id="duck-clear" hidden>Quitar atenuación</button>
+      </section>
       <form id="transition-form" class="inspector-fields" hidden style="margin-top:16px">
         <h3 class="panel-title">Transición</h3>
-        <label>Disolución (s)<input id="transition-ms" type="number" min=".1" step=".1" value=".5" required></label>
-        <button type="submit">Disolver desde el clip anterior</button>
+        <label>Tipo<select id="transition-type"><option value="dissolve">Disolución</option><option value="wipeLeft">Desde la izquierda</option><option value="wipeRight">Desde la derecha</option></select></label>
+        <label>Duración (s)<input id="transition-ms" type="number" min=".1" step=".1" value=".5" required></label>
+        <button type="submit">Aplicar desde el clip anterior</button>
+      </form>
+      <section id="stabilize-panel" class="inspector-fields" hidden style="margin-top:16px">
+        <h3 class="panel-title">Estabilización</h3>
+        <label>Intensidad<select id="stabilize-strength"><option value="low">Suave</option><option value="medium" selected>Media</option><option value="high">Alta</option></select></label>
+        <button id="stabilize-start" type="button">Estabilizar video</button>
+        <button id="stabilize-clear" type="button" hidden>Quitar estabilización</button>
+        <button id="reverse-start" type="button">Invertir video y audio</button>
+        <button id="reverse-clear" type="button" hidden>Restaurar dirección</button>
+        <button id="stabilize-cancel" type="button" hidden>Cancelar procesamiento</button>
+        <span id="stabilize-status" role="status"></span>
+      </section>
+      <form id="freeze-form" class="inspector-fields" hidden style="margin-top:16px">
+        <h3 class="panel-title">Fotograma congelado</h3>
+        <label>Duración (s)<input id="freeze-duration" type="number" min=".1" max="10" step=".1" value="1" required></label>
+        <button type="submit">Congelar en el cursor</button>
       </form>
       <hr style="border:0;border-top:1px solid #313239;margin:18px 0">
       <details id="title-details">
@@ -106,10 +187,22 @@
           <label>Posición Y (0–1)<input id="title-y" type="number" min="0" max="1" step=".01" value=".5" required></label>
           <label>Color<select id="title-color"><option value="white">Blanco</option><option value="yellow">Amarillo</option><option value="coral">Coral</option><option value="black">Negro</option></select></label>
           <label class="check-label"><input id="title-box" type="checkbox"> Fondo oscuro</label>
+          <label>Animación<select id="title-animation"><option value="none">Sin animación</option><option value="fade">Fundido</option><option value="rise">Subir</option><option value="slide">Deslizar</option></select></label>
+          <label>Duración (s)<input id="title-animation-ms" type="number" min=".1" max="5" step=".1" value=".5" required></label>
           <button id="title-submit" type="submit">Añadir título</button>
           <button id="title-reset" type="button" hidden>Cancelar edición</button>
         </form>
         <div id="title-list"></div>
+      </details>
+      <details id="marker-details">
+        <summary>Marcadores</summary>
+        <form id="marker-form" class="inspector-fields">
+          <label>Nombre<input id="marker-label" maxlength="80" value="Marcador" required></label>
+          <label>Tiempo (s)<input id="marker-time" type="number" min="0" step=".001" value="0" required></label>
+          <button type="submit" id="marker-submit">Añadir marcador</button>
+          <button type="button" id="marker-reset" hidden>Cancelar edición</button>
+        </form>
+        <div id="marker-list"></div>
       </details>
       <hr style="border:0;border-top:1px solid #313239;margin:18px 0">
       <h2 class="panel-title">Subtítulos</h2>
@@ -134,6 +227,7 @@
       <button id="delete">Eliminar</button>
       <button id="duplicate">Duplicar</button>
       <button id="ripple-delete" title="Eliminar y cerrar el espacio en esta pista">Cerrar hueco</button>
+      <button id="marker-add">＋ Marcador</button>
       <button id="add-video-track">＋ Vídeo</button>
       <button id="add-audio-track">＋ Audio</button>
       <span class="muted">Selecciona un clip o arrástralo en su pista</span>
@@ -150,11 +244,12 @@
       </div>
     </div>
   </section>
-  <footer class="statusbar"><span id="status" role="status" aria-live="polite">Iniciando BloodCut…</span></footer>
+  <footer class="statusbar"><span id="status" role="status" aria-live="polite">Iniciando BloodCut…</span><span id="processing-status"></span><button id="processing-cancel" hidden>Cancelar proceso</button></footer>
 </main>
 <dialog id="export-dialog">
   <form id="export-form" class="inspector-fields">
     <h2 class="panel-title">Exportar video</h2>
+    <label>Formato<select id="export-format"><option value="mp4">MP4 · video</option><option value="mov">MOV · video</option><option value="wav">WAV · audio</option><option value="mp3">MP3 · audio</option></select></label>
     <label>Resolución<select id="export-resolution"><option value="720">720p</option><option value="1080" selected>1080p</option><option value="2160">4K</option></select></label>
     <label>Fotogramas por segundo<select id="export-fps"><option value="24">24</option><option value="30" selected>30</option><option value="60">60</option></select></label>
     <label>Calidad<select id="export-quality"><option value="small">Archivo pequeño</option><option value="balanced" selected>Equilibrada</option><option value="high">Alta</option></select></label>

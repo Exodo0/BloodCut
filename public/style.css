@@ -225,3 +225,18 @@ dialog::backdrop { background: #0009; }
 .trim-left { left: 0; border-radius: 4px 0 0 4px; }
 .trim-right { right: 0; border-radius: 0 4px 4px 0; }
 .clip:hover .trim-handle, .clip.selected .trim-handle { opacity: 1; }
+.effect-group summary { cursor: pointer; color: var(--text); padding: 8px 0; font-weight: 600; }
+.effect-group[open] { display: flex; flex-direction: column; gap: 10px; }
+.curve-row { display: flex; align-items: end; gap: 6px; margin-bottom: 8px; }
+.curve-row label { min-width: 0; flex: 1; }
+.ruler-tick:nth-child(6) { transform: translateX(-100%); }
+.statusbar #processing-cancel { padding: 2px 8px; font-size: 11px; }
+button.ruler-marker {
+  position: absolute; top: 10px; transform: translateX(-50%); z-index: 3;
+  padding: 0 4px; border: 0; background: transparent; color: #ffb35d; line-height: 1;
+}
+.sticker-library { margin-top: 18px; }
+.sticker-library summary { cursor: pointer; padding: 8px 0; }
+.sticker-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.sticker-item { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 8px; min-width: 0; }
+.sticker-item img { width: 48px; height: 48px; object-fit: contain; }

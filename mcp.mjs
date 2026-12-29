@@ -28,11 +28,14 @@ async function api(route,method='GET',payload) {
 const schema=(properties={},required=[])=>({type:'object',properties,required,additionalProperties:false});
 const str={type:'string'},num={type:'integer',minimum:0};
 const style={type:'string',enum:['classic','bold','highlight']};
-const frame={type:'object',properties:{timeMs:num,scale:{type:'number',minimum:0.1,maximum:4},x:{type:'number',minimum:-2,maximum:2},y:{type:'number',minimum:-2,maximum:2}},required:['timeMs','scale','x','y'],additionalProperties:false};
+const frame={type:'object',properties:{timeMs:num,scale:{type:'number',minimum:0.1,maximum:4},x:{type:'number',minimum:-2,maximum:2},y:{type:'number',minimum:-2,maximum:2},easing:{type:'string',enum:['linear','easeIn','easeOut','easeInOut']},easeFrom:{type:'number',minimum:0,maximum:1},easeTo:{type:'number',minimum:0,maximum:1}},required:['timeMs','scale','x','y'],additionalProperties:false};
 const rev={expectedRevision:num};
 const titleFields={text:str,startMs:num,endMs:num,size:{type:'integer',minimum:24,maximum:160},x:{type:'number',minimum:0,maximum:1},y:{type:'number',minimum:0,maximum:1},color:{type:'string',enum:['white','yellow','coral','black']},box:{type:'boolean'}};
+const titleMotionFields={animation:{type:'string',enum:['none','fade','rise','slide']},animationMs:{type:'integer',minimum:100,maximum:5000}};
 const tools=[
   ['project_inspect','Consultar el proyecto activo',schema()],
+  ['sticker_list','Consultar los gráficos originales incluidos',schema()],
+  ['sticker_add','Añadir un gráfico original a la línea de tiempo',schema({stickerId:str,startMs:num,durationMs:num,scale:{type:'number',minimum:.1,maximum:4},x:{type:'number',minimum:-2,maximum:2},y:{type:'number',minimum:-2,maximum:2},...rev},['stickerId','startMs'])],
   ['clip_split','Dividir un clip en una posición de la línea de tiempo en ms',schema({clipId:str,atMs:num,newId:str,...rev},['clipId','atMs'])],
   ['clip_move','Mover un clip a una pista y posición en ms',schema({clipId:str,trackId:str,startMs:num,...rev},['clipId','trackId','startMs'])],
   ['clip_trim','Cambiar los límites de origen y, opcionalmente, la posición en ms',schema({clipId:str,inMs:num,outMs:num,startMs:num,...rev},['clipId','inMs','outMs'])],
@@ -45,24 +48,54 @@ const tools=[
   ['caption_delete','Eliminar un subtítulo',schema({id:str,...rev},['id'])],
   ['track_add','Añadir una pista de video o audio',schema({kind:str,name:str,...rev},['kind'])],
   ['clip_transform','Definir fotogramas clave de posición y escala',schema({clipId:str,keyframes:{type:'array',items:frame,maxItems:100},...rev},['clipId','keyframes'])],
+  ['clip_volume_keyframes','Animar el volumen de un clip',schema({clipId:str,keyframes:{type:'array',maxItems:100,items:{
+    type:'object',properties:{timeMs:num,volumePct:{type:'integer',minimum:0,maximum:200}},required:['timeMs','volumePct'],additionalProperties:false
+  }},...rev},['clipId','keyframes'])],
   ['clip_settings','Ajustar velocidad, volumen, color y fundidos',schema({clipId:str,settings:{type:'object',properties:{
     speedPct:{type:'integer',minimum:25,maximum:400},volumePct:{type:'integer',minimum:0,maximum:200},
     muted:{type:'boolean'},look:{type:'string',enum:['normal','mono','vivid','bright','soft']},fadeInMs:num,fadeOutMs:num,audioTailMs:num,
     keyColor:{type:'string',enum:['none','green','blue']},keySimilarity:{type:'integer',minimum:1,maximum:100},keyBlend:{type:'integer',minimum:0,maximum:100},
-    fit:{type:'string',enum:['contain','cover']}
+    fit:{type:'string',enum:['contain','cover']},
+    maskType:{type:'string',enum:['none','rectangle','ellipse']},
+    maskX:{type:'integer',minimum:0,maximum:100},maskY:{type:'integer',minimum:0,maximum:100},
+    maskWidth:{type:'integer',minimum:1,maximum:100},maskHeight:{type:'integer',minimum:1,maximum:100},
+    maskFeather:{type:'integer',minimum:0,maximum:100},
+    brightness:{type:'integer',minimum:-100,maximum:100},contrast:{type:'integer',minimum:0,maximum:200},
+    saturation:{type:'integer',minimum:0,maximum:200},
+    flipX:{type:'boolean'},flipY:{type:'boolean'},rotation:{type:'integer',minimum:0,maximum:359},
+    cropX:{type:'integer',minimum:0,maximum:100},cropY:{type:'integer',minimum:0,maximum:100},
+    gainDb:{type:'number',minimum:-24,maximum:24},
+    speedCurve:{anyOf:[{type:'null'},{type:'array',minItems:2,maxItems:12,items:{
+      type:'object',properties:{at:{type:'integer',minimum:0,maximum:1000},rate:{type:'integer',minimum:25,maximum:400}},
+      required:['at','rate'],additionalProperties:false
+    }}]}
   },additionalProperties:false},...rev},['clipId','settings'])],
   ['clip_duplicate','Duplicar un clip al final de su posición actual',schema({clipId:str,startMs:num,...rev},['clipId'])],
-  ['transition_dissolve','Disolver desde el clip anterior y desplazar los clips siguientes de la pista',schema({clipId:str,durationMs:num,...rev},['clipId','durationMs'])],
+  ['clip_freeze','Insertar un fotograma congelado y desplazar la pista',schema({clipId:str,atMs:num,durationMs:num,...rev},['clipId','atMs','durationMs'])],
+  ['clip_stabilize','Analizar y estabilizar un video localmente',schema({clipId:str,strength:{type:'string',enum:['low','medium','high']}},['clipId'])],
+  ['clip_reverse','Invertir un clip de video y su audio',schema({clipId:str},['clipId'])],
+  ['audio_normalize','Medir sonoridad y ajustar la ganancia del clip',schema({clipId:str,target:{type:'integer',enum:[-14,-16,-23]}},['clipId','target'])],
+  ['audio_duck','Atenuar música según la voz de otro clip',schema({clipId:str,voiceId:str,depth:{type:'integer',enum:[12,18,24]}},['clipId','voiceId','depth'])],
+  ['clip_reframe','Reencuadrar siguiendo movimiento en el video',schema({clipId:str},['clipId'])],
+  ['reframe_clear','Quitar el seguimiento de reencuadre',schema({clipId:str,...rev},['clipId'])],
+  ['ducking_clear','Quitar la atenuación automática',schema({clipId:str,...rev},['clipId'])],
+  ['reverse_clear','Restaurar la dirección original del clip',schema({clipId:str,...rev},['clipId'])],
+  ['stabilization_clear','Quitar la estabilización de un clip',schema({clipId:str,...rev},['clipId'])],
+  ['transition_dissolve','Aplicar una transición desde el clip anterior y desplazar los clips siguientes',schema({clipId:str,durationMs:num,transitionType:{type:'string',enum:['dissolve','wipeLeft','wipeRight']},...rev},['clipId','durationMs'])],
   ['canvas_set','Cambiar el formato del lienzo',schema({canvas:{type:'string',enum:['vertical','landscape','square']},...rev},['canvas'])],
+  ['marker_add','Añadir un marcador a la línea de tiempo',schema({timeMs:num,label:str,...rev},['timeMs','label'])],
+  ['marker_update','Editar un marcador',schema({id:str,timeMs:num,label:str,...rev},['id','timeMs','label'])],
+  ['marker_delete','Eliminar un marcador',schema({id:str,...rev},['id'])],
   ['track_set','Silenciar u ocultar una pista',schema({trackId:str,muted:{type:'boolean'},hidden:{type:'boolean'},...rev},['trackId','muted','hidden'])],
   ['caption_import_srt','Importar subtítulos SRT',schema({text:str,...rev},['text'])],
-  ['title_add','Añadir un título de texto al lienzo',schema({...titleFields,...rev},Object.keys(titleFields))],
-  ['title_update','Editar un título de texto',schema({id:str,...titleFields,...rev},['id',...Object.keys(titleFields)])],
+  ['title_add','Añadir un título de texto al lienzo',schema({...titleFields,...titleMotionFields,...rev},Object.keys(titleFields))],
+  ['title_update','Editar un título de texto',schema({id:str,...titleFields,...titleMotionFields,...rev},['id',...Object.keys(titleFields)])],
   ['title_delete','Eliminar un título de texto',schema({id:str,...rev},['id'])],
   ['project_undo','Deshacer el último cambio',schema(rev)],
   ['project_redo','Rehacer el último cambio deshecho',schema(rev)],
   ['export_start','Exportar una copia MP4 con el formato del proyecto',schema({
-    resolution:{type:'integer',enum:[720,1080,2160]},fps:{type:'integer',enum:[24,30,60]},quality:{type:'string',enum:['small','balanced','high']}
+    resolution:{type:'integer',enum:[720,1080,2160]},fps:{type:'integer',enum:[24,30,60]},quality:{type:'string',enum:['small','balanced','high']},
+    format:{type:'string',enum:['mp4','mov','wav','mp3']}
   })],
   ['export_status','Consultar progreso de exportación',schema({id:str},['id'])],
   ['export_cancel','Cancelar una exportación',schema({id:str},['id'])]
@@ -70,7 +103,7 @@ const tools=[
 function validate(t,args) {
   if(!args||typeof args!=='object'||Array.isArray(args))throw Error('Argumentos inválidos');
   for(const k of t[2].required)if(args[k]===undefined)throw Error('Falta '+k);
-  for(const [k,v] of Object.entries(args)){const s=t[2].properties[k];if(!s||(s.type==='string'&&typeof v!=='string')||(s.type==='boolean'&&typeof v!=='boolean')||(s.type==='number'&&(!Number.isFinite(v)||v<(s.minimum??-Infinity)||v>(s.maximum??Infinity)))||(s.type==='object'&&(!v||typeof v!=='object'||Array.isArray(v)))||(s.type==='integer'&&(!Number.isSafeInteger(v)||v<(s.minimum??0)||v>(s.maximum??Infinity)))||(s.type==='array'&&(!Array.isArray(v)||v.length>s.maxItems))||(s.enum&&!s.enum.includes(v)))throw Error('Campo inválido: '+k);}
+  for(const [k,v] of Object.entries(args)){const s=t[2].properties[k];if(!s||(s.type==='string'&&typeof v!=='string')||(s.type==='boolean'&&typeof v!=='boolean')||(s.type==='number'&&(!Number.isFinite(v)||v<(s.minimum??-Infinity)||v>(s.maximum??Infinity)))||(s.type==='object'&&(!v||typeof v!=='object'||Array.isArray(v)))||(s.type==='integer'&&(!Number.isSafeInteger(v)||v<(s.minimum??-Infinity)||v>(s.maximum??Infinity)))||(s.type==='array'&&(!Array.isArray(v)||v.length>s.maxItems))||(s.enum&&!s.enum.includes(v)))throw Error('Campo inválido: '+k);}
 }
 async function importFile(file) {
   const real=await fsp.realpath(file);const roots=(process.env.BLOODCUT_IMPORT_ROOTS||root).split(path.delimiter);
@@ -83,11 +116,17 @@ async function importFile(file) {
 async function call(name,a={}) {
   const t=tools.find(x=>x[0]===name);if(!t)throw Error('Herramienta desconocida');validate(t,a);
   if(name==='project_inspect')return api('/api/state');
+  if(name==='sticker_list')return api('/api/stickers');
   if(name==='media_import')return importFile(a.file);
   if(name==='export_start')return api('/api/export','POST',a);
+  if(name==='clip_stabilize')return api('/api/stabilize','POST',a);
+  if(name==='clip_reverse')return api('/api/reverse','POST',a);
+  if(name==='audio_normalize')return api('/api/normalize','POST',a);
+  if(name==='audio_duck')return api('/api/duck','POST',a);
+  if(name==='clip_reframe')return api('/api/reframe','POST',a);
   if(name==='export_status')return api('/api/jobs/'+encodeURIComponent(a.id));
   if(name==='export_cancel')return api('/api/cancel/'+encodeURIComponent(a.id),'POST');
-  const map={clip_split:'split',clip_move:'move',clip_trim:'trim',clip_delete:'delete',clip_ripple_delete:'rippleDelete',clip_transform:'setTransform',clip_settings:'setClipSettings',clip_duplicate:'duplicate',transition_dissolve:'crossfade',canvas_set:'setCanvas',track_set:'setTrack',caption_add:'caption',caption_update:'updateCaption',caption_delete:'deleteCaption',caption_import_srt:'importSrt',title_add:'title',title_update:'updateTitle',title_delete:'deleteTitle',track_add:'addTrack',project_undo:'undo',project_redo:'redo'};
+  const map={sticker_add:'addSticker',clip_split:'split',clip_move:'move',clip_trim:'trim',clip_delete:'delete',clip_ripple_delete:'rippleDelete',clip_transform:'setTransform',clip_volume_keyframes:'setVolumeKeyframes',clip_settings:'setClipSettings',clip_duplicate:'duplicate',clip_freeze:'freeze',reverse_clear:'clearReverse',stabilization_clear:'clearStabilization',ducking_clear:'clearDucking',reframe_clear:'clearReframe',transition_dissolve:'crossfade',canvas_set:'setCanvas',track_set:'setTrack',marker_add:'marker',marker_update:'updateMarker',marker_delete:'deleteMarker',caption_add:'caption',caption_update:'updateCaption',caption_delete:'deleteCaption',caption_import_srt:'importSrt',title_add:'title',title_update:'updateTitle',title_delete:'deleteTitle',track_add:'addTrack',project_undo:'undo',project_redo:'redo'};
   if(name==='clip_add'){const {randomUUID}=await import('node:crypto');const {expectedRevision,...clip}=a;return api('/api/command','POST',{type:'addClip',clip:{id:randomUUID(),...clip},expectedRevision});}
   const {randomUUID}=await import('node:crypto');
   return api('/api/command','POST',{type:map[name],...a,...(name==='clip_split'||name==='clip_duplicate'?{newId:a.newId||randomUUID()}: {})});
@@ -97,7 +136,7 @@ async function dispatch(m) {
   if(m.method==='ping')return {};
   if(m.method==='tools/list')return {tools:tools.map(([name,description,inputSchema])=>({
     name,description,inputSchema,
-    annotations:{readOnlyHint:['project_inspect','export_status'].includes(name),
+    annotations:{readOnlyHint:['project_inspect','export_status','sticker_list'].includes(name),
       destructiveHint:['clip_delete','clip_ripple_delete','caption_delete','title_delete','project_undo','export_cancel'].includes(name),
       openWorldHint:false}
   }))};

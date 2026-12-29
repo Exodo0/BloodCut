@@ -20,7 +20,7 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:30000,skip:!
   let browser,ws;
   try{
     await waitFor(async()=> (await fetch('http://127.0.0.1:'+p+'/api/session')).ok);
-    browser=spawn(edge,['--headless=new','--disable-gpu','--no-first-run','--no-default-browser-check','--user-data-dir='+path.join(dir,'edge'),'--remote-debugging-port='+debug,'about:blank'],{stdio:'ignore',windowsHide:true});
+    browser=spawn(edge,['--headless=new','--disable-gpu','--no-first-run','--no-default-browser-check','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--user-data-dir='+path.join(dir,'edge'),'--remote-debugging-port='+debug,'about:blank'],{stdio:'ignore',windowsHide:true});
     const tab=await waitFor(async()=> (await (await fetch('http://127.0.0.1:'+debug+'/json/list')).json()).find(t=>t.type==='page'));
     ws=new WebSocket(tab.webSocketDebuggerUrl);
     await new Promise((r,j)=>{ws.addEventListener('open',r,{once:true});ws.addEventListener('error',j,{once:true});});
@@ -60,10 +60,21 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:30000,skip:!
       await waitFor(()=>evaluate("document.querySelector('#keyframe-list .media-item') !== null"));
       await evaluate("document.querySelector('#keyframe-list button[title=\"Eliminar fotograma\"]').click();true");
       await waitFor(()=>evaluate("document.querySelector('#keyframe-list .media-item') === null"));
+      await evaluate("document.getElementById('curve-enabled').checked=true;document.getElementById('curve-enabled').dispatchEvent(new Event('change'));document.getElementById('curve-pulse').click();document.getElementById('effects-form').requestSubmit();true");
+      await waitFor(()=>evaluate("document.querySelector('#tracks .clip').title === 'Curva de velocidad'"));
       await evaluate("document.getElementById('canvas-select').value='square';document.getElementById('canvas-select').dispatchEvent(new Event('change'));true");
       await waitFor(()=>evaluate("document.querySelector('.preview-frame').style.aspectRatio === '1080 / 1080'"));
       await evaluate("document.getElementById('title-text').value='Título UI';document.getElementById('title-form').requestSubmit();true");
       await waitFor(()=>evaluate("document.getElementById('title-list').textContent.includes('Título UI')"));
+      await evaluate("document.getElementById('marker-add').click();document.getElementById('marker-label').value='Corte';document.getElementById('marker-form').requestSubmit();true");
+      await waitFor(()=>evaluate("document.querySelector('#marker-list').textContent.includes('Corte')"));
+      await evaluate("document.querySelector('#sticker-list button').click();true");
+      await waitFor(()=>evaluate("document.querySelectorAll('#tracks .clip').length === 2 && document.querySelector('#tracks').textContent.includes('Gráficos')"));
+      await evaluate("document.getElementById('record-voice').click();true");
+      await waitFor(()=>evaluate("document.getElementById('record-voice').textContent.includes('Detener')"));
+      await sleep(1200);
+      await evaluate("document.getElementById('record-voice').click();true");
+      await waitFor(()=>evaluate("document.getElementById('media-list').textContent.includes('Voz-')"));
     }
   }finally{
     ws?.close();browser?.kill();server.kill();

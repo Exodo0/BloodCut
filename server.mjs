@@ -6,7 +6,13 @@ import {fileURLToPath} from 'node:url';
 import {randomBytes, randomUUID, createHash} from 'node:crypto';
 import {spawn, execFile} from 'node:child_process';
 import {promisify} from 'node:util';
-import {canvases,looks,speed,duration,clipDefaults,validSettings} from './public/editing.js';
+import {canvases,speed,duration,clipDefaults,validSettings,colorFilters,volumeAt,cropAt} from './public/editing.js';
+import {maskFilter,wipeFilter} from './public/masks.js';
+import {sourceToTime,timeToSource,sliceCurve,validCurve,ptsExpression} from './public/retiming.js';
+import {titleMotionExpr} from './public/title-motion.js';
+import {duckEnvelope} from './public/ducking.js';
+import {easings,interpolationFactor,interpolationExpression} from './public/interpolation.js';
+import {stickers} from './public/stickers.js';
 const exec = promisify(execFile);
 const root = path.dirname(fileURLToPath(import.meta.url));
 const data = path.resolve(process.env.BLOODCUT_DATA || path.join(root,'.bloodcut'));
@@ -14,13 +20,15 @@ const mediaDir = path.join(data,'media');
 const projectFile = path.join(data,'project.json');
 const port = Number(process.env.BLOODCUT_PORT || 4317);
 const token = randomBytes(32).toString('hex');
-const initial = () => ({version:1,revision:0,media:[],tracks:[{id:'video-1',kind:'video',name:'Video 1'},{id:'audio-1',kind:'audio',name:'Audio 1'}],clips:[],captions:[],titles:[]});
+const initial = () => ({version:1,revision:0,media:[],tracks:[{id:'video-1',kind:'video',name:'Video 1'},{id:'audio-1',kind:'audio',name:'Audio 1'}],clips:[],captions:[],titles:[],markers:[]});
 const titleColors={white:'white',yellow:'yellow',coral:'0xff806e',black:'black'};
 function validTitle(t) {
   return t&&typeof t.text==='string'&&t.text.trim().length>0&&t.text.length<=500&&
     Number.isSafeInteger(t.startMs)&&Number.isSafeInteger(t.endMs)&&t.startMs>=0&&t.endMs>t.startMs&&
     Number.isInteger(t.size)&&t.size>=24&&t.size<=160&&Number.isFinite(t.x)&&t.x>=0&&t.x<=1&&
-    Number.isFinite(t.y)&&t.y>=0&&t.y<=1&&Object.hasOwn(titleColors,t.color)&&typeof t.box==='boolean';
+    Number.isFinite(t.y)&&t.y>=0&&t.y<=1&&Object.hasOwn(titleColors,t.color)&&typeof t.box==='boolean'&&
+    (t.animation==null||['none','fade','rise','slide'].includes(t.animation))&&
+    (t.animationMs==null||(Number.isInteger(t.animationMs)&&t.animationMs>=100&&t.animationMs<=5000));
 }
 await fsp.mkdir(mediaDir,{recursive:true});
 let project;
@@ -28,20 +36,49 @@ try { project = JSON.parse(await fsp.readFile(projectFile,'utf8')); } catch(e) {
 const history=[], future=[];
 function validFrames(frames,limit=Number.MAX_SAFE_INTEGER) {
   return Array.isArray(frames)&&frames.length<=100&&frames.every(k=>k&&Number.isSafeInteger(k.timeMs)&&k.timeMs>=0&&k.timeMs<=limit&&
-    Number.isFinite(k.scale)&&k.scale>=0.1&&k.scale<=4&&Number.isFinite(k.x)&&Math.abs(k.x)<=2&&Number.isFinite(k.y)&&Math.abs(k.y)<=2)&&
+    Number.isFinite(k.scale)&&k.scale>=0.1&&k.scale<=4&&Number.isFinite(k.x)&&Math.abs(k.x)<=2&&Number.isFinite(k.y)&&Math.abs(k.y)<=2&&
+    (k.easing==null||easings.includes(k.easing))&&((k.easeFrom==null&&k.easeTo==null)||(Number.isFinite(k.easeFrom)&&Number.isFinite(k.easeTo)&&k.easeFrom>=0&&k.easeTo<=1&&k.easeFrom<k.easeTo)))&&
     new Set(frames.map(k=>k.timeMs)).size===frames.length;
 }
 function sampleFrame(frames,time) {
   const sorted=[...frames].sort((a,b)=>a.timeMs-b.timeMs);
   const a=sorted.filter(k=>k.timeMs<=time).at(-1)||sorted[0],b=sorted.find(k=>k.timeMs>time)||a;
   if(!a)return null;
-  const f=a.timeMs===b.timeMs?0:Math.max(0,Math.min(1,(time-a.timeMs)/(b.timeMs-a.timeMs)));
+  const f=a.timeMs===b.timeMs?0:interpolationFactor(a,(time-a.timeMs)/(b.timeMs-a.timeMs));
   return {timeMs:time,scale:a.scale+(b.scale-a.scale)*f,x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f};
 }
 function sliceFrames(frames,from,to) {
   if(!frames?.length)return undefined;
-  return [sampleFrame(frames,from),...frames.filter(k=>k.timeMs>from&&k.timeMs<to),sampleFrame(frames,to)]
-    .filter(Boolean).map(k=>({...k,timeMs:k.timeMs-from}));
+  const sorted=[...frames].sort((a,b)=>a.timeMs-b.timeMs);
+  const times=[from,...sorted.filter(k=>k.timeMs>from&&k.timeMs<to).map(k=>k.timeMs),to];
+  return times.map((t,i)=>{
+    const value=sampleFrame(sorted,t),next=times[i+1],seg=sorted.filter(k=>k.timeMs<=t).at(-1);
+    const following=seg&&sorted.find(k=>k.timeMs>seg.timeMs);
+    let easing='linear',easeFrom,easeTo;
+    if(next!=null&&seg&&following&&next<=following.timeMs) {
+      const lo=seg.easeFrom??0,hi=seg.easeTo??1,span=following.timeMs-seg.timeMs;
+      easing=seg.easing||'linear';easeFrom=lo+(hi-lo)*(t-seg.timeMs)/span;easeTo=lo+(hi-lo)*(next-seg.timeMs)/span;
+    }
+    return {...value,timeMs:t-from,easing,...(easeFrom!=null&&easeTo>easeFrom?{easeFrom,easeTo}:{})};
+  });
+}
+function validVolumeFrames(frames,limit) {
+  return Array.isArray(frames)&&frames.length<=100&&frames.every(k=>k&&Number.isSafeInteger(k.timeMs)&&k.timeMs>=0&&
+    k.timeMs<=limit&&Number.isInteger(k.volumePct)&&k.volumePct>=0&&k.volumePct<=200)&&new Set(frames.map(k=>k.timeMs)).size===frames.length;
+}
+function validCropFrames(frames,limit) {
+  return Array.isArray(frames)&&frames.length<=100&&frames.every(k=>k&&Number.isSafeInteger(k.timeMs)&&k.timeMs>=0&&k.timeMs<=limit&&
+    Number.isFinite(k.x)&&k.x>=0&&k.x<=100&&Number.isFinite(k.y)&&k.y>=0&&k.y<=100)&&frames.every((k,i)=>!i||k.timeMs>frames[i-1].timeMs);
+}
+function sliceCrop(c,from,to) {
+  if(!c.cropFrames?.length)return undefined;
+  const times=[from,...c.cropFrames.filter(k=>k.timeMs>from&&k.timeMs<to).map(k=>k.timeMs),to];
+  return [...new Map(times.map(t=>{const timeMs=Math.max(0,Math.round(t-from));return [timeMs,{timeMs,...cropAt(c,t)}];})).values()].sort((a,b)=>a.timeMs-b.timeMs);
+}
+function sliceVolume(c,from,to,key='volumeKeyframes') {
+  if(!c[key]?.length)return undefined;
+  const points=[from,...c[key].filter(k=>k.timeMs>from&&k.timeMs<to).map(k=>k.timeMs),to];
+  return [...new Map(points.map(t=>{const timeMs=Math.max(0,Math.round(t-from));return [timeMs,{timeMs,volumePct:Math.round(volumeAt({volumeKeyframes:c[key]},t))}];})).values()].sort((a,b)=>a.timeMs-b.timeMs);
 }
 let queue=Promise.resolve();
 const serial = fn => { const next=queue.then(fn); queue=next.catch(()=>{}); return next; };
@@ -52,13 +89,13 @@ async function save(next, remember=true) {
   project=next; return project;
 }
 const enginePath = process.env.BLOODCUT_ENGINE || path.join(root,'blood','bloodcut-engine.exe');
-function runEngine(command) {
+function runEngine(command,inputProject=project) {
   return new Promise((resolve,reject)=>{
     const p=spawn(enginePath,[],{windowsHide:true}); let out='',err='';
     p.stdout.on('data',d=>out+=d); p.stderr.on('data',d=>err+=d);
     p.on('error',()=>reject(Error('Motor Blood no disponible. Compílalo según blood/README.md.')));
     p.on('close',code=>{try {const result=JSON.parse(out); if(code||result.error) throw Error(result.error||err||'Error del motor'); resolve(result.project);} catch(e){reject(e);}});
-    p.stdin.on('error',()=>{}); p.stdin.end(JSON.stringify({project,command}));
+    p.stdin.on('error',()=>{}); p.stdin.end(JSON.stringify({project:inputProject,command}));
   });
 }
 async function command(c) {
@@ -71,7 +108,37 @@ async function command(c) {
       if(!Object.hasOwn(canvases,c.canvas))throw Error('Formato inválido');
       return save({...project,canvas:c.canvas,revision:project.revision+1});
     }
+    if(c.type==='marker'||c.type==='updateMarker') {
+      const end=Math.max(0,...project.clips.map(x=>x.startMs+duration(x)),...(project.captions||[]).map(x=>x.endMs),...(project.titles||[]).map(x=>x.endMs));
+      if(!Number.isSafeInteger(c.timeMs)||c.timeMs<0||c.timeMs>end||typeof c.label!=='string'||c.label.length>80)throw Error('Marcador inválido');
+      const markers=project.markers||[];
+      if(c.type==='updateMarker'&&!markers.some(m=>m.id===c.id))throw Error('Marcador no encontrado');
+      const m={id:c.type==='marker'?randomUUID():c.id,timeMs:c.timeMs,label:c.label};
+      return save({...project,revision:project.revision+1,markers:(c.type==='marker'?[...markers,m]:markers.map(x=>x.id===m.id?m:x)).sort((a,b)=>a.timeMs-b.timeMs)});
+    }
+    if(c.type==='deleteMarker')return save({...project,revision:project.revision+1,markers:(project.markers||[]).filter(m=>m.id!==c.id)});
     if(c.type==='newProject') return save({...initial(),revision:project.revision+1});
+    if(c.type==='addSticker') {
+      const sticker=stickers.find(s=>s.id===c.stickerId),startMs=c.startMs??0,len=c.durationMs??3000;
+      const scale=c.scale??.3,x=c.x??0,y=c.y??0;
+      if(!sticker||!Number.isSafeInteger(startMs)||startMs<0||!Number.isSafeInteger(len)||len<100||len>60000||
+        !Number.isFinite(scale)||scale<.1||scale>4||!Number.isFinite(x)||Math.abs(x)>2||!Number.isFinite(y)||Math.abs(y)>2)throw Error('Gráfico inválido');
+      let medium=project.media.find(m=>m.builtinSticker===sticker.id),next=project;
+      if(!medium) {
+        const id=randomUUID(),file=path.join(mediaDir,id+'.png');
+        await fsp.copyFile(path.join(root,'assets','stickers',sticker.id+'.png'),file);
+        medium={id,name:sticker.name,path:file,...await probe(file),builtinSticker:sticker.id,derivedFrom:'builtin'};
+        next={...next,media:[...next.media,medium]};
+      }
+      let track=next.tracks.find(t=>t.role==='stickers');
+      if(!track) {
+        track={id:randomUUID(),kind:'video',name:'Gráficos',role:'stickers'};
+        next={...next,tracks:[...next.tracks,track]};
+      }
+      const clip={id:randomUUID(),mediaId:medium.id,trackId:track.id,startMs,inMs:0,outMs:len,keyframes:[{timeMs:0,scale,x,y}]};
+      next=await runEngine({type:'addClip',clip},next);
+      return save({...next,revision:project.revision+1});
+    }
     if(c.type==='openProject') {
       const p=c.project;
       if(!p||p.version!==1||!Array.isArray(p.media)||!Array.isArray(p.tracks)||!Array.isArray(p.clips)||!Array.isArray(p.captions)) throw Error('Proyecto inválido');
@@ -85,9 +152,10 @@ async function command(c) {
       }
       if(p.tracks.some(t=>!t||typeof t.id!=='string'||!['video','audio'].includes(t.kind))||
         p.clips.some(x=>!x||typeof x.id!=='string'||!p.tracks.some(t=>t.id===x.trackId)||!media.some(m=>m.id===x.mediaId&&x.outMs<=m.durationMs)||![x.startMs,x.inMs,x.outMs].every(n=>Number.isSafeInteger(n)&&n>=0)||x.outMs<=x.inMs)||
-        p.clips.some(x=>!validSettings(clipDefaults(x),duration(x))||(x.keyframes!=null&&!validFrames(x.keyframes,duration(x))))||
+        p.clips.some(x=>!validSettings(clipDefaults(x),duration(x))||(x.keyframes!=null&&!validFrames(x.keyframes,duration(x)))||(x.cropFrames!=null&&!validCropFrames(x.cropFrames,duration(x)))||['volumeKeyframes','duckKeyframes'].some(k=>x[k]!=null&&!validVolumeFrames(x[k],duration(x))))||
         (p.canvas!=null&&!Object.hasOwn(canvases,p.canvas))||
         (p.titles!=null&&(!Array.isArray(p.titles)||p.titles.some(t=>typeof t.id!=='string'||!validTitle(t))))||
+        (p.markers!=null&&(!Array.isArray(p.markers)||p.markers.some(m=>!m||typeof m.id!=='string'||!Number.isSafeInteger(m.timeMs)||m.timeMs<0||typeof m.label!=='string'||m.label.length>80)))||
         p.captions.some(x=>!x||typeof x.text!=='string'||!Number.isSafeInteger(x.startMs)||!Number.isSafeInteger(x.endMs)||x.startMs<0||x.endMs<=x.startMs))throw Error('Estructura de proyecto inválida');
       return save({...p,media,revision:project.revision+1});
     }
@@ -101,11 +169,69 @@ async function command(c) {
       if(!track||typeof c.muted!=='boolean'||typeof c.hidden!=='boolean')throw Error('Pista inválida');
       return save({...project,revision:project.revision+1,tracks:project.tracks.map(t=>t.id===track.id?{...t,muted:c.muted,hidden:c.hidden}:t)});
     }
+    if(c.type==='clearStabilization') {
+      if(!project.clips.some(x=>x.id===c.clipId))throw Error('Clip no encontrado');
+      return save({...project,revision:project.revision+1,clips:project.clips.map(x=>x.id===c.clipId?{...x,stabilizedId:null}:x)});
+    }
+    if(c.type==='clearDucking') {
+      if(!project.clips.some(x=>x.id===c.clipId))throw Error('Clip no encontrado');
+      return save({...project,revision:project.revision+1,clips:project.clips.map(x=>x.id===c.clipId?{...x,duckKeyframes:[]}:x)});
+    }
+    if(c.type==='clearReframe') {
+      if(!project.clips.some(x=>x.id===c.clipId))throw Error('Clip no encontrado');
+      return save({...project,revision:project.revision+1,clips:project.clips.map(x=>x.id===c.clipId?{...x,cropFrames:[],cropX:50,cropY:50}:x)});
+    }
+    if(c.type==='clearReverse') {
+      const clip=project.clips.find(x=>x.id===c.clipId),original=clip?.reverseSource;
+      if(!original||!project.media.some(m=>m.id===original.mediaId))throw Error('El clip no está invertido');
+      const inMs=Math.max(original.inMs,original.outMs-clip.outMs),outMs=Math.min(original.outMs,original.outMs-clip.inMs);
+      if(outMs<=inMs)throw Error('Rango original inválido');
+      const restored={...clip,mediaId:original.mediaId,inMs,outMs,stabilizedId:original.stabilizedId||null};
+      delete restored.reverseSource;
+      return save({...project,revision:project.revision+1,clips:project.clips.map(x=>x.id===clip.id?restored:x)});
+    }
+    if(c.type==='freeze') {
+      const clip=project.clips.find(x=>x.id===c.clipId),track=project.tracks.find(t=>t.id===clip?.trackId);
+      const source=project.media.find(m=>m.id===clip?.mediaId);
+      if(!clip||track?.kind!=='video'||!source?.hasVideo||source.hasImage||!Number.isSafeInteger(c.atMs)||
+        c.atMs<=clip.startMs||c.atMs>=clip.startMs+duration(clip)||!Number.isSafeInteger(c.durationMs)||c.durationMs<100||c.durationMs>10000)
+        throw Error('Selecciona un punto interior del video y una duración válida');
+      const offset=Math.round(timeToSource(clip,c.atMs-clip.startMs));
+      if(offset<=0||offset>=clip.outMs-clip.inMs)throw Error('Fotograma fuera del origen');
+      const effective=project.media.find(m=>m.id===clip.stabilizedId&&m.derivedFrom===source.id)||source;
+      const mediaId=randomUUID(),file=path.join(mediaDir,mediaId+'.png'),rightId=randomUUID(),freezeId=randomUUID();
+      try {
+        await exec(process.env.FFMPEG||'ffmpeg',['-v','error','-ss',String((clip.inMs+offset)/1000),'-i',effective.path,'-frames:v','1','-threads','1',file],{windowsHide:true});
+        const image={id:mediaId,name:source.name+' · Fotograma',path:file,...await probe(file),derivedFrom:source.id,derivedKind:'freeze'};
+        let next=await runEngine({type:'split',clipId:clip.id,atMs:clip.startMs+offset,newId:rightId});
+        const left=next.clips.find(x=>x.id===clip.id),right=next.clips.find(x=>x.id===rightId);
+        right.startMs=c.atMs+c.durationMs;
+        if(clip.speedCurve){left.speedCurve=sliceCurve(clip,0,offset);right.speedCurve=sliceCurve(clip,offset,clip.outMs-clip.inMs);}
+        const cut=c.atMs-clip.startMs,len=duration(clip);
+        left.fadeInMs=Math.min(clip.fadeInMs||0,duration(left));left.fadeOutMs=0;left.audioTailMs=0;
+        right.fadeInMs=0;right.fadeOutMs=Math.min(clip.fadeOutMs||0,duration(right));
+        right.audioTailMs=Math.min(clip.audioTailMs||0,duration(right));
+        if(clip.keyframes?.length){left.keyframes=sliceFrames(clip.keyframes,0,cut);right.keyframes=sliceFrames(clip.keyframes,cut,len);}
+        if(clip.volumeKeyframes?.length){left.volumeKeyframes=sliceVolume(clip,0,cut);right.volumeKeyframes=sliceVolume(clip,cut,len);}
+        if(clip.duckKeyframes?.length){left.duckKeyframes=sliceVolume(clip,0,cut,'duckKeyframes');right.duckKeyframes=sliceVolume(clip,cut,len,'duckKeyframes');}
+        if(clip.cropFrames?.length){left.cropFrames=sliceCrop(clip,0,cut);right.cropFrames=sliceCrop(clip,cut,len);}
+        next.clips=next.clips.map(x=>x.id!==left.id&&x.trackId===clip.trackId&&x.startMs>=c.atMs?{...x,startMs:x.id===rightId?x.startMs:x.startMs+c.durationMs}:x);
+        next.media=[...next.media,image];
+        const sampled=sampleFrame(clip.keyframes||[],cut);
+        const frozen={...clip,id:freezeId,mediaId,startMs:c.atMs,inMs:0,outMs:c.durationMs,speedPct:100,speedCurve:null,
+          fadeInMs:0,fadeOutMs:0,audioTailMs:0,muted:true,stabilizedId:null,volumeKeyframes:[],duckKeyframes:[],
+          cropFrames:clip.cropFrames?.length?[{timeMs:0,...cropAt(clip,cut)}]:[],
+          keyframes:sampled?[{...sampled,timeMs:0}]:[]};
+        delete frozen.reverseSource;
+        next=await runEngine({type:'addClip',clip:frozen},next);
+        return save({...next,revision:project.revision+1});
+      } catch(e){await fsp.rm(file,{force:true}).catch(()=>{});throw e;}
+    }
     if(c.type==='title'||c.type==='updateTitle') {
       if(!validTitle(c))throw Error('Título inválido');
       const titles=project.titles||[];
       if(c.type==='updateTitle'&&!titles.some(t=>t.id===c.id))throw Error('Título no encontrado');
-      const t={id:c.type==='title'?randomUUID():c.id,text:c.text,startMs:c.startMs,endMs:c.endMs,size:c.size,x:c.x,y:c.y,color:c.color,box:c.box};
+      const t={id:c.type==='title'?randomUUID():c.id,text:c.text,startMs:c.startMs,endMs:c.endMs,size:c.size,x:c.x,y:c.y,color:c.color,box:c.box,animation:c.animation||'none',animationMs:c.animationMs??500};
       return save({...project,revision:project.revision+1,titles:c.type==='title'?[...titles,t]:titles.map(x=>x.id===t.id?t:x)});
     }
     if(c.type==='deleteTitle')return save({...project,revision:project.revision+1,titles:(project.titles||[]).filter(t=>t.id!==c.id)});
@@ -135,17 +261,33 @@ async function command(c) {
       if(!clip||!validFrames(c.keyframes,duration(clip)))throw Error('Transformación inválida');
       return save({...project,revision:project.revision+1,clips:project.clips.map(x=>x.id===c.clipId?{...x,keyframes:[...c.keyframes].sort((a,b)=>a.timeMs-b.timeMs)}:x)});
     }
+    if(c.type==='setVolumeKeyframes') {
+      const clip=project.clips.find(x=>x.id===c.clipId);
+      if(!clip||!validVolumeFrames(c.keyframes,duration(clip)))throw Error('Fotogramas de volumen inválidos');
+      return save({...project,revision:project.revision+1,clips:project.clips.map(x=>x.id===clip.id?{...x,volumeKeyframes:[...c.keyframes].sort((a,b)=>a.timeMs-b.timeMs)}:x)});
+    }
     if(c.type==='setClipSettings') {
       const clip=project.clips.find(x=>x.id===c.clipId);
       if(!clip||!c.settings||typeof c.settings!=='object')throw Error('Clip inválido');
       if(Object.keys(c.settings).some(k=>!Object.hasOwn(clipDefaults(clip),k)))throw Error('Ajuste desconocido');
       const s={...clipDefaults(clip),...c.settings};
+      if(!validCurve(s.speedCurve))throw Error('Curva de velocidad inválida');
+      if(clip.speedCurve&&s.speedCurve&&s.speedPct!==(clip.speedPct??100))throw Error('Desactiva la curva para usar velocidad fija');
       if(!validSettings(s,duration({...clip,...s})))throw Error('Ajustes inválidos o fundidos demasiado largos');
       const settings=Object.fromEntries(Object.keys(clipDefaults(clip)).map(k=>[k,s[k]]));
       const updated={...clip,...settings};
-      if(clip.keyframes?.length && speed(clip)!==speed(updated)) {
-        const ratio=speed(clip)/speed(updated), limit=duration(updated);
-        updated.keyframes=[...new Map(clip.keyframes.map(k=>{const timeMs=Math.min(limit,Math.round(k.timeMs*ratio));return [timeMs,{...k,timeMs}];})).values()];
+      if(clip.keyframes?.length && (speed(clip)!==speed(updated)||JSON.stringify(clip.speedCurve??null)!==JSON.stringify(updated.speedCurve??null))) {
+        const limit=duration(updated);
+        updated.keyframes=[...new Map(clip.keyframes.map(k=>{const timeMs=Math.max(0,Math.min(limit,Math.round(sourceToTime(updated,timeToSource(clip,k.timeMs)))));return [timeMs,{...k,timeMs}];})).values()];
+      }
+      if(clip.volumeKeyframes?.length && (speed(clip)!==speed(updated)||JSON.stringify(clip.speedCurve??null)!==JSON.stringify(updated.speedCurve??null))) {
+        updated.volumeKeyframes=[...new Map(clip.volumeKeyframes.map(k=>{const timeMs=Math.max(0,Math.min(duration(updated),Math.round(sourceToTime(updated,timeToSource(clip,k.timeMs)))));return [timeMs,{...k,timeMs}];})).values()];
+      }
+      if(clip.duckKeyframes?.length && (speed(clip)!==speed(updated)||JSON.stringify(clip.speedCurve??null)!==JSON.stringify(updated.speedCurve??null))) {
+        updated.duckKeyframes=[...new Map(clip.duckKeyframes.map(k=>{const timeMs=Math.max(0,Math.min(duration(updated),Math.round(sourceToTime(updated,timeToSource(clip,k.timeMs)))));return [timeMs,{...k,timeMs}];})).values()];
+      }
+      if(clip.cropFrames?.length && (speed(clip)!==speed(updated)||JSON.stringify(clip.speedCurve??null)!==JSON.stringify(updated.speedCurve??null))) {
+        updated.cropFrames=[...new Map(clip.cropFrames.map(k=>{const timeMs=Math.max(0,Math.min(duration(updated),Math.round(sourceToTime(updated,timeToSource(clip,k.timeMs)))));return [timeMs,{...k,timeMs}];})).values()];
       }
       return save({...project,revision:project.revision+1,clips:project.clips.map(x=>x.id===clip.id?updated:x)});
     }
@@ -163,13 +305,15 @@ async function command(c) {
       const previous=incoming&&project.clips.filter(x=>x.trackId===incoming.trackId&&x.startMs<incoming.startMs)
         .sort((a,b)=>b.startMs-a.startMs)[0];
       const ms=c.durationMs;
+      const transitionType=c.transitionType||'dissolve';
       if(!incoming||track?.kind!=='video'||!previous||previous.startMs+duration(previous)!==incoming.startMs||
+        !['dissolve','wipeLeft','wipeRight'].includes(transitionType)||
         !Number.isSafeInteger(ms)||ms<100||ms>=duration(previous)||ms>=duration(incoming)||
         ms+Math.max(incoming.fadeOutMs||0,incoming.audioTailMs||0)>duration(incoming))throw Error('Se requieren dos clips consecutivos y un fundido válido');
       const clips=project.clips.map(x=>{
         if(x.id===previous.id)return {...x,fadeOutMs:0,audioTailMs:ms,fadeInMs:Math.min(x.fadeInMs||0,duration(x)-ms)};
         if(x.trackId===incoming.trackId&&x.startMs>=incoming.startMs)
-          return {...x,startMs:x.startMs-ms,...(x.id===incoming.id?{fadeInMs:ms}:{})};
+          return {...x,startMs:x.startMs-ms,...(x.id===incoming.id?{fadeInMs:ms,transitionType}:{})};
         return x;
       });
       return save({...project,clips,revision:project.revision+1});
@@ -189,13 +333,13 @@ async function command(c) {
       const existing=project.clips.find(x=>x.id===c.clipId);
       const clip=c.type==='addClip'?c.clip:existing&&{...existing,...(c.type==='move'?{trackId:c.trackId,startMs:c.startMs}:{inMs:c.inMs,outMs:c.outMs})};
       const medium=project.media.find(x=>x.id===clip?.mediaId), track=project.tracks.find(x=>x.id===clip?.trackId);
-      if(!clip||!medium||!track||![clip.startMs,clip.inMs,clip.outMs].every(n=>Number.isSafeInteger(n)&&n>=0)||clip.outMs<=clip.inMs||clip.outMs>medium.durationMs||(track.kind==='video'&&!medium.hasVideo)||(track.kind==='audio'&&!medium.hasAudio)||(c.type!=='trim'&&(!validSettings(clipDefaults(clip),duration(clip))||(clip.keyframes!=null&&!validFrames(clip.keyframes,duration(clip)))))) throw Error('Clip, pista o duración inválidos');
+      if(!clip||!medium||!track||![clip.startMs,clip.inMs,clip.outMs].every(n=>Number.isSafeInteger(n)&&n>=0)||clip.outMs<=clip.inMs||clip.outMs>medium.durationMs||(track.kind==='video'&&!medium.hasVideo)||(track.kind==='audio'&&!medium.hasAudio)||(c.type!=='trim'&&(!validSettings(clipDefaults(clip),duration(clip))||(clip.keyframes!=null&&!validFrames(clip.keyframes,duration(clip)))||(clip.cropFrames!=null&&!validCropFrames(clip.cropFrames,duration(clip)))||['volumeKeyframes','duckKeyframes'].some(k=>clip[k]!=null&&!validVolumeFrames(clip[k],duration(clip)))))) throw Error('Clip, pista o duración inválidos');
     }
     let engineCommand=c, splitSource;
     if(c.type==='split') {
       const clip=project.clips.find(x=>x.id===c.clipId);
       if(!clip||!Number.isSafeInteger(c.atMs)||c.atMs<=clip.startMs||c.atMs>=clip.startMs+duration(clip))throw Error('División inválida');
-      splitSource=Math.round((c.atMs-clip.startMs)*speed(clip));
+      splitSource=Math.round(timeToSource(clip,c.atMs-clip.startMs));
       if(splitSource<=0||splitSource>=clip.outMs-clip.inMs)throw Error('División fuera del origen');
       engineCommand={...c,atMs:clip.startMs+splitSource};
     }
@@ -208,6 +352,10 @@ async function command(c) {
         const cut=c.atMs-original.startMs,len=duration(original);
         const left=next.clips.find(x=>x.id===c.clipId),right=next.clips.find(x=>x.id===c.newId);
         right.startMs=c.atMs;
+        if(original.speedCurve) {
+          left.speedCurve=sliceCurve(original,0,splitSource);
+          right.speedCurve=sliceCurve(original,splitSource,original.outMs-original.inMs);
+        }
         left.fadeInMs=Math.min(original.fadeInMs||0,duration(left));left.fadeOutMs=0;
         left.audioTailMs=0;
         right.fadeInMs=0;right.fadeOutMs=Math.min(original.fadeOutMs||0,duration(right));
@@ -216,16 +364,26 @@ async function command(c) {
         if(left)left.keyframes=sliceFrames(original.keyframes,0,cut);
         if(right)right.keyframes=sliceFrames(original.keyframes,cut,len);
         }
+        if(original.volumeKeyframes?.length) {
+          left.volumeKeyframes=sliceVolume(original,0,cut);
+          right.volumeKeyframes=sliceVolume(original,cut,len);
+        }
+        if(original.duckKeyframes?.length){left.duckKeyframes=sliceVolume(original,0,cut,'duckKeyframes');right.duckKeyframes=sliceVolume(original,cut,len,'duckKeyframes');}
+        if(original.cropFrames?.length){left.cropFrames=sliceCrop(original,0,cut);right.cropFrames=sliceCrop(original,cut,len);}
       }
     }
     if(c.type==='trim') {
       const original=project.clips.find(x=>x.id===c.clipId),trimmed=next.clips.find(x=>x.id===c.clipId);
       if(original&&trimmed) {
+        if(original.speedCurve)trimmed.speedCurve=sliceCurve(original,c.inMs-original.inMs,c.outMs-original.inMs);
         const len=duration(trimmed);
         if(c.startMs!=null)trimmed.startMs=c.startMs;
-        if(original.keyframes?.length)trimmed.keyframes=[...new Map(sliceFrames(original.keyframes,(c.inMs-original.inMs)/speed(original),(c.outMs-original.inMs)/speed(original)).map(k=>{
+        if(original.keyframes?.length)trimmed.keyframes=[...new Map(sliceFrames(original.keyframes,sourceToTime(original,c.inMs-original.inMs),sourceToTime(original,c.outMs-original.inMs)).map(k=>{
           const timeMs=Math.max(0,Math.min(len,Math.round(k.timeMs)));return [timeMs,{...k,timeMs}];
         })).values()];
+        if(original.volumeKeyframes?.length)trimmed.volumeKeyframes=sliceVolume(original,sourceToTime(original,c.inMs-original.inMs),sourceToTime(original,c.outMs-original.inMs));
+        if(original.duckKeyframes?.length)trimmed.duckKeyframes=sliceVolume(original,sourceToTime(original,c.inMs-original.inMs),sourceToTime(original,c.outMs-original.inMs),'duckKeyframes');
+        if(original.cropFrames?.length)trimmed.cropFrames=sliceCrop(original,sourceToTime(original,c.inMs-original.inMs),sourceToTime(original,c.outMs-original.inMs));
         trimmed.fadeInMs=Math.min(original.fadeInMs||0,len);
         trimmed.fadeOutMs=Math.min(original.fadeOutMs||0,len-trimmed.fadeInMs);
         trimmed.audioTailMs=Math.min(original.audioTailMs||0,len-trimmed.fadeInMs);
@@ -240,7 +398,8 @@ async function probe(file) {
   const hasImage=['.png','.jpg','.jpeg','.webp'].includes(path.extname(file).toLowerCase())&&!!v;
   const durationMs=hasImage?3600000:Math.round(Number(p.format.duration||v?.duration||a?.duration)*1000);
   if(!Number.isFinite(durationMs)||durationMs<=0||(!v&&!a)) throw Error('Archivo multimedia inválido');
-  return {durationMs,width:v?.width||0,height:v?.height||0,hasAudio:!!a,hasVideo:!!v,hasImage};
+  const rate=String(v?.avg_frame_rate||'0/1').split('/').map(Number),fps=rate[1]?rate[0]/rate[1]:0;
+  return {durationMs,width:v?.width||0,height:v?.height||0,hasAudio:!!a,hasVideo:!!v,hasImage,fps:Number.isFinite(fps)?fps:0};
 }
 async function importMedia(req,name) {
   const id=randomUUID(), ext=path.extname(name).toLowerCase();
@@ -261,6 +420,218 @@ function serveFile(req,res,file) {
   else {res.writeHead(200,{...headers,'Content-Length':st.size});fs.createReadStream(file).pipe(res);}
 }
 const jobs=new Map();
+async function autoReframe(clipId) {
+  const clip=project.clips.find(c=>c.id===clipId),source=project.media.find(m=>m.id===clip?.mediaId);
+  if(!clip||!source?.hasVideo||source.hasImage||project.tracks.find(t=>t.id===clip.trackId)?.kind!=='video')
+    throw Error('Selecciona un clip de video');
+  const canvas=project.canvas||'vertical',shape=canvases[canvas]||canvases.vertical;
+  const aspect=source.width/source.height,target=shape.width/shape.height;
+  const cropW=Math.min(1,target/aspect),cropH=Math.min(1,aspect/target);
+  const scale=Math.min(160/source.width,160/source.height);
+  const w=Math.max(2,Math.round(source.width*scale/2)*2),h=Math.max(2,Math.round(source.height*scale/2)*2);
+  const len=clip.outMs-clip.inMs,fps=Math.min(2,90000/len);
+  const id=randomUUID(),job={id,kind:'reframe',status:'running',progress:0};jobs.set(id,job);
+  const medium=project.media.find(m=>m.id===clip.stabilizedId&&m.derivedFrom===source.id)||source;
+  const child=spawn(process.env.FFMPEG||'ffmpeg',['-v','error','-ss',String(clip.inMs/1000),'-t',String(len/1000),'-i',medium.path,
+    '-an','-vf','fps='+fps+',scale='+w+':'+h+',format=gray','-f','rawvideo','pipe:1'],{windowsHide:true});
+  job.child=child;let pending=Buffer.alloc(0),previous=null,index=0,cx=.5,cy=.5,error='';const frames=[];
+  child.stdout.on('data',chunk=>{
+    pending=Buffer.concat([pending,chunk]);
+    while(pending.length>=w*h) {
+      const frame=pending.subarray(0,w*h);pending=pending.subarray(w*h);
+      let sum=0,sx=0,sy=0;
+      for(let y=1;y<h-1;y+=2)for(let x=1;x<w-1;x+=2) {
+        const i=y*w+x,edge=Math.abs(frame[i+1]-frame[i-1])+Math.abs(frame[i+w]-frame[i-w]);
+        const motion=previous?Math.max(0,Math.abs(frame[i]-previous[i])-8):0;
+        const center=1-.35*(Math.abs(x/w-.5)+Math.abs(y/h-.5)),weight=(motion*2+edge*.25)*center;
+        sum+=weight;sx+=weight*(x+.5)/w;sy+=weight*(y+.5)/h;
+      }
+      const tx=sum?sx/sum:.5,ty=sum?sy/sum:.5;
+      cx=index?cx*.15+tx*.85:tx;cy=index?cy*.15+ty*.85:ty;
+      const pos=(center,size)=>size>=.999?50:Math.max(0,Math.min(100,(center-size/2)/(1-size)*100));
+      const timeMs=Math.min(duration(clip),Math.round(sourceToTime(clip,Math.min(len,(index+.5)*1000/fps))));
+      frames.push({timeMs,x:Math.round(pos(cx,cropW)),y:Math.round(pos(cy,cropH))});
+      previous=Buffer.from(frame);index++;job.progress=Math.min(.95,index/fps/(len/1000));
+    }
+  });
+  child.stderr.on('data',d=>{error=(error+d).slice(-2000);});
+  child.on('error',e=>{job.status='failed';job.error=e.message;});
+  child.on('close',async code=>{
+    if(job.status==='cancelled')return;
+    try {
+      if(code!==0||!frames.length)throw Error(error||'No se pudo analizar el video');
+      frames.unshift({...frames[0],timeMs:0});frames.push({...frames.at(-1),timeMs:duration(clip)});
+      const reduced=[...new Map(frames.map(f=>[f.timeMs,f])).values()];
+      const keys=reduced.length<=100?reduced:Array.from({length:100},(_,i)=>reduced[Math.round(i*(reduced.length-1)/99)]);
+      await serial(async()=>{
+        if(job.status==='cancelled')throw Error('Cancelado');
+        const current=project.clips.find(c=>c.id===clipId);
+        if(JSON.stringify(current)!==JSON.stringify(clip)||(project.canvas||'vertical')!==canvas)throw Error('El clip o el lienzo cambiaron');
+        await save({...project,revision:project.revision+1,clips:project.clips.map(c=>c.id===clipId?{...c,fit:'cover',cropFrames:keys}:c)});
+      });
+      job.status='complete';job.progress=1;job.clipId=clipId;
+    }catch(e){if(job.status!=='cancelled'){job.status='failed';job.error=e.message;}}
+  });
+  return {id,status:job.status,kind:job.kind};
+}
+async function duckAudio(clipId,voiceId,depth) {
+  const music=project.clips.find(c=>c.id===clipId),voice=project.clips.find(c=>c.id===voiceId);
+  const medium=project.media.find(m=>m.id===voice?.mediaId);
+  const voiceTrack=project.tracks.find(t=>t.id===voice?.trackId);
+  if(!music||!voice||music.id===voice.id||!medium?.hasAudio||!project.media.find(m=>m.id===music.mediaId)?.hasAudio||
+    voice.muted||voiceTrack?.muted||voiceTrack?.hidden||![12,18,24].includes(depth))throw Error('Selecciona dos clips de audio activos');
+  if(voice.startMs>=music.startMs+duration(music)||voice.startMs+duration(voice)<=music.startMs)throw Error('Los clips deben coincidir en el tiempo');
+  const id=randomUUID(),job={id,kind:'duck',status:'running',progress:0};jobs.set(id,job);
+  (async()=>{
+    try {
+      const bins=await waveform(medium);job.progress=.8;
+      const keyframes=duckEnvelope(music,voice,medium,bins,depth);
+      await serial(async()=>{
+        if(job.status==='cancelled')throw Error('Cancelado');
+        const a=project.clips.find(c=>c.id===clipId),b=project.clips.find(c=>c.id===voiceId);
+        if(JSON.stringify(a)!==JSON.stringify(music)||JSON.stringify(b)!==JSON.stringify(voice))throw Error('Los clips cambiaron durante el análisis');
+        await save({...project,revision:project.revision+1,clips:project.clips.map(c=>c.id===clipId?{...c,duckKeyframes:keyframes}:c)});
+      });
+      job.status='complete';job.progress=1;job.clipId=clipId;
+    } catch(e){if(job.status!=='cancelled'){job.status='failed';job.error=e.message;}}
+  })();
+  return {id,status:job.status,kind:job.kind};
+}
+async function normalizeAudio(clipId,target) {
+  const clip=project.clips.find(c=>c.id===clipId),source=project.media.find(m=>m.id===clip?.mediaId);
+  const medium=project.media.find(m=>m.id===clip?.stabilizedId&&m.derivedFrom===source?.id)||source;
+  if(!clip||!medium?.hasAudio||![-14,-16,-23].includes(target))throw Error('Clip o objetivo de sonoridad inválido');
+  const id=randomUUID(),job={id,kind:'normalize',status:'running',progress:0};jobs.set(id,job);
+  const len=clip.outMs-clip.inMs;
+  const child=spawn(process.env.FFMPEG||'ffmpeg',['-hide_banner','-nostats','-ss',String(clip.inMs/1000),'-t',String(len/1000),
+    '-i',medium.path,'-vn','-af','loudnorm=I='+target+':TP=-1:LRA=11:print_format=json','-f','null','-','-progress','pipe:1'],{windowsHide:true});
+  job.child=child;let error='';
+  child.stdout.on('data',d=>{for(const m of d.toString().matchAll(/out_time_us=(\d+)/g))job.progress=Math.min(.99,+m[1]/1000/len);});
+  child.stderr.on('data',d=>{error=(error+d).slice(-8000);});
+  child.on('error',e=>{job.status='failed';job.error=e.message;});
+  child.on('close',async code=>{
+    if(job.status==='cancelled')return;
+    try {
+      if(code!==0)throw Error(error||'Falló el análisis de audio');
+      const match=error.match(/\{\s*"input_i"[\s\S]*?\}/);
+      if(!match)throw Error('No se pudo medir la sonoridad');
+      const measured=JSON.parse(match[0]),integrated=Number(measured.input_i),peak=Number(measured.input_tp);
+      if(!Number.isFinite(integrated)||!Number.isFinite(peak))throw Error('El audio es silencioso');
+      const gainDb=Math.max(-24,Math.min(24,Math.floor(Math.min(target-integrated,-1-peak)*10)/10));
+      await serial(async()=>{
+        if(job.status==='cancelled')throw Error('Cancelado');
+        const current=project.clips.find(c=>c.id===clipId);
+        if(!current||current.mediaId!==clip.mediaId||current.inMs!==clip.inMs||current.outMs!==clip.outMs)throw Error('El clip cambió durante el análisis');
+        await save({...project,revision:project.revision+1,clips:project.clips.map(c=>c.id===clipId?{...c,gainDb}:c)});
+      });
+      job.status='complete';job.progress=1;job.clipId=clipId;
+    }catch(e){if(job.status!=='cancelled'){job.status='failed';job.error=e.message;}}
+  });
+  return {id,status:job.status,kind:job.kind};
+}
+async function reverseClip(clipId) {
+  const clip=project.clips.find(c=>c.id===clipId),source=project.media.find(m=>m.id===clip?.mediaId);
+  if(!clip||!source?.hasVideo||source.hasImage||clip.reverseSource||
+    project.tracks.find(t=>t.id===clip.trackId)?.kind!=='video')throw Error('Selecciona un video sin invertir');
+  const effective=project.media.find(m=>m.id===clip.stabilizedId&&m.derivedFrom===source.id)||source;
+  const id=randomUUID(),mediaId=randomUUID(),job={id,kind:'reverse',status:'running',progress:0};
+  jobs.set(id,job);
+  const work=path.join(data,'work','reverse-'+id),output=path.join(mediaDir,mediaId+'.mp4');
+  const run=(args,from,to)=>new Promise((resolve,reject)=>{
+    if(job.status==='cancelled')return reject(Error('Cancelado'));
+    const child=spawn(process.env.FFMPEG||'ffmpeg',['-hide_banner','-y',...args,'-progress','pipe:1'],{windowsHide:true,cwd:work});
+    job.child=child;let error='';
+    child.stdout.on('data',d=>{for(const m of d.toString().matchAll(/out_time_us=(\d+)/g))
+      job.progress=from+(to-from)*Math.min(1,+m[1]/1000/(clip.outMs-clip.inMs));});
+    child.stderr.on('data',d=>{error=(error+d).slice(-4000);});
+    child.on('error',reject);child.on('close',code=>code===0?resolve():reject(Error(error||'Falló la inversión')));
+  });
+  (async()=>{
+    try {
+      await fsp.mkdir(work,{recursive:true});
+      const fps=Math.max(1,Math.min(120,Math.round(source.fps||30))),len=clip.outMs-clip.inMs;
+      const frames=Math.max(1,Math.round(len*fps/1000));
+      const chunk=Math.max(1,Math.min(Math.floor(fps*2),Math.floor(64*1024*1024/Math.max(1,source.width*source.height*1.5))));
+      const parts=Math.ceil(frames/chunk),files=[];
+      for(let i=0;i<parts;i++) {
+        const end=frames-i*chunk,begin=Math.max(0,end-chunk),startMs=clip.inMs+Math.round(begin*len/frames);
+        const spanMs=Math.max(1,Math.round(end*len/frames)-Math.round(begin*len/frames));
+        const name='part-'+String(i).padStart(6,'0')+'.mkv';files.push(name);
+        await run(['-ss',String(startMs/1000),'-t',String(spanMs/1000),'-i',effective.path,'-map','0:v:0',
+          ...(source.hasAudio?['-map','0:a:0','-af','areverse','-c:a','flac']:['-an']),
+          '-vf','fps='+fps+',reverse,scale=trunc(iw/2)*2:trunc(ih/2)*2','-c:v','libx264','-preset','fast','-crf','18','-pix_fmt','yuv420p',name],
+          i/parts*.9,(i+1)/parts*.9);
+        job.progress=(i+1)/parts*.9;
+      }
+      await fsp.writeFile(path.join(work,'list.txt'),files.map(f=>"file '"+f+"'").join('\n'));
+      await run(['-f','concat','-safe','1','-i','list.txt','-c:v','copy','-c:a','aac','-movflags','+faststart',output],.9,.99);
+      const derived={id:mediaId,name:source.name+' · Invertido',path:output,...await probe(output),
+        derivedFrom:source.id,derivedKind:'reverse'};
+      await serial(async()=>{
+        if(job.status==='cancelled')throw Error('Cancelado');
+        const current=project.clips.find(c=>c.id===clipId);
+        if(!current||current.mediaId!==clip.mediaId||current.inMs!==clip.inMs||current.outMs!==clip.outMs||
+          current.stabilizedId!==clip.stabilizedId)throw Error('El clip cambió durante el procesamiento');
+        const reversed={...current,mediaId, inMs:0,outMs:len,stabilizedId:null,
+          reverseSource:{mediaId:clip.mediaId,inMs:clip.inMs,outMs:clip.outMs,stabilizedId:clip.stabilizedId||null}};
+        derived.durationMs=Math.max(derived.durationMs,len);
+        await save({...project,revision:project.revision+1,media:[...project.media,derived],
+          clips:project.clips.map(c=>c.id===clipId?reversed:c)});
+      });
+      job.status='complete';job.progress=1;job.clipId=clipId;
+    } catch(e) {
+      if(job.status!=='cancelled'){job.status='failed';job.error=e.message;}
+      await fsp.rm(output,{force:true}).catch(()=>{});
+    } finally {await fsp.rm(work,{recursive:true,force:true}).catch(()=>{});}
+  })();
+  return {id,status:job.status,kind:job.kind};
+}
+async function stabilize(clipId,strength='medium') {
+  const clip=project.clips.find(c=>c.id===clipId),source=project.media.find(m=>m.id===clip?.mediaId);
+  const smoothing={low:10,medium:30,high:60}[strength];
+  if(!clip||!source?.hasVideo||source.hasImage||source.derivedFrom||!['low','medium','high'].includes(strength)||
+    project.tracks.find(t=>t.id===clip.trackId)?.kind!=='video')throw Error('Selecciona un clip de video y una intensidad válida');
+  const id=randomUUID(),job={id,kind:'stabilize',status:'running',progress:0};jobs.set(id,job);
+  const cached=project.media.find(m=>m.derivedFrom===source.id&&m.stabilizationStrength===strength);
+  const outputId=randomUUID(),output=path.join(mediaDir,outputId+'.mp4'),transforms=path.join(mediaDir,outputId+'.trf');
+  const run=(args,from,to)=>new Promise((resolve,reject)=>{
+    if(job.status==='cancelled')return reject(Error('Cancelado'));
+    const child=spawn(process.env.FFMPEG||'ffmpeg',['-hide_banner','-y',...args,'-progress','pipe:1'],{windowsHide:true,cwd:mediaDir});
+    job.child=child;let error='';
+    child.stdout.on('data',d=>{for(const m of d.toString().matchAll(/out_time_us=(\d+)/g))
+      job.progress=from+(to-from)*Math.min(1,+m[1]/1000/source.durationMs);});
+    child.stderr.on('data',d=>{error=(error+d).slice(-4000);});
+    child.on('error',reject);
+    child.on('close',code=>code===0?resolve():reject(Error(error||'Falló la estabilización')));
+  });
+  (async()=>{
+    try {
+      let derived=cached;
+      if(!derived) {
+        const trf=path.basename(transforms),out=path.basename(output);
+        await run(['-i',source.path,'-an','-vf','scale=trunc(iw/2)*2:trunc(ih/2)*2,vidstabdetect=shakiness=5:accuracy=9:result='+trf,'-f','null','-'],0,.45);
+        await run(['-i',source.path,'-map','0:v:0','-map','0:a:0?','-vf',
+          'scale=trunc(iw/2)*2:trunc(ih/2)*2,vidstabtransform=input='+trf+':smoothing='+smoothing+':optzoom=1',
+          '-c:v','libx264','-preset','fast','-crf','18','-pix_fmt','yuv420p','-c:a','aac','-movflags','+faststart',out],.45,.99);
+        derived={id:outputId,name:source.name+' · Estabilizado',path:output,...await probe(output),
+          derivedFrom:source.id,stabilizationStrength:strength};
+      }
+      await serial(async()=>{
+        if(job.status==='cancelled')throw Error('Cancelado');
+        const current=project.clips.find(c=>c.id===clipId&&c.mediaId===source.id);
+        if(!current)throw Error('El clip cambió durante el procesamiento');
+        const media=project.media.some(m=>m.id===derived.id)?project.media:[...project.media,derived];
+        await save({...project,media,revision:project.revision+1,
+          clips:project.clips.map(c=>c.id===clipId?{...c,stabilizedId:derived.id}:c)});
+      });
+      job.status='complete';job.progress=1;job.clipId=clipId;
+    } catch(e) {
+      if(job.status!=='cancelled'){job.status='failed';job.error=e.message;}
+      if(!cached)await fsp.rm(output,{force:true}).catch(()=>{});
+    } finally {if(!cached)await fsp.rm(transforms,{force:true}).catch(()=>{});}
+  })();
+  return {id,status:job.status,kind:job.kind};
+}
 const waveformJobs=new Map();
 async function waveform(m) {
   if(!m.hasAudio)throw Error('El medio no contiene audio');
@@ -292,22 +663,48 @@ function curve(frames,key,start,otherwise) {
   for(let i=f.length-2;i>=0;i--) {
     const a=f[i],b=f[i+1],ta=start+a.timeMs/1000,tb=start+b.timeMs/1000;
     if(tb<=ta)continue;
-    expr='if(lt(t,'+tb+'),('+a[key]+'+('+b[key]+'-('+a[key]+'))*(t-'+ta+')/('+(tb-ta)+')),'+expr+')';
+    const p=interpolationExpression(a,'(t-'+ta+')/('+(tb-ta)+')');
+    expr='if(lt(t,'+tb+'),('+a[key]+'+('+b[key]+'-('+a[key]+'))*('+p+')),'+expr+')';
   }
   return 'if(lt(t,'+(start+f[0].timeMs/1000)+'),'+f[0][key]+','+expr+')';
 }
+function tempoFilters(rate) {
+  let result='';
+  while(rate>2){result+=',atempo=2';rate/=2;}
+  while(rate<0.5){result+=',atempo=0.5';rate/=0.5;}
+  if(Math.abs(rate-1)>1e-8)result+=',atempo='+rate;
+  return result;
+}
+function rampAudio(filters,n,clip) {
+  const len=clip.outMs-clip.inMs,count=Math.min(48,Math.max(2,Math.ceil(len/400)));
+  const cuts=[...new Set([0,len,...Array.from({length:count-1},(_,i)=>Math.round(len*(i+1)/count)),
+    ...clip.speedCurve.map(p=>Math.round(len*p.at/1000))])].sort((a,b)=>a-b);
+  const parts=cuts.length-1,base='ramp'+n;
+  filters.push('['+n+':a]aresample=48000,asetpts=PTS-STARTPTS,asplit='+parts+
+    Array.from({length:parts},(_,i)=>'['+base+'in'+i+']').join(''));
+  for(let i=0;i<parts;i++) {
+    const a=cuts[i],b=cuts[i+1],dt=(sourceToTime(clip,b)-sourceToTime(clip,a))/1000;
+    const rate=(b-a)/1000/dt;
+    filters.push('['+base+'in'+i+']atrim=start='+a/1000+':end='+b/1000+',asetpts=PTS-STARTPTS'+tempoFilters(rate)+
+      ',apad=whole_dur='+dt+',atrim=duration='+dt+',asetpts=PTS-STARTPTS['+base+'part'+i+']');
+  }
+  filters.push(Array.from({length:parts},(_,i)=>'['+base+'part'+i+']').join('')+'concat=n='+parts+':v=0:a=1['+base+'out]');
+  return '['+base+'out]';
+}
 async function exportVideo(options={}) {
   if(!project.clips.length) throw Error('No hay clips para exportar');
-  const {resolution=1080,fps=30,quality='balanced'}=options;
-  if(![720,1080,2160].includes(resolution)||![24,30,60].includes(fps)||!['small','balanced','high'].includes(quality))throw Error('Ajustes de exportación inválidos');
+  const {resolution=1080,fps=30,quality='balanced',format='mp4'}=options;
+  if(![720,1080,2160].includes(resolution)||![24,30,60].includes(fps)||!['small','balanced','high'].includes(quality)||!['mp4','mov','wav','mp3'].includes(format))throw Error('Ajustes de exportación inválidos');
+  const audioOnly=['wav','mp3'].includes(format);
   const snapshot=structuredClone(project), id=randomUUID(), dir=path.join(data,'exports');await fsp.mkdir(dir,{recursive:true});
-  const output=path.join(dir,id+'.mp4'), args=['-hide_banner','-y'];
+  const output=path.join(dir,id+'.'+format), args=['-hide_banner','-y'];
   const filters=[], videos=[],audios=[];let n=0, totalDuration=0;
   const canvas=canvases[snapshot.canvas]||canvases.vertical;
   const width=Math.round(canvas.width*resolution/1080),height=Math.round(canvas.height*resolution/1080);
   const ordered=[...snapshot.clips].sort((a,b)=>snapshot.tracks.findIndex(t=>t.id===a.trackId)-snapshot.tracks.findIndex(t=>t.id===b.trackId)||a.startMs-b.startMs);
   for(const clip of ordered) {
-    const m=snapshot.media.find(x=>x.id===clip.mediaId);if(!m) throw Error('Medio ausente');
+    const source=snapshot.media.find(x=>x.id===clip.mediaId);if(!source) throw Error('Medio ausente');
+    const m=snapshot.media.find(x=>x.id===clip.stabilizedId&&x.derivedFrom===source.id)||source;
     const track=snapshot.tracks.find(t=>t.id===clip.trackId);
     const settings=clipDefaults(clip),len=duration(clip);if(len<=0) continue;
     const start=clip.startMs/1000, end=(clip.startMs+len)/1000;totalDuration=Math.max(totalDuration,end);
@@ -315,26 +712,37 @@ async function exportVideo(options={}) {
     if(m.hasImage)args.push('-loop','1','-framerate','30');
     args.push('-ss',String(clip.inMs/1000),'-t',String((clip.outMs-clip.inMs)/1000),'-i',m.path);
     const fadeIn=settings.fadeInMs/1000,fadeOut=settings.fadeOutMs/1000;
-    if(m.hasVideo && track?.kind==='video') {
-      let vf='['+n+':v]setpts=(PTS-STARTPTS)/'+speed(clip)+(m.hasImage?',format=rgba':'');
+    if(!audioOnly&&m.hasVideo && track?.kind==='video') {
+      let vf='['+n+':v]setpts='+ (clip.speedCurve?"'"+ptsExpression(clip)+"'":'(PTS-STARTPTS)/'+speed(clip))+(m.hasImage?',format=rgba':'');
       if(settings.keyColor!=='none')vf+=',format=yuva420p,chromakey='+(settings.keyColor==='green'?'0x00ff00':'0x0000ff')+':'+settings.keySimilarity/100+':'+settings.keyBlend/100;
-      if(settings.fit==='cover')vf+=',scale='+width+':'+height+':force_original_aspect_ratio=increase,crop='+width+':'+height;
+      if(settings.fit==='cover') {
+        const x=clip.cropFrames?.length?curve(clip.cropFrames,'x',0,50):String(settings.cropX);
+        const y=clip.cropFrames?.length?curve(clip.cropFrames,'y',0,50):String(settings.cropY);
+        vf+=',scale='+width+':'+height+':force_original_aspect_ratio=increase,crop='+width+':'+height+":x='(iw-ow)*("+x+")/100':y='(ih-oh)*("+y+")/100'";
+      }
       else vf+=',scale='+width+':'+height+':force_original_aspect_ratio=decrease,pad='+width+':'+height+':(ow-iw)/2:(oh-ih)/2'+(m.hasImage||settings.keyColor!=='none'?':color=black@0':'');
       vf+=',setsar=1';
-      const look=looks[settings.look]?.ffmpeg;if(look)vf+=','+look;
+      if(settings.flipX)vf+=',hflip';
+      if(settings.flipY)vf+=',vflip';
+      if(settings.rotation)vf+=',format=yuva420p,rotate='+settings.rotation+'*PI/180:ow=iw:oh=ih:c=black@0';
+      const look=colorFilters(settings).ffmpeg;if(look)vf+=','+look;
       vf+=',format=yuva420p';
-      if(fadeIn)vf+=',fade=t=in:st=0:d='+fadeIn+':alpha=1';
+      const mask=maskFilter(settings);if(mask)vf+=','+mask;
+      const wipe=wipeFilter(settings);if(wipe)vf+=','+wipe;
+      else if(fadeIn)vf+=',fade=t=in:st=0:d='+fadeIn+':alpha=1';
       if(fadeOut)vf+=',fade=t=out:st='+Math.max(0,len/1000-fadeOut)+':d='+fadeOut+':alpha=1';
       vf+=',setpts=PTS+'+start+'/TB';
       if(clip.keyframes?.length) {const s=curve(clip.keyframes,'scale',start,1);vf+=",scale=w='max(2,trunc("+width+"*("+s+")/2)*2)':h='max(2,trunc("+height+"*("+s+")/2)*2)':eval=frame";}
       filters.push(vf+'[v'+n+']');videos.push({n,start,end,keyframes:clip.keyframes});
     }
-    if(m.hasAudio&&!settings.muted&&!track?.muted&&settings.volumePct>0) {
-      let af='['+n+':a]aresample=48000,asetpts=PTS-STARTPTS',rate=speed(clip);
-      while(rate>2){af+=',atempo=2';rate/=2;}
-      while(rate<0.5){af+=',atempo=0.5';rate/=0.5;}
-      if(rate!==1)af+=',atempo='+rate;
-      af+=',volume='+settings.volumePct/100;
+    if(m.hasAudio&&!settings.muted&&!track?.muted&&(settings.volumePct>0||clip.volumeKeyframes?.some(k=>k.volumePct>0))) {
+      let af=clip.speedCurve?rampAudio(filters,n,clip)+'anull':'['+n+':a]aresample=48000,asetpts=PTS-STARTPTS'+tempoFilters(speed(clip));
+      const gain=Math.pow(10,settings.gainDb/20);
+      if(clip.volumeKeyframes?.length||clip.duckKeyframes?.length) {
+        const v=clip.volumeKeyframes?.length?curve(clip.volumeKeyframes,'volumePct',0,100):String(settings.volumePct);
+        const d=clip.duckKeyframes?.length?curve(clip.duckKeyframes,'volumePct',0,100):'100';
+        af+=",volume='("+v+")/100*("+d+")/100*"+gain+"':eval=frame";
+      } else af+=',volume='+settings.volumePct/100*gain;
       if(fadeIn)af+=',afade=t=in:st=0:d='+fadeIn;
       const audioOut=Math.max(fadeOut,settings.audioTailMs/1000);
       if(audioOut)af+=',afade=t=out:st='+Math.max(0,len/1000-audioOut)+':d='+audioOut;
@@ -342,7 +750,9 @@ async function exportVideo(options={}) {
     }
     n++;
   }
-  if(!videos.length) throw Error('Se requiere al menos un clip de video');
+  if(!audioOnly&&!videos.length) throw Error('Se requiere al menos un clip de video');
+  if(audioOnly&&!audios.length)throw Error('No hay audio activo para exportar');
+  if(!audioOnly) {
   for(const text of [...(snapshot.captions||[]),...(snapshot.titles||[])])totalDuration=Math.max(totalDuration,text.endMs/1000);
   filters.unshift('color=c=black:s='+width+'x'+height+':r='+fps+':d='+totalDuration+'[base]');
   let last='base';for(const v of videos){const next='o'+v.n;let pos='';
@@ -357,7 +767,8 @@ async function exportVideo(options={}) {
       const name='title-'+id+'-'+titleIndex+'.txt',next='titleout'+titleIndex++;
       await fsp.writeFile(path.join(dir,name),t.text,'utf8');
       const size=Math.round(t.size*width/1080);
-      filters.push('['+last+']drawtext=fontfile=font-'+id+'.ttf:textfile='+name+':expansion=none:fontsize='+size+':fontcolor='+titleColors[t.color]+':box='+(t.box?1:0)+':boxcolor=black@0.65:boxborderw=12:x=w*'+t.x+'-tw/2:y=h*'+t.y+'-th/2:enable=between(t\\,'+(t.startMs/1000)+'\\,'+(t.endMs/1000)+')['+next+']');last=next;
+      const motion=titleMotionExpr(t);
+      filters.push('['+last+']drawtext=fontfile=font-'+id+'.ttf:textfile='+name+':expansion=none:fontsize='+size+':fontcolor='+titleColors[t.color]+':box='+(t.box?1:0)+':boxcolor=black@0.65:boxborderw=12:x=\''+motion.x+'\':y=\''+motion.y+'\''+(motion.alpha?':alpha=\''+motion.alpha+'\'':'')+':enable=between(t\\,'+(t.startMs/1000)+'\\,'+(t.endMs/1000)+')['+next+']');last=next;
     }
     let k=0;
     for(const c of snapshot.captions) {
@@ -369,19 +780,26 @@ async function exportVideo(options={}) {
     }
   }
   args.push('-filter_complex',filters.join(';'),'-map','['+last+']');
-  if(audios.length) { // Audio mixing needs to be in the same filter graph.
-    filters.push(audios.map(a=>'['+a+']').join('')+'amix=inputs='+audios.length+':duration=longest:normalize=0[aout]');
-    args[args.indexOf('-filter_complex')+1]=filters.join(';');args.push('-map','[aout]','-c:a','aac');
   }
-  args.push('-t',String(totalDuration),'-r',String(fps),'-c:v','libx264','-preset','veryfast','-crf',String({small:28,balanced:23,high:18}[quality]),'-pix_fmt','yuv420p','-movflags','+faststart','-progress','pipe:1',output);
-  const child=spawn(process.env.FFMPEG||'ffmpeg',args,{windowsHide:true,cwd:dir});const job={id,status:'running',progress:0,output,child};jobs.set(id,job);
+  if(audios.length) { // Audio mixing needs to be in the same filter graph.
+    filters.push(audios.map(a=>'['+a+']').join('')+'amix=inputs='+audios.length+':duration=longest:normalize=0'+(audioOnly?',apad=whole_dur='+totalDuration:'')+'[aout]');
+    if(audioOnly)args.push('-filter_complex',filters.join(';'));
+    else args[args.indexOf('-filter_complex')+1]=filters.join(';');
+    args.push('-map','[aout]','-c:a',format==='wav'?'pcm_s16le':format==='mp3'?'libmp3lame':'aac');
+  }
+  args.push('-t',String(totalDuration));
+  if(!audioOnly)args.push('-r',String(fps),'-c:v','libx264','-preset','veryfast','-crf',String({small:28,balanced:23,high:18}[quality]),'-pix_fmt','yuv420p','-movflags','+faststart');
+  if(format==='mp3')args.push('-b:a',quality==='high'?'320k':quality==='small'?'128k':'192k');
+  args.push('-progress','pipe:1',output);
+  const child=spawn(process.env.FFMPEG||'ffmpeg',args,{windowsHide:true,cwd:dir});const job={id,status:'running',progress:0,output,child,format};jobs.set(id,job);
   child.stdout.on('data',d=>{for(const match of d.toString().matchAll(/out_time_us=(\d+)/g)) job.progress=Math.min(.99,+match[1]/1e6/totalDuration);});
   let err='';child.stderr.on('data',d=>{err=(err+d).slice(-4000);});
   child.on('error',e=>{job.status='failed';job.error=e.message;});
   child.on('close',code=>{if(job.status==='cancelled')return;job.status=code===0?'complete':'failed';job.progress=code===0?1:job.progress;if(code)job.error=err;});
   return {id,status:job.status};
 }
-function publicJob(j){return j&&{id:j.id,status:j.status,progress:j.progress,error:j.error,download:j.status==='complete'?'/api/export/'+j.id:null};}
+function publicJob(j){return j&&{id:j.id,kind:j.kind||'export',format:j.format,status:j.status,progress:j.progress,error:j.error,clipId:j.clipId,
+  download:j.status==='complete'&&!j.kind?'/api/export/'+j.id:null};}
 const server=http.createServer(async(req,res)=>{
   try {
     const host=req.headers.host||''; if(!['127.0.0.1:'+port,'localhost:'+port].includes(host)) return json(res,403,{error:'Host inválido'});
@@ -390,6 +808,7 @@ const server=http.createServer(async(req,res)=>{
     if(p==='/api/session'&&req.method==='GET') return json(res,200,{token});
     if(p.startsWith('/api/') && req.headers['x-bloodcut-token']!==token && !p.startsWith('/api/media/') && !p.startsWith('/api/thumbnail/') && !p.startsWith('/api/export/')) return json(res,403,{error:'Acceso denegado'});
     if(p==='/api/state'&&req.method==='GET') return json(res,200,project);
+    if(p==='/api/stickers'&&req.method==='GET') return json(res,200,stickers);
     if(p==='/api/captions.srt'&&req.method==='GET') {
       const stamp=n=>{const ms=n%1000,s=Math.floor(n/1000)%60,m=Math.floor(n/60000)%60,h=Math.floor(n/3600000);return [h,m,s].map(x=>String(x).padStart(2,'0')).join(':')+','+String(ms).padStart(3,'0');};
       const srt=(project.captions||[]).map((c,i)=>(i+1)+'\n'+stamp(c.startMs)+' --> '+stamp(c.endMs)+'\n'+c.text+'\n').join('\n');
@@ -415,8 +834,13 @@ const server=http.createServer(async(req,res)=>{
       return json(res,200,await waveform(m));
     }
     if(p==='/api/export'&&req.method==='POST') return json(res,200,await exportVideo(await body(req)));
+    if(p==='/api/stabilize'&&req.method==='POST') {const b=await body(req);return json(res,200,await stabilize(b.clipId,b.strength));}
+    if(p==='/api/reverse'&&req.method==='POST') {const b=await body(req);return json(res,200,await reverseClip(b.clipId));}
+    if(p==='/api/normalize'&&req.method==='POST') {const b=await body(req);return json(res,200,await normalizeAudio(b.clipId,b.target));}
+    if(p==='/api/duck'&&req.method==='POST') {const b=await body(req);return json(res,200,await duckAudio(b.clipId,b.voiceId,b.depth));}
+    if(p==='/api/reframe'&&req.method==='POST') {const b=await body(req);return json(res,200,await autoReframe(b.clipId));}
     if(p.startsWith('/api/jobs/')&&req.method==='GET') {const j=jobs.get(p.split('/').pop());return json(res,j?200:404,publicJob(j)||{});}
-    if(p.startsWith('/api/cancel/')&&req.method==='POST') {const j=jobs.get(p.split('/').pop());if(!j)return json(res,404,{});j.status='cancelled';j.child.kill();return json(res,200,publicJob(j));}
+    if(p.startsWith('/api/cancel/')&&req.method==='POST') {const j=jobs.get(p.split('/').pop());if(!j)return json(res,404,{});if(j.status==='running'){j.status='cancelled';j.child?.kill();}return json(res,200,publicJob(j));}
     if(p.startsWith('/api/export/')&&req.method==='GET') {const j=jobs.get(p.split('/').pop());if(j?.status!=='complete')return json(res,404,{});return serveFile(req,res,j.output);}
     const base=p.startsWith('/assets/')?path.join(root,'assets'):path.join(root,'public');const rel=p.startsWith('/assets/')?p.slice(8):p==='/'?'index.html':p.slice(1);
     const f=path.resolve(base,decodeURIComponent(rel));if(!f.startsWith(base+path.sep)||!fs.existsSync(f)||!fs.statSync(f).isFile())return json(res,404,{error:'No encontrado'});return serveFile(req,res,f);
@@ -426,4 +850,4 @@ server.listen(port,'127.0.0.1',()=>{
   fs.writeFileSync(path.join(data,'server.pid'),String(process.pid));
   console.error('BloodCut http://127.0.0.1:'+port);
 });
-for(const signal of ['SIGINT','SIGTERM']) process.on(signal,()=>{server.close();for(const j of jobs.values())if(j.status==='running')j.child.kill();process.exit(0);});
+for(const signal of ['SIGINT','SIGTERM']) process.on(signal,()=>{server.close();for(const j of jobs.values())if(j.status==='running')j.child?.kill();process.exit(0);});

@@ -1,5 +1,5 @@
 // Preview the same chroma distance used by the export filter.
-export function drawKeyed(canvas,source,color,similarity,blend,fit='contain') {
+export function drawKeyed(canvas,source,color,similarity,blend,fit='contain',crop={x:50,y:50}) {
   const width=source.videoWidth||source.naturalWidth,height=source.videoHeight||source.naturalHeight;
   const box=canvas.parentElement;
   if(!width||!height||!box?.clientWidth||!box.clientHeight)return;
@@ -9,7 +9,7 @@ export function drawKeyed(canvas,source,color,similarity,blend,fit='contain') {
   const ctx=canvas.getContext('2d',{willReadFrequently:true});
   const scale=(fit==='cover'?Math.max:Math.min)(w/width,h/height),dw=width*scale,dh=height*scale;
   try {
-    ctx.clearRect(0,0,w,h);ctx.drawImage(source,(w-dw)/2,(h-dh)/2,dw,dh);
+    ctx.clearRect(0,0,w,h);ctx.drawImage(source,fit==='cover'?(w-dw)*crop.x/100:(w-dw)/2,fit==='cover'?(h-dh)*crop.y/100:(h-dh)/2,dw,dh);
     const image=ctx.getImageData(0,0,w,h),p=image.data;
     const uKey=color==='green'?-0.331264*255:0.5*255;
     const vKey=color==='green'?-0.418688*255:-0.081312*255;

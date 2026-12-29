@@ -1,3 +1,4 @@
+import {sourceToTime,validCurve} from './retiming.js';
 // Shared timeline calculations for the editor and local service.
 export const canvases = {
   vertical: {width:1080,height:1920,label:'Vertical · 9:16'},
@@ -12,11 +13,15 @@ export const looks = {
   soft: {label:'Suave',css:'contrast(.88) saturate(.85)',ffmpeg:'eq=contrast=0.88:saturation=0.85'}
 };
 export const speed = c => (c.speedPct ?? 100) / 100;
-export const duration = c => Math.round((c.outMs-c.inMs)/speed(c));
+export const duration = c => Math.round(sourceToTime(c,c.outMs-c.inMs));
 export const clipDefaults = c => ({
   speedPct:c.speedPct ?? 100, volumePct:c.volumePct ?? 100, muted:c.muted ?? false,
   fadeInMs:c.fadeInMs ?? 0, fadeOutMs:c.fadeOutMs ?? 0, audioTailMs:c.audioTailMs ?? 0, look:c.look ?? 'normal',
-  keyColor:c.keyColor ?? 'none',keySimilarity:c.keySimilarity ?? 20,keyBlend:c.keyBlend ?? 10,fit:c.fit ?? 'contain'
+  keyColor:c.keyColor ?? 'none',keySimilarity:c.keySimilarity ?? 20,keyBlend:c.keyBlend ?? 10,fit:c.fit ?? 'contain',
+  maskType:c.maskType ?? 'none',maskX:c.maskX ?? 50,maskY:c.maskY ?? 50,
+  maskWidth:c.maskWidth ?? 80,maskHeight:c.maskHeight ?? 80,maskFeather:c.maskFeather ?? 0,speedCurve:c.speedCurve ?? null,
+  brightness:c.brightness ?? 0,contrast:c.contrast ?? 100,saturation:c.saturation ?? 100,transitionType:c.transitionType ?? 'dissolve',
+  flipX:c.flipX ?? false,flipY:c.flipY ?? false,rotation:c.rotation ?? 0,gainDb:c.gainDb ?? 0,cropX:c.cropX ?? 50,cropY:c.cropY ?? 50
 });
 export function validSettings(s, len) {
   return Number.isInteger(s.speedPct)&&s.speedPct>=25&&s.speedPct<=400&&
@@ -24,10 +29,38 @@ export function validSettings(s, len) {
     Number.isSafeInteger(s.fadeInMs)&&Number.isSafeInteger(s.fadeOutMs)&&s.fadeInMs>=0&&s.fadeOutMs>=0&&
     Number.isSafeInteger(s.audioTailMs)&&s.audioTailMs>=0&&s.fadeInMs+Math.max(s.fadeOutMs,s.audioTailMs)<=len&&Object.hasOwn(looks,s.look)&&
     ['none','green','blue'].includes(s.keyColor)&&Number.isInteger(s.keySimilarity)&&s.keySimilarity>=1&&s.keySimilarity<=100&&
-    Number.isInteger(s.keyBlend)&&s.keyBlend>=0&&s.keyBlend<=100&&['contain','cover'].includes(s.fit);
+    Number.isInteger(s.keyBlend)&&s.keyBlend>=0&&s.keyBlend<=100&&['contain','cover'].includes(s.fit)&&
+    ['none','rectangle','ellipse'].includes(s.maskType)&&[s.maskX,s.maskY,s.maskFeather].every(n=>Number.isInteger(n)&&n>=0&&n<=100)&&
+    [s.maskWidth,s.maskHeight].every(n=>Number.isInteger(n)&&n>=1&&n<=100)&&validCurve(s.speedCurve)&&
+    Number.isInteger(s.brightness)&&s.brightness>=-100&&s.brightness<=100&&
+    [s.contrast,s.saturation].every(n=>Number.isInteger(n)&&n>=0&&n<=200)&&
+    ['dissolve','wipeLeft','wipeRight'].includes(s.transitionType)&&typeof s.flipX==='boolean'&&typeof s.flipY==='boolean'&&
+    Number.isInteger(s.rotation)&&s.rotation>=0&&s.rotation<360&&Number.isFinite(s.gainDb)&&s.gainDb>=-24&&s.gainDb<=24&&
+    [s.cropX,s.cropY].every(n=>Number.isInteger(n)&&n>=0&&n<=100);
+}
+export function colorFilters(c) {
+  const s=clipDefaults(c),base=looks[s.look]||looks.normal,css=base.css==='none'?'':base.css,ff=base.ffmpeg;
+  const adjusted=s.brightness!==0||s.contrast!==100||s.saturation!==100;
+  return {
+    css:[css,adjusted?'brightness('+(1+s.brightness/200)+') contrast('+s.contrast/100+') saturate('+s.saturation/100+')':''].filter(Boolean).join(' ')||'none',
+    ffmpeg:[ff,adjusted?'eq=brightness='+s.brightness/200+':contrast='+s.contrast/100+':saturation='+s.saturation/100:''].filter(Boolean).join(',')
+  };
+}
+export function volumeAt(c,time) {
+  const keys=c.volumeKeyframes;if(!keys?.length)return c.volumePct??100;
+  const sorted=[...keys].sort((a,b)=>a.timeMs-b.timeMs);
+  const a=sorted.filter(k=>k.timeMs<=time).at(-1)||sorted[0],b=sorted.find(k=>k.timeMs>time)||a;
+  return a.timeMs===b.timeMs?a.volumePct:a.volumePct+(b.volumePct-a.volumePct)*Math.max(0,Math.min(1,(time-a.timeMs)/(b.timeMs-a.timeMs)));
+}
+export const duckAt = (c,time) => volumeAt({volumeKeyframes:c.duckKeyframes,volumePct:100},time)/100;
+export function cropAt(c,time) {
+  const keys=c.cropFrames;if(!keys?.length)return {x:c.cropX??50,y:c.cropY??50};
+  const a=keys.filter(k=>k.timeMs<=time).at(-1)||keys[0],b=keys.find(k=>k.timeMs>time)||a;
+  const f=a.timeMs===b.timeMs?0:Math.max(0,Math.min(1,(time-a.timeMs)/(b.timeMs-a.timeMs)));
+  return {x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f};
 }
 export function fadeLevel(c,elapsed,audio=false) {
-  const {fadeInMs,fadeOutMs}=clipDefaults(c), len=duration(c);
+  const s=clipDefaults(c),fadeInMs=audio||s.transitionType==='dissolve'?s.fadeInMs:0,fadeOutMs=s.fadeOutMs,len=duration(c);
   const tail=audio?Math.max(fadeOutMs,c.audioTailMs||0):fadeOutMs;
   return Math.max(0,Math.min(1,fadeInMs?elapsed/fadeInMs:1,tail?(len-elapsed)/tail:1));
 }

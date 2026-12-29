@@ -1,29 +1,35 @@
 # BloodCut
 
-Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.2 incorpora edición multicapa y lienzos verticales, horizontales y cuadrados.
+Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.3 incorpora edición multicapa y lienzos verticales, horizontales y cuadrados.
 
 ## Funciones
 
 - Importar video, audio e imágenes PNG, JPEG y WebP. La biblioteca genera miniaturas y la línea de tiempo muestra formas de onda.
 - Mover, recortar, dividir, duplicar y eliminar clips. Cerrar huecos en una pista, ajustar a bordes, ampliar la línea de tiempo y deshacer o rehacer cambios.
-- Combinar pistas de video y audio, silenciar u ocultar pistas y disolver clips consecutivos. La disolución desplaza los clips posteriores de esa pista.
-- Ajustar velocidad, volumen, fundidos, color, ajuste al lienzo y clave de color verde o azul. Animar escala y posición con fotogramas clave.
-- Crear títulos de texto con posición, tamaño, color y fondo. Crear y editar subtítulos, importar y exportar SRT.
-- Exportar MP4 con audio, títulos y subtítulos a 720p, 1080p o 4K, con 24, 30 o 60 fotogramas por segundo. Consultar el progreso y cancelar.
+- Combinar pistas de video y audio, silenciar u ocultar pistas y aplicar disoluciones o barridos entre clips consecutivos. La transición desplaza los clips posteriores de esa pista.
+- Ajustar velocidad fija o mediante curvas, volumen, fundidos, color, ajuste al lienzo y clave de color verde o azul. Animar escala, posición y volumen con fotogramas clave.
+- Usar interpolación lineal o suave, rotar, reflejar y posicionar el recorte. Crear máscaras rectangulares o elípticas con suavizado y ajustar brillo, contraste y saturación.
+- Estabilizar video localmente con tres intensidades. El análisis crea una copia procesada reutilizable y permite cancelar o quitar el efecto.
+- Invertir video y audio, congelar un fotograma y añadir marcadores. Reencuadrar siguiendo el movimiento de la imagen mediante análisis local.
+- Grabar voz en off desde el micrófono, normalizar sonoridad y atenuar música según la voz de otro clip.
+- Crear títulos animados con posición, tamaño, color y fondo. Añadir gráficos originales editables. Crear y editar subtítulos, importar y exportar SRT.
+- Exportar MP4 o MOV con audio, títulos y subtítulos a 720p, 1080p o 4K, con 24, 30 o 60 fotogramas por segundo. Exportar audio en WAV o MP3. Consultar el progreso y cancelar.
 - Guardar y abrir proyectos JSON con extensión `.bloodcut`.
 - Consultar y editar el proyecto compartido mediante MCP por stdio.
 
-La transcripción automática local queda para una fase posterior. Esta versión cubre un flujo de edición básico con identidad propia. Quedan fuera los efectos de belleza, las máscaras avanzadas, las curvas de velocidad, la estabilización y la biblioteca de plantillas de CapCut.
+La transcripción automática local queda para una fase posterior. El reencuadre detecta movimiento y puede seguir elementos ajenos al sujeto deseado. La cobertura y las fases pendientes están en [la revisión de funciones](PARITY.md).
 
 ## Flujo de edición
 
-Importa medios y añádelos a la línea de tiempo con el botón de cada elemento o arrastrándolos a una pista. Selecciona un clip para ajustar sus límites y efectos en el inspector. También puedes arrastrar sus bordes para recortarlo. Para una disolución, coloca dos clips consecutivos en la misma pista de video, selecciona el segundo y aplica la transición. Mantén Alt al soltar un clip para omitir el ajuste a bordes. Las imágenes se añaden con cinco segundos de duración inicial y se pueden recortar o extender.
+Importa medios y añádelos a la línea de tiempo con el botón de cada elemento o arrastrándolos a una pista. Selecciona un clip para ajustar sus límites y efectos en el inspector. También puedes arrastrar sus bordes para recortarlo. Para una transición, coloca dos clips consecutivos en la misma pista de video, selecciona el segundo y aplica la transición. Mantén Alt al soltar un clip para omitir el ajuste a bordes. Las imágenes se añaden con cinco segundos de duración inicial y se pueden recortar o extender.
+
+La curva de velocidad define puntos sobre la duración del archivo de origen. El video usa la curva continua y el audio se procesa por tramos con conservación de tono. La estabilización procesa el archivo de origen completo y reutiliza el resultado por intensidad. Los gráficos se añaden a una pista propia y se pueden transformar como cualquier imagen. La grabación de voz requiere permiso de micrófono del sistema y del navegador integrado.
 
 Los atajos principales son Espacio para reproducir, S para dividir, Supr para eliminar, Ctrl+D para duplicar y Ctrl+Z / Ctrl+Mayús+Z para deshacer o rehacer. El visor y la exportación usan filtros equivalentes, aunque la clave de color y el texto pueden presentar pequeñas diferencias de renderizado.
 
 ## Requisitos
 
-Windows 10/11 x64, Node.js 20 o posterior, Microsoft Edge WebView2 Runtime, FFmpeg y ffprobe en PATH. FFmpeg debe incluir libx264, AAC y el filtro drawtext. El motor requiere el redistribuible de Visual C++ x64. Consulta [la guía del motor](blood/README.md).
+Windows 10/11 x64, Node.js 20 o posterior, Microsoft Edge WebView2 Runtime, FFmpeg y ffprobe en PATH. FFmpeg debe incluir libx264, AAC, libmp3lame y los filtros drawtext, geq y atempo. La estabilización requiere los filtros vidstabdetect y vidstabtransform de libvidstab. El motor requiere el redistribuible de Visual C++ x64. Consulta [la guía del motor](blood/README.md).
 
 ## Iniciar
 
@@ -46,7 +52,7 @@ codex mcp add bloodcut -- node "C:\ruta\BloodCut\mcp.mjs"
 codex mcp list
 ```
 
-El adaptador inicia el servicio si aún no está activo. Las herramientas permiten inspeccionar el proyecto, importar medios, editar clips y subtítulos, añadir pistas y gestionar exportaciones. La importación por MCP se limita a la carpeta del proyecto de código de forma predeterminada. Configura `BLOODCUT_IMPORT_ROOTS` con carpetas separadas por punto y coma en Windows para autorizar otras ubicaciones.
+El adaptador inicia el servicio si aún no está activo. Las herramientas permiten inspeccionar el proyecto, importar medios, editar clips y subtítulos, añadir pistas y gráficos, procesar audio y video y gestionar exportaciones. La importación por MCP se limita a la carpeta del proyecto de código de forma predeterminada. Configura `BLOODCUT_IMPORT_ROOTS` con carpetas separadas por punto y coma en Windows para autorizar otras ubicaciones.
 
 ## Desarrollo
 
@@ -66,7 +72,7 @@ Para probar también la ventana WebView2, define `BLOODCUT_TEST_DESKTOP=1` antes
 - `server.mjs` coordina el proyecto, el historial, FFmpeg, las importaciones y las solicitudes locales.
 - `public/` contiene la interfaz web. `desktop/` aloja esa interfaz en WebView2.
 - `mcp.mjs` adapta las herramientas MCP al servicio compartido.
-- `assets/` contiene los iconos SVG, PNG e ICO.
+- `assets/` contiene los iconos y los gráficos originales. Los PNG de gráficos se pueden regenerar con `assets/stickers/render.py` y Pillow.
 
 El servicio escucha solo en `127.0.0.1`. Las operaciones de escritura requieren un token local y comprueban la revisión del proyecto cuando el cliente la proporciona. El servidor MCP limita las rutas de importación a las carpetas autorizadas.
 

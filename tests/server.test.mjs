@@ -169,7 +169,7 @@ test('Velocidad, efectos, duplicado, historial y exportación cuadrada', {timeou
     await apply({type:'setCanvas',canvas:'square'});
     await apply({type:'title',text:'Título',startMs:200,endMs:800,size:100,x:.5,y:.5,color:'white',box:false});
     const title=state.titles[0];
-    await apply({type:'updateTitle',...title,text:'Hola'});
+    await apply({type:'updateTitle',...title,text:'Hola',animation:'rise',animationMs:200});
     const started=await request(s,'/api/export',{});assert.equal(started.status,200,JSON.stringify(started.value));
     let job;for(let i=0;i<1000;i++){job=(await request(s,'/api/jobs/'+started.value.id)).value;if(job.status!=='running')break;await delay(100);}
     assert.equal(job.status,'complete',job.error);
@@ -181,6 +181,8 @@ test('Velocidad, efectos, duplicado, historial y exportación cuadrada', {timeou
     assert.ok(Math.max(...pixel.stdout)-Math.min(...pixel.stdout)<8,'El filtro monocromo debe verse en la exportación');
     const titleFrame=await exec(process.env.FFMPEG||'ffmpeg',['-v','error','-ss','0.5','-i',out,'-frames:v','1','-vf','scale=270:270,format=gray','-f','rawvideo','pipe:1'],{encoding:'buffer',maxBuffer:1024*1024});
     assert.ok(titleFrame.stdout.some(v=>v>160),'El título debe aparecer en la exportación');
+    const early=await exec(process.env.FFMPEG||'ffmpeg',['-v','error','-ss','0.21','-i',out,'-frames:v','1','-vf','scale=270:270,format=gray','-f','rawvideo','pipe:1'],{encoding:'buffer',maxBuffer:1024*1024});
+    assert.ok(!early.stdout.some(v=>v>160),'El título animado debe entrar con fundido');
     assert.ok(probe.streams.some(x=>x.codec_type==='audio'));
     await apply({type:'duplicate',clipId:'c',newId:'next'});
     await apply({type:'duplicate',clipId:'c',newId:'last',startMs:2000});
@@ -219,13 +221,28 @@ test('Las imágenes fijas se importan y exportan como clips', {timeout:120000,sk
     const gm=await gi.json();assert.equal(gi.status,200);
     const cmd=async c=>{const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
     const tracks=(await cmd({type:'addTrack',kind:'video'})).tracks;
-    await cmd({type:'addClip',clip:{id:'overlay',mediaId:gm.id,trackId:tracks.at(-1).id,startMs:0,inMs:0,outMs:500,keyColor:'green'}});
+    await cmd({type:'addClip',clip:{id:'overlay',mediaId:gm.id,trackId:tracks.at(-1).id,startMs:0,inMs:0,outMs:500,keyColor:'green',contrast:110,saturation:90}});
     const second=await request(s,'/api/export',{});assert.equal(second.status,200);
     for(let i=0;i<1000;i++){job=(await request(s,'/api/jobs/'+second.value.id)).value;if(job.status!=='running')break;await delay(100);}
     assert.equal(job.status,'complete',job.error);
     const composite=path.join(dir,'composite.mp4');await fs.writeFile(composite,Buffer.from(await (await fetch(s.url+job.download)).arrayBuffer()));
     const keyed=await exec(process.env.FFMPEG||'ffmpeg',['-v','error','-i',composite,'-frames:v','1','-vf','crop=iw/2:ih/4,scale=2:2,format=rgb24','-f','rawvideo','pipe:1'],{encoding:'buffer'});
     assert.ok(keyed.stdout[2]>150&&keyed.stdout[1]<80,'La clave verde debe revelar la capa azul');
+    await cmd({type:'setClipSettings',clipId:'still',settings:{fit:'cover'}});
+    await cmd({type:'setClipSettings',clipId:'overlay',settings:{fit:'cover',keyColor:'none',maskType:'ellipse',maskWidth:40,maskHeight:40,maskFeather:20}});
+    const masked=await request(s,'/api/export',{resolution:720,fps:24,quality:'small'});
+    assert.equal(masked.status,200);
+    for(let i=0;i<1000;i++){job=(await request(s,'/api/jobs/'+masked.value.id)).value;if(job.status!=='running')break;await delay(100);}
+    assert.equal(job.status,'complete',job.error);
+    const maskFile=path.join(dir,'mask.mp4');await fs.writeFile(maskFile,Buffer.from(await (await fetch(s.url+job.download)).arrayBuffer()));
+    const sample=async(x,y)=>(await exec(process.env.FFMPEG||'ffmpeg',['-v','error','-i',maskFile,'-frames:v','1','-vf','crop=2:2:'+x+':'+y+',format=rgb24','-f','rawvideo','pipe:1'],{encoding:'buffer'})).stdout;
+    const center=await sample(360,640),outside=await sample(20,640);
+    assert.ok(center[1]>150&&center[2]<80,'La máscara debe mostrar la capa superior en el centro');
+    assert.ok(outside[2]>150&&outside[1]<80,'La máscara debe revelar la capa inferior fuera de la elipse');
+    await cmd({type:'setClipSettings',clipId:'overlay',settings:{maskType:'rectangle'}});
+    const rectangle=await request(s,'/api/export',{resolution:720,fps:24,quality:'small'});
+    for(let i=0;i<1000;i++){job=(await request(s,'/api/jobs/'+rectangle.value.id)).value;if(job.status!=='running')break;await delay(100);}
+    assert.equal(job.status,'complete',job.error);
     await cmd({type:'delete',clipId:'overlay'});
     await cmd({type:'addClip',clip:{id:'next',mediaId:gm.id,trackId:'video-1',startMs:500,inMs:0,outMs:500,fit:'cover'}});
     await cmd({type:'crossfade',clipId:'next',durationMs:300});
@@ -237,5 +254,242 @@ test('Las imágenes fijas se importan y exportan como clips', {timeout:120000,sk
     const transition=path.join(dir,'transition.mp4');await fs.writeFile(transition,Buffer.from(await (await fetch(s.url+job.download)).arrayBuffer()));
     const mixed=await exec(process.env.FFMPEG||'ffmpeg',['-v','error','-ss','0.35','-i',transition,'-frames:v','1','-vf','crop=iw/2:ih/4,scale=2:2,format=rgb24','-f','rawvideo','pipe:1'],{encoding:'buffer'});
     assert.ok(mixed.stdout[1]>35&&mixed.stdout[2]>35,'La disolución debe mezclar las dos capas');
+    await cmd({type:'undo'});
+    await cmd({type:'crossfade',clipId:'next',durationMs:300,transitionType:'wipeLeft'});
+    const wipe=await request(s,'/api/export',{resolution:720,fps:24,quality:'small'});
+    for(let i=0;i<1000;i++){job=(await request(s,'/api/jobs/'+wipe.value.id)).value;if(job.status!=='running')break;await delay(100);}
+    assert.equal(job.status,'complete',job.error);
+    const wipeFile=path.join(dir,'wipe.mp4');await fs.writeFile(wipeFile,Buffer.from(await (await fetch(s.url+job.download)).arrayBuffer()));
+    const at=async x=>(await exec(process.env.FFMPEG||'ffmpeg',['-v','error','-ss','0.35','-i',wipeFile,'-frames:v','1','-vf','crop=2:2:'+x+':640,format=rgb24','-f','rawvideo','pipe:1'],{encoding:'buffer'})).stdout;
+    const left=await at(100),right=await at(600);
+    assert.ok(left[1]>150&&right[2]>150,'El barrido debe revelar de izquierda a derecha');
+  }finally{await cleanup(s,dir);}
+});
+
+test('Curva de velocidad: exportación con audio, división y recorte', {timeout:120000,skip:!fsSync.existsSync(engine)}, async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-ramp-'));let s;
+  try {
+    const source=path.join(dir,'source.mp4');
+    await exec(process.env.FFMPEG||'ffmpeg',['-v','error','-f','lavfi','-i','testsrc2=s=160x90:r=30:d=2','-f','lavfi','-i','sine=frequency=440:duration=2','-c:v','libx264','-pix_fmt','yuv420p','-c:a','aac','-shortest',source]);
+    s=await startServer(dir);
+    const imported=await fetch(s.url+'/api/import?name=source.mp4',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(source)});
+    assert.equal(imported.status,200);const m=await imported.json();
+    const cmd=async c=>{const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
+    await cmd({type:'addClip',clip:{id:'c',mediaId:m.id,trackId:'video-1',startMs:0,inMs:0,outMs:2000}});
+    const normalized=await request(s,'/api/normalize',{clipId:'c',target:-16});
+    assert.equal(normalized.status,200);
+    let analysis;for(let i=0;i<1000;i++){analysis=(await request(s,'/api/jobs/'+normalized.value.id)).value;if(analysis.status!=='running')break;await delay(100);}
+    assert.equal(analysis.status,'complete',analysis.error);
+    const normalizedState=(await request(s,'/api/state')).value;
+    assert.ok(normalizedState.clips[0].gainDb>0&&normalizedState.clips[0].gainDb<=24);
+    await cmd({type:'undo'});
+    await cmd({type:'addClip',clip:{id:'voice',mediaId:m.id,trackId:'audio-1',startMs:500,inMs:0,outMs:1000}});
+    const duck=await request(s,'/api/duck',{clipId:'c',voiceId:'voice',depth:18});
+    assert.equal(duck.status,200);
+    let duckJob;for(let i=0;i<1000;i++){duckJob=(await request(s,'/api/jobs/'+duck.value.id)).value;if(duckJob.status!=='running')break;await delay(100);}
+    assert.equal(duckJob.status,'complete',duckJob.error);
+    const ducked=(await request(s,'/api/state')).value.clips[0];
+    assert.ok(ducked.duckKeyframes.some(k=>k.volumePct<20));
+    await cmd({type:'clearDucking',clipId:'c'});await cmd({type:'delete',clipId:'voice'});
+    const curve=[{at:0,rate:50},{at:1000,rate:200}];
+    await cmd({type:'setClipSettings',clipId:'c',settings:{speedCurve:curve}});
+    await cmd({type:'setVolumeKeyframes',clipId:'c',keyframes:[{timeMs:0,volumePct:0},{timeMs:700,volumePct:100},{timeMs:1800,volumePct:0}]});
+    const started=await request(s,'/api/export',{resolution:720,fps:30,quality:'small'});assert.equal(started.status,200);
+    let job;for(let i=0;i<1000;i++){job=(await request(s,'/api/jobs/'+started.value.id)).value;if(job.status!=='running')break;await delay(100);}
+    assert.equal(job.status,'complete',job.error);
+    const out=path.join(dir,'out.mp4');await fs.writeFile(out,Buffer.from(await (await fetch(s.url+job.download)).arrayBuffer()));
+    const probe=JSON.parse((await exec(process.env.FFPROBE||'ffprobe',['-v','error','-show_format','-show_streams','-of','json',out])).stdout);
+    assert.ok(Math.abs(Number(probe.format.duration)-2*Math.log(4)/1.5)<.15,probe.format.duration);
+    assert.ok(probe.streams.some(x=>x.codec_type==='audio'));
+    const rms=async(t)=>{
+      const pcm=(await exec(process.env.FFMPEG||'ffmpeg',['-v','error','-ss',String(t),'-i',out,'-t','0.1','-vn','-ac','1','-ar','8000','-f','f32le','pipe:1'],{encoding:'buffer'})).stdout;
+      let sum=0;for(let i=0;i+4<=pcm.length;i+=4)sum+=pcm.readFloatLE(i)**2;return Math.sqrt(sum/(pcm.length/4));
+    };
+    assert.ok(await rms(.65)>3*await rms(.05),'La automatización debe aumentar el volumen');
+    const frozen=await cmd({type:'freeze',clipId:'c',atMs:900,durationMs:500});
+    assert.equal(frozen.clips.length,3);
+    const still=frozen.clips.find(x=>frozen.media.some(m=>m.id===x.mediaId&&m.derivedKind==='freeze'));
+    assert.equal(still.startMs,900);assert.equal(still.outMs,500);
+    assert.ok(frozen.clips.some(x=>x.id!==still.id&&x.startMs===1400));
+    await cmd({type:'undo'});
+    let state=await cmd({type:'split',clipId:'c',atMs:900,newId:'right'});
+    assert.equal(state.clips[1].startMs,900);assert.equal(state.clips[0].speedCurve.at(-1).rate,state.clips[1].speedCurve[0].rate);
+    assert.ok(state.clips[1].volumeKeyframes.length>=2);
+    state=await cmd({type:'trim',clipId:'right',inMs:state.clips[1].inMs+100,outMs:2000});
+    assert.equal(state.clips[1].speedCurve[0].at,0);
+    assert.equal((await request(s,'/api/command',{type:'setClipSettings',clipId:'c',settings:{speedCurve:[{at:0,rate:0}]}})).status,400);
+  }finally{await cleanup(s,dir);}
+});
+
+test('Estabilización local: analizar, aplicar, reutilizar y quitar', {timeout:120000,skip:!fsSync.existsSync(engine)}, async t=>{
+  const ffmpeg=process.env.FFMPEG||'ffmpeg';
+  const available=await exec(ffmpeg,['-hide_banner','-filters']);
+  if(!available.stdout.includes('vidstabdetect')||!available.stdout.includes('vidstabtransform'))return t.skip('FFmpeg sin libvidstab');
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-stab-'));let s;
+  try {
+    const source=path.join(dir,'shake.mp4');
+    await exec(ffmpeg,['-v','error','-f','lavfi','-i','testsrc2=s=320x180:r=30:d=1.2','-vf',"crop=280:160:20+8*sin(n):10+4*cos(n)",'-c:v','libx264','-pix_fmt','yuv420p',source]);
+    s=await startServer(dir);
+    const imported=await fetch(s.url+'/api/import?name=shake.mp4',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(source)});
+    assert.equal(imported.status,200);const m=await imported.json();
+    const cmd=async c=>{const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
+    await cmd({type:'addClip',clip:{id:'c',mediaId:m.id,trackId:'video-1',startMs:0,inMs:0,outMs:1000}});
+    const start=await request(s,'/api/stabilize',{clipId:'c',strength:'low'});assert.equal(start.status,200,JSON.stringify(start.value));
+    let job;for(let i=0;i<1000;i++){job=(await request(s,'/api/jobs/'+start.value.id)).value;if(job.status!=='running')break;await delay(100);}
+    assert.equal(job.status,'complete',job.error);
+    let state=(await request(s,'/api/state')).value;
+    const derived=state.clips[0].stabilizedId;
+    assert.ok(state.media.some(x=>x.id===derived&&x.derivedFrom===m.id));
+    await cmd({type:'clearStabilization',clipId:'c'});
+    const again=await request(s,'/api/stabilize',{clipId:'c',strength:'low'});
+    for(let i=0;i<100;i++){job=(await request(s,'/api/jobs/'+again.value.id)).value;if(job.status!=='running')break;await delay(100);}
+    assert.equal(job.status,'complete',job.error);
+    state=(await request(s,'/api/state')).value;assert.equal(state.clips[0].stabilizedId,derived);
+    const rendered=await request(s,'/api/export',{resolution:720,fps:24,quality:'small'});
+    for(let i=0;i<1000;i++){job=(await request(s,'/api/jobs/'+rendered.value.id)).value;if(job.status!=='running')break;await delay(100);}
+    assert.equal(job.status,'complete',job.error);
+  }finally{await cleanup(s,dir);}
+});
+
+test('Invertir video por tramos y restaurar el origen recortado', {timeout:120000,skip:!fsSync.existsSync(engine)}, async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-reverse-'));let s;
+  try {
+    const source=path.join(dir,'colors.mp4'),ffmpeg=process.env.FFMPEG||'ffmpeg';
+    await exec(ffmpeg,['-v','error','-f','lavfi','-i','color=red:s=160x90:r=24:d=1.2',
+      '-f','lavfi','-i','color=blue:s=160x90:r=24:d=1.2','-f','lavfi','-i','sine=frequency=440:duration=2.4',
+      '-filter_complex','[0:v][1:v]concat=n=2:v=1:a=0[v]','-map','[v]','-map','2:a','-c:v','libx264','-pix_fmt','yuv420p','-c:a','aac','-shortest',source]);
+    s=await startServer(dir);
+    const imported=await fetch(s.url+'/api/import?name=colors.mp4',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(source)});
+    assert.equal(imported.status,200);const m=await imported.json();
+    const cmd=async c=>{const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
+    await cmd({type:'addClip',clip:{id:'c',mediaId:m.id,trackId:'video-1',startMs:0,inMs:100,outMs:2300}});
+    const started=await request(s,'/api/reverse',{clipId:'c'});assert.equal(started.status,200);
+    let job;for(let i=0;i<1000;i++){job=(await request(s,'/api/jobs/'+started.value.id)).value;if(job.status!=='running')break;await delay(100);}
+    assert.equal(job.status,'complete',job.error);
+    let state=(await request(s,'/api/state')).value;const reversed=state.clips[0];assert.ok(reversed.reverseSource);
+    const proxy=path.join(dir,'reverse.mp4');await fs.writeFile(proxy,Buffer.from(await (await fetch(s.url+'/api/media/'+reversed.mediaId)).arrayBuffer()));
+    const pixel=async t=>(await exec(ffmpeg,['-v','error','-ss',String(t),'-i',proxy,'-frames:v','1','-vf','scale=2:2,format=rgb24','-f','rawvideo','pipe:1'],{encoding:'buffer'})).stdout;
+    assert.ok((await pixel(.1))[2]>150,'El primer fotograma debe ser azul');
+    assert.ok((await pixel(2))[0]>150,'El último fotograma debe ser rojo');
+    state=await cmd({type:'trim',clipId:'c',inMs:200,outMs:1800});
+    state=await cmd({type:'clearReverse',clipId:'c'});
+    assert.equal(state.clips[0].mediaId,m.id);assert.equal(state.clips[0].inMs,500);assert.equal(state.clips[0].outMs,2100);
+  }finally{await cleanup(s,dir);}
+});
+
+test('Reencuadre automático sigue movimiento y exporta el recorte', {timeout:120000,skip:!fsSync.existsSync(engine)}, async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-reframe-'));let s;
+  try {
+    const source=path.join(dir,'moving.mp4');
+    await exec(process.env.FFMPEG||'ffmpeg',['-v','error','-f','lavfi','-i',
+      "nullsrc=s=320x180:r=24:d=2,geq=lum='if(between(X,20+100*T,60+100*T)*between(Y,60,120),235,16)':cb=128:cr=128",
+      '-c:v','libx264','-pix_fmt','yuv420p',source]);
+    s=await startServer(dir);
+    const imported=await fetch(s.url+'/api/import?name=moving.mp4',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(source)});
+    assert.equal(imported.status,200);const m=await imported.json();
+    const add=await request(s,'/api/command',{type:'addClip',clip:{id:'c',mediaId:m.id,trackId:'video-1',startMs:0,inMs:0,outMs:2000}});
+    assert.equal(add.status,200);
+    const start=await request(s,'/api/reframe',{clipId:'c'});assert.equal(start.status,200);
+    let job;for(let i=0;i<1000;i++){job=(await request(s,'/api/jobs/'+start.value.id)).value;if(job.status!=='running')break;await delay(100);}
+    assert.equal(job.status,'complete',job.error);
+    const clip=(await request(s,'/api/state')).value.clips[0];
+    assert.equal(clip.fit,'cover');assert.ok(clip.cropFrames.at(-1).x>clip.cropFrames[0].x+20);
+    const render=await request(s,'/api/export',{resolution:720,fps:24,quality:'small'});
+    for(let i=0;i<1000;i++){job=(await request(s,'/api/jobs/'+render.value.id)).value;if(job.status!=='running')break;await delay(100);}
+    assert.equal(job.status,'complete',job.error);
+    const out=path.join(dir,'out.mp4');await fs.writeFile(out,Buffer.from(await (await fetch(s.url+job.download)).arrayBuffer()));
+    for(const t of [.2,1.7]) {
+      const frame=(await exec(process.env.FFMPEG||'ffmpeg',['-v','error','-ss',String(t),'-i',out,'-frames:v','1','-vf','scale=90:160,format=gray','-f','rawvideo','pipe:1'],{encoding:'buffer'})).stdout;
+      assert.ok(frame.filter(v=>v>150).length>100,'El sujeto debe permanecer dentro del recorte · '+t+' · '+JSON.stringify(clip.cropFrames));
+    }
+  }finally{await cleanup(s,dir);}
+});
+
+test('Espejo y rotación se reflejan en la exportación', {timeout:120000,skip:!fsSync.existsSync(engine)}, async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-orientation-'));let s;
+  try {
+    const image=path.join(dir,'colors.png');
+    await exec(process.env.FFMPEG||'ffmpeg',['-v','error','-f','lavfi','-i','color=red:s=160x90,drawbox=x=80:y=0:w=80:h=90:color=blue:t=fill','-frames:v','1','-threads','1',image]);
+    s=await startServer(dir);
+    const imported=await fetch(s.url+'/api/import?name=colors.png',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(image)});
+    assert.equal(imported.status,200);const m=await imported.json();
+    for(const c of [{type:'setCanvas',canvas:'square'},{type:'addClip',clip:{id:'c',mediaId:m.id,trackId:'video-1',startMs:0,inMs:0,outMs:500,fit:'cover',flipX:true,rotation:90}}]) {
+      const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));
+    }
+    const render=await request(s,'/api/export',{resolution:720,fps:24,quality:'small'});
+    let job;for(let i=0;i<1000;i++){job=(await request(s,'/api/jobs/'+render.value.id)).value;if(job.status!=='running')break;await delay(100);}
+    assert.equal(job.status,'complete',job.error);
+    const out=path.join(dir,'out.mp4');await fs.writeFile(out,Buffer.from(await (await fetch(s.url+job.download)).arrayBuffer()));
+    const pixel=async y=>(await exec(process.env.FFMPEG||'ffmpeg',['-v','error','-i',out,'-frames:v','1','-vf','crop=2:2:360:'+y+',format=rgb24','-f','rawvideo','pipe:1'],{encoding:'buffer'})).stdout;
+    const top=await pixel(100),bottom=await pixel(620);
+    assert.ok(top[2]>150&&bottom[0]>150,'El espejo y la rotación deben orientar los colores');
+  }finally{await cleanup(s,dir);}
+});
+
+test('Exportación de audio WAV y MP3 sin video', {timeout:120000,skip:!fsSync.existsSync(engine)}, async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-audio-'));let s;
+  try {
+    const source=path.join(dir,'tone.wav');
+    await exec(process.env.FFMPEG||'ffmpeg',['-v','error','-f','lavfi','-i','sine=frequency=440:duration=1','-y',source]);
+    s=await startServer(dir);
+    const imported=await fetch(s.url+'/api/import?name=tone.wav',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(source)});
+    assert.equal(imported.status,200);const m=await imported.json();
+    const add=await request(s,'/api/command',{type:'addClip',clip:{id:'a',mediaId:m.id,trackId:'audio-1',startMs:250,inMs:0,outMs:1000}});
+    assert.equal(add.status,200);
+    for(const format of ['wav','mp3']) {
+      const start=await request(s,'/api/export',{format});assert.equal(start.status,200);
+      let job;for(let i=0;i<1000;i++){job=(await request(s,'/api/jobs/'+start.value.id)).value;if(job.status!=='running')break;await delay(100);}
+      assert.equal(job.status,'complete',job.error);assert.equal(job.format,format);
+      const out=path.join(dir,'out.'+format);await fs.writeFile(out,Buffer.from(await (await fetch(s.url+job.download)).arrayBuffer()));
+      const probe=JSON.parse((await exec(process.env.FFPROBE||'ffprobe',['-v','error','-show_streams','-of','json',out])).stdout);
+      assert.equal(probe.streams[0].codec_type,'audio');assert.equal(probe.streams.length,1);
+    }
+  }finally{await cleanup(s,dir);}
+});
+
+test('Interpolación suave de transformaciones conserva la curva al dividir', {timeout:120000,skip:!fsSync.existsSync(engine)}, async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-ease-'));let s;
+  try {
+    const image=path.join(dir,'square.png'),ffmpeg=process.env.FFMPEG||'ffmpeg';
+    await exec(ffmpeg,['-v','error','-f','lavfi','-i','color=black:s=160x160,drawbox=x=70:y=70:w=20:h=20:color=white:t=fill','-frames:v','1','-threads','1',image]);
+    s=await startServer(dir);
+    const imported=await fetch(s.url+'/api/import?name=square.png',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(image)});
+    const m=await imported.json();
+    const cmd=async c=>{const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
+    await cmd({type:'setCanvas',canvas:'square'});
+    await cmd({type:'addClip',clip:{id:'c',mediaId:m.id,trackId:'video-1',startMs:0,inMs:0,outMs:1000,fit:'cover'}});
+    await cmd({type:'setTransform',clipId:'c',keyframes:[{timeMs:0,scale:1,x:-.3,y:0,easing:'easeIn'},{timeMs:1000,scale:1,x:.3,y:0}]});
+    await cmd({type:'split',clipId:'c',atMs:400,newId:'right'});
+    const render=await request(s,'/api/export',{resolution:720,fps:24,quality:'small'});
+    let job;for(let i=0;i<1000;i++){job=(await request(s,'/api/jobs/'+render.value.id)).value;if(job.status!=='running')break;await delay(100);}
+    assert.equal(job.status,'complete',job.error);
+    const out=path.join(dir,'out.mp4');await fs.writeFile(out,Buffer.from(await (await fetch(s.url+job.download)).arrayBuffer()));
+    const frame=(await exec(ffmpeg,['-v','error','-ss','0.5','-i',out,'-frames:v','1','-vf','scale=90:90,format=gray','-f','rawvideo','pipe:1'],{encoding:'buffer'})).stdout;
+    let sum=0,count=0;for(let i=0;i<frame.length;i++)if(frame[i]>160){sum+=i%90;count++;}
+    assert.ok(count>5);assert.ok(Math.abs(sum/count/90-.35)<.04,'La interpolación debe mantener la aceleración después del corte');
+  }finally{await cleanup(s,dir);}
+});
+
+test('Gráficos originales reutilizables y exportación MOV transparente', {timeout:120000,skip:!fsSync.existsSync(engine)}, async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-sticker-'));let s;
+  try {
+    s=await startServer(dir);
+    const catalog=await request(s,'/api/stickers');assert.equal(catalog.value.length,7);
+    const cmd=async c=>{const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
+    await cmd({type:'setCanvas',canvas:'square'});
+    const first=await cmd({type:'addSticker',stickerId:'arrow',startMs:0,durationMs:500,scale:1});
+    assert.equal(first.clips.length,1);assert.equal(first.media[0].hasImage,true);
+    const second=await cmd({type:'addSticker',stickerId:'arrow',startMs:500,durationMs:500});
+    assert.equal(second.media.length,1);assert.equal(second.tracks.length,first.tracks.length);
+    assert.equal((await request(s,'/api/command',{type:'addSticker',stickerId:'missing'})).status,400);
+    const start=await request(s,'/api/export',{format:'mov',resolution:720,fps:24,quality:'small'});assert.equal(start.status,200);
+    let job;for(let i=0;i<1000;i++){job=(await request(s,'/api/jobs/'+start.value.id)).value;if(job.status!=='running')break;await delay(100);}
+    assert.equal(job.status,'complete',job.error);
+    const out=path.join(dir,'out.mov');await fs.writeFile(out,Buffer.from(await (await fetch(s.url+job.download)).arrayBuffer()));
+    const probe=JSON.parse((await exec(process.env.FFPROBE||'ffprobe',['-v','error','-show_streams','-of','json',out])).stdout);
+    assert.ok(probe.streams.some(x=>x.codec_type==='video'));
+    const sample=async(x,y)=>(await exec(process.env.FFMPEG||'ffmpeg',['-v','error','-i',out,'-frames:v','1','-vf',`crop=2:2:${x}:${y},format=rgb24`,'-f','rawvideo','pipe:1'],{encoding:'buffer'})).stdout;
+    const center=await sample(300,350),corner=await sample(10,10);
+    assert.ok(center[0]>120&&corner[0]<40,'El gráfico debe conservar su transparencia sobre el fondo');
   }finally{await cleanup(s,dir);}
 });
