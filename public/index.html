@@ -313,6 +313,8 @@
       <button id="split">Dividir</button>
       <button id="delete">Eliminar</button>
       <button id="duplicate">Duplicar</button>
+      <button id="attributes-copy" title="Copiar atributos del clip activo">Copiar atributos</button>
+      <button id="attributes-paste" title="Pegar atributos en la selección">Pegar atributos</button>
         <button id="link-clips" title="Vincular clips alineados de pistas distintas">Vincular</button>
         <button id="unlink-clips" title="Separar los vínculos de la selección">Desvincular</button>
       <button id="select-all" title="Seleccionar todos los clips desbloqueados">Seleccionar todo</button>
@@ -338,6 +340,15 @@
   </section>
   <footer class="statusbar"><span id="status" role="status" aria-live="polite">Iniciando BloodCut…</span><span id="processing-status"></span><button id="processing-cancel" hidden>Cancelar proceso</button></footer>
 </main>
+<dialog id="attributes-dialog" aria-labelledby="attributes-heading">
+  <h2 id="attributes-heading" class="panel-title">Pegar atributos</h2>
+  <p id="attributes-description" class="muted"></p>
+  <form id="attributes-form" class="inspector-fields">
+    <div id="attributes-groups" class="inspector-fields"></div>
+    <p id="attributes-status" class="muted" role="status"></p>
+    <div class="dialog-actions"><button type="button" id="attributes-close">Cancelar</button><button class="primary" type="submit">Aplicar atributos</button></div>
+  </form>
+</dialog>
 <dialog id="hsl-dialog" aria-labelledby="hsl-heading">
   <h2 id="hsl-heading" class="panel-title">Color selectivo HSL</h2>
   <p class="muted">Ajusta el tono, la saturación y la luminancia de cada gama.</p>

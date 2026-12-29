@@ -75,6 +75,14 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     const opacity=await rpc('tools/call',{name:'clip_settings',arguments:{clipId:clip.id,settings:{opacityPct:75,opacityKeyframes:[{timeMs:0,opacityPct:25},{timeMs:400,opacityPct:100,easing:'easeIn'}]}}});
     assert.ok(!opacity.result.isError,JSON.stringify(opacity));
     assert.equal(JSON.parse(opacity.result.content[0].text).clips.find(c=>c.id===clip.id).opacityPct,75);
+    assert.ok(list.result.tools.some(t=>t.name==='clip_attributes_paste'));
+    const duplicate=await rpc('tools/call',{name:'clip_duplicate',arguments:{clipId:clip.id}});
+    assert.ok(!duplicate.result.isError,JSON.stringify(duplicate));
+    const copy=JSON.parse(duplicate.result.content[0].text).clips.find(c=>c.id!==clip.id);
+    const pasted=await rpc('tools/call',{name:'clip_attributes_paste',arguments:{sourceClipId:clip.id,clipIds:[copy.id],groups:['opacity']}});
+    assert.ok(!pasted.result.isError,JSON.stringify(pasted));
+    assert.equal(JSON.parse(pasted.result.content[0].text).clips.find(c=>c.id===copy.id).opacityPct,75);
+    await rpc('tools/call',{name:'project_undo',arguments:{}});await rpc('tools/call',{name:'project_undo',arguments:{}});
     const rotated=await rpc('tools/call',{name:'clip_transform',arguments:{clipId:clip.id,rotation:90}});
     assert.ok(!rotated.result.isError,JSON.stringify(rotated));
     assert.equal(JSON.parse(rotated.result.content[0].text).clips[0].rotation,90);

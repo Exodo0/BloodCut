@@ -7,6 +7,7 @@ import {fileURLToPath} from 'node:url';
 import {hslBands} from './public/hsl.js';
 import {transitionTypes} from './public/transitions.js';
 import {canvases} from './public/canvas-formats.js';
+import {attributeGroups} from './public/clip-attributes.js';
 const root=path.dirname(fileURLToPath(import.meta.url));
 const version=JSON.parse(fs.readFileSync(path.join(root,'package.json'),'utf8')).version;
 const base='http://127.0.0.1:'+(process.env.BLOODCUT_PORT||4317);
@@ -91,6 +92,10 @@ const tools=[
   ['clip_volume_keyframes','Animar el volumen de un clip',schema({clipId:str,keyframes:{type:'array',maxItems:100,items:{
     type:'object',properties:{timeMs:num,volumePct:{type:'integer',minimum:0,maximum:200}},required:['timeMs','volumePct'],additionalProperties:false
   }},...rev},['clipId','keyframes'])],
+  ['clip_attributes_paste','Copiar categorías de atributos a varios clips, adaptando las claves a su duración',schema({
+    sourceClipId:str,clipIds:{type:'array',maxItems:500,items:str},
+    groups:{type:'array',maxItems:Object.keys(attributeGroups).length,items:{type:'string',enum:Object.keys(attributeGroups)}},...rev
+  },['sourceClipId','clipIds','groups'])],
   ['clip_settings','Ajustar velocidad, volumen, color y fundidos',schema({clipId:str,settings:{type:'object',properties:{
     speedPct:{type:'integer',minimum:25,maximum:400},volumePct:{type:'integer',minimum:0,maximum:200},
     muted:{type:'boolean'},look:{type:'string',enum:['normal','mono','vivid','bright','soft']},fadeInMs:num,fadeOutMs:num,audioTailMs:num,
@@ -199,7 +204,7 @@ async function call(name,a={}) {
   if(name==='subject_track')return api('/api/track-subject','POST',a);
   if(name==='export_status')return api('/api/jobs/'+encodeURIComponent(a.id));
   if(name==='export_cancel')return api('/api/cancel/'+encodeURIComponent(a.id),'POST');
-  const map={adjustment_add:'addAdjustment',adjustment_update:'updateAdjustment',adjustment_delete:'deleteAdjustment',clip_link:'linkClips',clip_unlink:'unlinkClips',sticker_add:'addSticker',subject_attach:'attachSubject',subject_detach:'detachSubject',clip_split:'split',clip_move:'move',clip_group_move:'moveGroup',clip_group_delete:'deleteGroup',clip_trim:'trim',clip_slip:'slip',media_insert:'insertMedia',clip_delete:'delete',clip_ripple_delete:'rippleDelete',clip_transform:'setTransform',clip_volume_keyframes:'setVolumeKeyframes',clip_settings:'setClipSettings',clip_duplicate:'duplicate',clip_freeze:'freeze',reverse_clear:'clearReverse',stabilization_clear:'clearStabilization',ducking_clear:'clearDucking',reframe_clear:'clearReframe',transition_dissolve:'crossfade',canvas_set:'setCanvas',track_set:'setTrack',marker_add:'marker',marker_update:'updateMarker',marker_delete:'deleteMarker',caption_add:'caption',caption_update:'updateCaption',caption_delete:'deleteCaption',caption_import_srt:'importSrt',title_add:'title',title_update:'updateTitle',title_delete:'deleteTitle',track_add:'addTrack',project_undo:'undo',project_redo:'redo'};
+  const map={clip_attributes_paste:'pasteAttributes',adjustment_add:'addAdjustment',adjustment_update:'updateAdjustment',adjustment_delete:'deleteAdjustment',clip_link:'linkClips',clip_unlink:'unlinkClips',sticker_add:'addSticker',subject_attach:'attachSubject',subject_detach:'detachSubject',clip_split:'split',clip_move:'move',clip_group_move:'moveGroup',clip_group_delete:'deleteGroup',clip_trim:'trim',clip_slip:'slip',media_insert:'insertMedia',clip_delete:'delete',clip_ripple_delete:'rippleDelete',clip_transform:'setTransform',clip_volume_keyframes:'setVolumeKeyframes',clip_settings:'setClipSettings',clip_duplicate:'duplicate',clip_freeze:'freeze',reverse_clear:'clearReverse',stabilization_clear:'clearStabilization',ducking_clear:'clearDucking',reframe_clear:'clearReframe',transition_dissolve:'crossfade',canvas_set:'setCanvas',track_set:'setTrack',marker_add:'marker',marker_update:'updateMarker',marker_delete:'deleteMarker',caption_add:'caption',caption_update:'updateCaption',caption_delete:'deleteCaption',caption_import_srt:'importSrt',title_add:'title',title_update:'updateTitle',title_delete:'deleteTitle',track_add:'addTrack',project_undo:'undo',project_redo:'redo'};
   if(name==='clip_add'){const {randomUUID}=await import('node:crypto');const {expectedRevision,...clip}=a;return api('/api/command','POST',{type:'addClip',clip:{id:randomUUID(),...clip},expectedRevision});}
   const {randomUUID}=await import('node:crypto');
   return api('/api/command','POST',{type:map[name],...a,...(name==='clip_split'||name==='clip_duplicate'?{newId:a.newId||randomUUID()}: {}),...(name==='media_insert'?{clipId:a.clipId||randomUUID()}: {})});

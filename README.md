@@ -1,11 +1,12 @@
 # BloodCut
 
-Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.26 incorpora opacidad fija y animada por clip.
+Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.27 incorpora copia y pegado de atributos entre clips.
 
 ## Funciones
 
 - Importar video, audio e imágenes PNG, JPEG y WebP. La biblioteca genera miniaturas y la línea de tiempo muestra formas de onda.
 - Mover, recortar, dividir, duplicar y eliminar clips. Seleccionar y mover o eliminar grupos, bloquear pistas, cerrar huecos, ajustar a bordes, ampliar la línea de tiempo y deshacer o rehacer cambios.
+- Copiar atributos de un clip y pegarlos por categorías en varios clips compatibles. Las claves se adaptan a la duración de cada destino.
 - Combinar pistas de video y audio, silenciar u ocultar pistas y aplicar disoluciones, barridos, deslizamientos, zoom, iris, aperturas centrales, giro y pasos a negro o blanco entre clips consecutivos. La transición desplaza los clips posteriores de esa pista.
 - Abrir el visor de origen para marcar entrada y salida, insertar o sobrescribir en el cursor. Deslizar el contenido de un clip manteniendo su posición y duración.
 - Ajustar velocidad fija o mediante curvas, volumen, fundidos, color, ajuste al lienzo y clave de color verde o azul. Animar escala, posición y volumen con fotogramas clave.
@@ -53,6 +54,8 @@ Selecciona un clip de video y abre **Fondo del lienzo** en el inspector. Elige c
 En **Formato del lienzo**, elige un formato o pulsa **Editar dimensiones** para ajustar el tamaño personalizado. Las dimensiones deben ser pares, de 160 a 7680 píxeles, con una relación de aspecto entre 1:4 y 4:1. Para conservarlas al exportar, selecciona **Dimensiones del lienzo**. Las opciones 720p, 1080p y 4K escalan el lado corto. Codex puede usar `canvas_set` con `canvas: "custom"` y `canvasSize` con `width` y `height`, y `export_start` con `resolution: "canvas"`.
 
 En el inspector de un clip de video, ajusta **Opacidad fija** y pulsa **Aplicar efectos**. Para animarla, guarda valores y tiempos en **Opacidad animada**. Las claves sustituyen el valor fijo hasta que pulses **Quitar animación**. El fondo adicional del lienzo permanece independiente de la opacidad del clip. Codex puede enviar `opacityPct` y `opacityKeyframes` mediante `clip_settings`.
+
+Selecciona un clip y pulsa **Copiar atributos**. Selecciona los destinos y pulsa **Pegar atributos** para elegir transformación, color, opacidad, efectos, máscara, fondo, audio o fundidos. Los tiempos de las claves se escalan a la duración del destino. Pegar transformación desvincula el seguimiento del sujeto en el destino. La velocidad y el análisis de seguimiento del medio se conservan. El pegado se puede deshacer en un solo paso. Codex puede usar `clip_attributes_paste` con `sourceClipId`, `clipIds` y `groups`.
 
 Activa **Transformar en visor** para seleccionar una capa visible y arrastrarla. Las esquinas cambian su tamaño y el control circular gira el clip. Con **Fotograma clave** activado, la posición, escala y giro se guardan en el cursor. Sin esa opción se ajusta toda la trayectoria. Las flechas mueven la capa enfocada y Mayús aumenta el desplazamiento. El inspector admite giros entre −3600° y 3600°.
 

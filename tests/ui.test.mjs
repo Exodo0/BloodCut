@@ -67,6 +67,10 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:60000,skip:!
       await waitFor(()=>evaluate("document.querySelectorAll('#tracks .clip').length === 1"));
       await evaluate("document.getElementById('opacity-key-pct').value='50';document.getElementById('opacity-key-form').requestSubmit();true");
       await waitFor(()=>evaluate("document.getElementById('opacity-key-list').textContent.includes('50%') && document.querySelector('#preview-layers .preview-layer')?.style.opacity==='0.5'"));
+      await evaluate("document.getElementById('attributes-copy').click();document.getElementById('opacity-key-clear').click();true");
+      await waitFor(()=>evaluate("document.getElementById('opacity-key-list').children.length===0"));
+      await evaluate("document.getElementById('attributes-paste').click();document.querySelectorAll('#attributes-groups input').forEach(x=>x.checked=x.value==='opacity');document.getElementById('attributes-form').requestSubmit();true");
+      await waitFor(()=>evaluate("!document.getElementById('attributes-dialog').open && document.getElementById('opacity-key-list').textContent.includes('50%')"));
       await evaluate("document.getElementById('opacity-key-clear').click();true");
       await waitFor(()=>evaluate("document.getElementById('opacity-key-list').children.length===0"));
       await evaluate("document.getElementById('visual-enable').checked=true;document.getElementById('visual-enable').dispatchEvent(new Event('change'));document.querySelector('.preview-frame').scrollIntoView({block:'center'});true");
@@ -230,7 +234,7 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:60000,skip:!
       await waitFor(()=>evaluate("document.querySelectorAll('#tracks .clip').length === 1"));
       await evaluate("document.querySelector('#tracks .clip').click();document.getElementById('speed-pct').value='200';document.getElementById('clip-look').value='mono';document.getElementById('effects-form').requestSubmit();true");
       await waitFor(()=>evaluate("document.getElementById('speed-pct').value === '200' && document.querySelector('#tracks .clip').title.includes('200')"));
-      const edge=await evaluate("(()=>{const r=document.querySelector('#tracks .trim-right').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()");
+      const edge=await evaluate("(()=>{const el=document.querySelector('#tracks .trim-right');el.scrollIntoView({block:'center',inline:'center'});const r=el.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()");
       await send('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',clickCount:1,...edge});
       await send('Input.dispatchMouseEvent',{type:'mouseMoved',button:'left',buttons:1,x:edge.x-20,y:edge.y});
       await send('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',clickCount:1,x:edge.x-20,y:edge.y});

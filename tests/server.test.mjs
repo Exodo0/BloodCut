@@ -192,6 +192,32 @@ test('Las capas de ajuste afectan solo las pistas inferiores durante su interval
   }finally{await cleanup(s,dir);}
 });
 
+test('Pegar atributos adapta las claves y es atómico y reversible', {timeout:120000},async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-attributes-'));let s;
+  try {
+    const file=path.join(dir,'sample.mp4');
+    await exec(process.env.FFMPEG||'ffmpeg',['-v','error','-f','lavfi','-i','color=red:s=160x160:r=24:d=2','-c:v','libx264','-pix_fmt','yuv420p',file]);
+    s=await startServer(dir);
+    const r=await fetch(s.url+'/api/import?name=sample.mp4',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(file)});
+    assert.equal(r.status,200);const m=await r.json();
+    const cmd=async c=>{const v=await request(s,'/api/command',c);assert.equal(v.status,200,JSON.stringify(v.value));return v.value;};
+    for(const [id,startMs,outMs] of [['source',0,1000],['short',1000,500],['long',1500,2000]])
+      await cmd({type:'addClip',clip:{id,mediaId:m.id,trackId:'video-1',startMs,inMs:0,outMs}});
+    await cmd({type:'setClipSettings',clipId:'source',settings:{brightness:30,opacityKeyframes:[{timeMs:0,opacityPct:0},{timeMs:1000,opacityPct:100}]}});
+    const before=(await request(s,'/api/state')).value;
+    const pasted=await cmd({type:'pasteAttributes',sourceClipId:'source',clipIds:['short','long'],groups:['color','opacity']});
+    assert.equal(pasted.clips.find(c=>c.id==='short').brightness,30);
+    assert.equal(pasted.clips.find(c=>c.id==='short').opacityKeyframes.at(-1).timeMs,500);
+    assert.equal(pasted.clips.find(c=>c.id==='long').opacityKeyframes.at(-1).timeMs,2000);
+    const undone=await cmd({type:'undo'});assert.deepEqual(undone.clips,before.clips);
+    await cmd({type:'setTrack',trackId:'video-1',muted:false,hidden:false,locked:true});
+    const locked=(await request(s,'/api/state')).value;
+    assert.equal((await request(s,'/api/command',{type:'pasteAttributes',sourceClipId:'source',clipIds:['short'],groups:['color']})).status,400);
+    assert.deepEqual((await request(s,'/api/state')).value.clips,locked.clips);
+    assert.equal((await request(s,'/api/command',{type:'pasteAttributes',sourceClipId:'source',clipIds:['short','missing'],groups:['color']})).status,400);
+  }finally{await cleanup(s,dir);}
+});
+
 test('La opacidad fija y animada compone capas y conserva claves al editar', {timeout:120000},async()=>{
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-opacity-'));let s;
   try {

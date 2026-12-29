@@ -35,6 +35,7 @@ import {adjustmentDefaults,validAdjustment,adjustmentFilters,visualCompare} from
 import {canvasBlurSigma,canvasBlurScale} from './public/canvas-background.js';
 import {resolveCanvas,validCanvasSize,validCanvasProject,exportDimensions} from './public/canvas-formats.js';
 import {opacityAt,sliceOpacity,validOpacityKeys} from './public/opacity.js';
+import {clipKinds,copyAttributes,pasteAttributes,validClipboard} from './public/clip-attributes.js';
 const exec = promisify(execFile);
 const root = path.dirname(fileURLToPath(import.meta.url));
 const data = path.resolve(process.env.BLOODCUT_DATA || path.join(root,'.bloodcut'));
@@ -237,6 +238,29 @@ async function command(c) {
     if(c.expectedRevision!=null && c.expectedRevision!==project.revision) throw Error('Conflicto de revisión. Recarga el proyecto.');
     if(c.type==='undo') {if(!history.length) throw Error('No hay cambios para deshacer'); const prev=history.pop(); future.push(project); return save({...prev,revision:project.revision+1},false,true);}
     if(c.type==='redo') {if(!future.length) throw Error('No hay cambios para rehacer'); const next=future.pop(); history.push(project); return save({...next,revision:project.revision+1},false,true);}
+    if(c.type==='pasteAttributes') {
+      const kindsFor=clip=>clipKinds(clip,project.tracks.find(t=>t.id===clip.trackId),project.media.find(m=>m.id===clip.mediaId));
+      if(!Array.isArray(c.clipIds)||!c.clipIds.length||c.clipIds.length>500||new Set(c.clipIds).size!==c.clipIds.length||
+        c.clipIds.some(id=>typeof id!=='string'||!project.clips.some(x=>x.id===id))||((c.sourceClipId!=null)===(c.clipboard!=null)))throw Error('Selección de atributos inválida');
+      let clipboard=c.clipboard;
+      if(c.sourceClipId!=null){
+        const source=project.clips.find(x=>x.id===c.sourceClipId);
+        if(!source||c.clipIds.includes(source.id))throw Error('Clip de origen inválido');
+        clipboard=copyAttributes(source,kindsFor(source));
+      }
+      if(!validClipboard(clipboard))throw Error('Portapapeles de atributos inválido');
+      const changes=new Map();
+      for(const id of c.clipIds){
+        const clip=project.clips.find(x=>x.id===id),next=pasteAttributes(clip,kindsFor(clip),clipboard,c.groups);
+        if(!next)continue;
+        if(!validSettings(clipDefaults(next),duration(next))||(next.keyframes!=null&&!validFrames(next.keyframes,duration(next)))||
+          (next.cropFrames!=null&&!validCropFrames(next.cropFrames,duration(next)))||
+          (next.volumeKeyframes!=null&&!validVolumeFrames(next.volumeKeyframes,duration(next))))throw Error('Los atributos no son válidos para el clip '+id);
+        changes.set(id,next);
+      }
+      if(!changes.size)throw Error('Ningún atributo es compatible con la selección');
+      return save({...project,revision:project.revision+1,clips:project.clips.map(x=>changes.get(x.id)||x)});
+    }
     if(['addAdjustment','updateAdjustment','deleteAdjustment'].includes(c.type)) {
       const adjustments=project.adjustments||[];
       if(c.type==='deleteAdjustment') {

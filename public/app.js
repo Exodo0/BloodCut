@@ -1,6 +1,7 @@
 import {speed,duration,clipDefaults,fadeLevel,colorFilters,volumeAt,duckAt,cropAt} from './editing.js';
 import {resolveCanvas,validCanvasSize} from './canvas-formats.js';
 import {opacityAt} from './opacity.js';
+import {attributeGroups,clipKinds,availableGroups,copyAttributes} from './clip-attributes.js';
 import {drawProcessed} from './chroma.js';
 import {hasHsl} from './hsl.js';
 import {setupHslEditor} from './hsl-editor.js';
@@ -53,6 +54,7 @@ let audioMixPreview=null;
 let visualEditor=null,visualDraft=null,visualTitleId=null;
 const clipHsl=c=>hslPreview?.id===c.id?hslPreview.settings:c.hsl;
 const selection=new Set();
+let attributeClipboard=null,attributeSourceName='';
 let dragContext=null;
 function clearDropGuide(){document.querySelectorAll('.drop-guide').forEach(n=>n.remove());}
 document.addEventListener('dragend',()=>{dragContext=null;clearDropGuide();});
@@ -474,6 +476,8 @@ function renderInspector() {
   $('stabilize-cancel').hidden=!stabilizationJob;
   $('split').disabled = !c; $('delete').disabled = !c;
   $('duplicate').disabled = !c;
+  $('attributes-copy').disabled=!c;
+  $('attributes-paste').disabled=!attributeClipboard||!selection.size;
   $('ripple-delete').disabled = !c;
   $('layer-effects-open').hidden=!c||trackIndex.get(c.trackId)?.kind!=='video';
   if (c) {
@@ -977,6 +981,32 @@ $('split').onclick = () => {const c=project.clips.find(c => c.id===selected); if
   command('split',{clipId:c.id,atMs:Math.round(position),newId:uid()});
 };
 $('delete').onclick = () => selection.size>1?command('deleteGroup',{clipIds:[...selection]}):selected&&command('delete',{clipId:selected});
+$('attributes-copy').onclick=()=>{
+  const c=project.clips.find(x=>x.id===selected);if(!c)return;
+  const kinds=clipKinds(c,trackIndex.get(c.trackId),media(c.mediaId));
+  if(!kinds.length)return status('El clip no tiene atributos compatibles.');
+  attributeClipboard=copyAttributes(c,kinds);attributeSourceName=media(c.mediaId)?.name||'Clip';
+  render();status('Atributos copiados de '+attributeSourceName);
+};
+$('attributes-paste').onclick=()=>{
+  if(!attributeClipboard||!selection.size)return;
+  $('attributes-description').textContent='Origen · '+attributeSourceName+'  |  '+selection.size+' clips seleccionados. Se aplicarán las categorías compatibles con cada clip.';
+  $('attributes-status').textContent='';
+  const box=$('attributes-groups');box.replaceChildren();
+  for(const name of availableGroups(attributeClipboard.kinds)){
+    const label=el('label','check-label'),input=el('input');input.type='checkbox';input.value=name;input.checked=true;
+    label.append(input,document.createTextNode(attributeGroups[name].label));box.append(label);
+  }
+  $('attributes-dialog').showModal();
+};
+$('attributes-close').onclick=()=>$('attributes-dialog').close();
+$('attributes-form').onsubmit=async e=>{
+  e.preventDefault();const groups=[...$('attributes-groups').querySelectorAll('input:checked')].map(x=>x.value);
+  if(!groups.length){$('attributes-status').textContent='Selecciona al menos una categoría.';return;}
+  const ok=await command('pasteAttributes',{clipIds:[...selection],clipboard:attributeClipboard,groups});
+  if(ok){$('attributes-dialog').close();status('Atributos aplicados');}
+  else $('attributes-status').textContent=$('status').textContent;
+};
 $('link-clips').onclick=async()=>{
   if(await command('linkClips',{clipIds:[...selection]})){selectOnly(selected);render();status('Clips vinculados');}
 };
