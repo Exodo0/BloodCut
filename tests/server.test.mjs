@@ -10,6 +10,7 @@ import {fileURLToPath} from 'node:url';
 import {defaultHsl} from '../public/hsl.js';
 import {bezierFromPoints} from '../public/bezier.js';
 import fsSync from 'node:fs';
+import {ZipFile} from 'yazl';
 
 const exec = promisify(execFile);
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -52,6 +53,47 @@ async function cleanup(s, dir) {
   if (s) {s.child.kill(); await new Promise(r => s.child.exitCode !== null ? r() : s.child.once('close', r));}
   await fs.rm(dir, {recursive: true, force: true, maxRetries: 5, retryDelay: 100});
 }
+
+test('Los paquetes portátiles conservan medios y edición en otra instalación', {timeout:120000}, async()=>{
+  const rootDir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-bundle-'));
+  const aDir=path.join(rootDir,'a'),bDir=path.join(rootDir,'b');let a,b;
+  try {
+    await fs.mkdir(aDir);await fs.mkdir(bDir);
+    const source=path.join(rootDir,'source.mp4');
+    await exec(process.env.FFMPEG||'ffmpeg',['-v','error','-f','lavfi','-i','color=red:s=160x90:r=24:d=1','-f','lavfi','-i','sine=frequency=440:duration=1','-c:v','libx264','-pix_fmt','yuv420p','-c:a','aac','-shortest',source]);
+    a=await startServer(aDir);b=await startServer(bDir);
+    const imported=await fetch(a.url+'/api/import?name=source.mp4',{method:'POST',headers:{'x-bloodcut-token':a.token},body:await fs.readFile(source)});
+    assert.equal(imported.status,200);const m=await imported.json();
+    const clip=await request(a,'/api/command',{type:'addClip',clip:{id:'portable-clip',mediaId:m.id,trackId:'video-1',startMs:0,inMs:0,outMs:800}});
+    assert.equal(clip.status,200);
+    const caption=await request(a,'/api/command',{type:'caption',startMs:0,endMs:700,text:'Portátil'});
+    assert.equal(caption.status,200);
+    assert.equal((await fetch(a.url+'/api/project/bundle')).status,403);
+    const download=await fetch(a.url+'/api/project/bundle?key='+a.token);
+    assert.equal(download.status,200);
+    const bundle=Buffer.from(await download.arrayBuffer());assert.equal(bundle.subarray(0,4).toString('hex'),'504b0304');
+    const upload=revision=>fetch(b.url+'/api/project/import',{method:'POST',headers:{'x-bloodcut-token':b.token,'x-bloodcut-revision':String(revision)},body:bundle});
+    assert.equal((await upload(99)).status,400);
+    assert.equal((await request(b,'/api/state')).value.revision,0);
+    assert.equal((await fs.readdir(path.join(bDir,'media'))).length,0,'Un conflicto limpia las copias');
+    const response=await upload(0);const restored=await response.json();assert.equal(response.status,200,JSON.stringify(restored));
+    assert.equal(restored.clips[0].id,'portable-clip');assert.equal(restored.captions[0].text,'Portátil');
+    assert.equal(restored.media[0].id,m.id);assert.notEqual(restored.media[0].path,m.path);
+    assert.equal(path.dirname(restored.media[0].path),path.join(bDir,'media'));
+    await fs.rm(m.path);await fs.rm(source);
+    const media=await fetch(b.url+'/api/media/'+m.id);assert.equal(media.status,200);assert.ok((await media.arrayBuffer()).byteLength>100);
+    const render=await request(b,'/api/export',{resolution:720,fps:24,quality:'small'});assert.equal(render.status,200);
+    let job;for(let i=0;i<1000;i++){job=(await request(b,'/api/jobs/'+render.value.id)).value;if(job.status!=='running')break;await delay(100);}
+    assert.equal(job.status,'complete',job.error);
+    const zip=new ZipFile(),chunks=[];const bad=new Promise((resolve,reject)=>{zip.outputStream.on('data',c=>chunks.push(c));zip.outputStream.on('end',()=>resolve(Buffer.concat(chunks)));zip.outputStream.on('error',reject);});
+    zip.addBuffer(Buffer.from('{}'),'unexpected.txt');zip.end();
+    const invalid=await fetch(b.url+'/api/project/import',{method:'POST',headers:{'x-bloodcut-token':b.token,'x-bloodcut-revision':String(restored.revision)},body:await bad});
+    assert.equal(invalid.status,400);assert.equal((await request(b,'/api/state')).value.revision,restored.revision);
+  } finally {
+    for(const s of [a,b])if(s){s.child.kill();await new Promise(r=>s.child.exitCode!==null?r():s.child.once('close',r));}
+    await fs.rm(rootDir,{recursive:true,force:true,maxRetries:5,retryDelay:100});
+  }
+});
 test('API requires authentication, validates captions and rejects stale revisions', async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bloodcut-api-')); let s;
   try {

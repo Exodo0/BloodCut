@@ -26,6 +26,7 @@ import {sliceLayerEffectKeys,validLayerEffectKeys,effectPasses,effectExpression}
 import {validTrackingAnchors,validTrackingFrames} from './public/subject-tracking.js';
 import {subjectOverlayFrames} from './public/subject-projection.js';
 import {createProxyCache} from './proxy-cache.mjs';
+import {streamProjectBundle,receiveProjectBundle,importProjectBundle} from './project-bundle.mjs';
 import {renderBackground} from './background-removal.mjs';
 import {audioMixFilters} from './public/audio-mix.js';
 import {rippleAfterRemoval} from './public/ripple.js';
@@ -1187,7 +1188,8 @@ const server=http.createServer(async(req,res)=>{
     const origin=req.headers.origin;if(origin&&!['http://127.0.0.1:'+port,'http://localhost:'+port].includes(origin)) return json(res,403,{error:'Origen inválido'});
     const u=new URL(req.url,'http://127.0.0.1:'+port), p=u.pathname;
     if(p==='/api/session'&&req.method==='GET') return json(res,200,{token});
-    if(p.startsWith('/api/') && req.headers['x-bloodcut-token']!==token && !p.startsWith('/api/media/') && !p.startsWith('/api/proxy-media/') && !p.startsWith('/api/thumbnail/') && !p.startsWith('/api/export/')) return json(res,403,{error:'Acceso denegado'});
+    const bundleDownload=p==='/api/project/bundle'&&req.method==='GET'&&u.searchParams.get('key')===token;
+    if(p.startsWith('/api/') && req.headers['x-bloodcut-token']!==token && !bundleDownload && !p.startsWith('/api/media/') && !p.startsWith('/api/proxy-media/') && !p.startsWith('/api/thumbnail/') && !p.startsWith('/api/export/')) return json(res,403,{error:'Acceso denegado'});
     if(p==='/api/state'&&req.method==='GET') return json(res,200,project);
     if(p==='/api/stickers'&&req.method==='GET') return json(res,200,stickers);
     if(p==='/api/proxies'&&req.method==='GET')return json(res,200,await proxies.list(u.searchParams.get('profile')??540));
@@ -1204,6 +1206,22 @@ const server=http.createServer(async(req,res)=>{
       res.writeHead(200,{'Content-Type':'application/x-subrip; charset=utf-8','Content-Disposition':'attachment; filename="bloodcut.srt"'});return res.end(srt);
     }
     if(p==='/api/command'&&req.method==='POST') return json(res,200,await command(await body(req)));
+    if(p==='/api/project/bundle'&&req.method==='GET') {
+      res.setHeader('Content-Type','application/zip');res.setHeader('Content-Disposition','attachment; filename="BloodCut.bloodcut"');
+      res.setHeader('Cache-Control','no-store');
+      return await streamProjectBundle(project,mediaDir,res);
+    }
+    if(p==='/api/project/import'&&req.method==='POST') {
+      const revision=Number(req.headers['x-bloodcut-revision']);
+      if(req.headers['x-bloodcut-revision']==null||!Number.isSafeInteger(revision)||revision<0)throw Error('Revisión inválida');
+      const work=path.join(data,'work');await fsp.mkdir(work,{recursive:true});
+      const file=path.join(work,'project-'+randomUUID()+'.zip');
+      try {
+        await receiveProjectBundle(req,file);
+        const result=await importProjectBundle(file,mediaDir,p=>command({type:'openProject',project:p,expectedRevision:revision}));
+        return json(res,200,result);
+      } finally {await fsp.rm(file,{force:true}).catch(()=>{});}
+    }
     if(p==='/api/import'&&req.method==='POST') return json(res,200,await importMedia(req,u.searchParams.get('name')||''));
     if(p.startsWith('/api/media/')&&req.method==='GET') {const m=project.media.find(x=>x.id===p.split('/').pop());if(!m) return json(res,404,{error:'Medio no encontrado'});return serveFile(req,res,m.path);}
     if(p.startsWith('/api/thumbnail/')&&req.method==='GET') {

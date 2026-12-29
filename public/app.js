@@ -824,13 +824,25 @@ $('slip-form').onsubmit=async e=>{e.preventDefault();if(selected)await command('
 $('new-project').onclick = () => {if(confirm('¿Crear un proyecto vacío? Puedes deshacer este cambio.')) command('newProject');};
 $('open-project').onclick = () => $('project-file').click();
 $('project-file').onchange = async e => {
-  try {const file=e.target.files[0];if(file&&confirm('¿Abrir este proyecto local?')) await command('openProject',{project:JSON.parse(await file.text())});}
-  catch(err){fail(err);} e.target.value='';
+  const file=e.target.files[0];
+  try {
+    if(!file||!confirm('¿Abrir este proyecto local?'))return;
+    const signature=new Uint8Array(await file.slice(0,4).arrayBuffer());
+    stop();
+    if(signature[0]===0x50&&signature[1]===0x4b&&signature[2]===3&&signature[3]===4) {
+      status('Abriendo paquete y copiando medios…');
+      project=await api('/api/project/import',{method:'POST',headers:{'x-bloodcut-revision':String(project.revision)},body:file});
+    } else {
+      if(!await command('openProject',{project:JSON.parse(await file.text())}))return;
+    }
+    selectOnly(null);position=0;render();status('Proyecto abierto');
+  } catch(err){fail(err);await refresh().catch(fail);}
+  finally{e.target.value='';}
 };
 $('save-project').onclick = () => {
   if(!project)return;
-  const url=URL.createObjectURL(new Blob([JSON.stringify(project,null,2)],{type:'application/json'}));
-  const a=el('a');a.href=url;a.download='BloodCut.bloodcut';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  const a=el('a');a.href='/api/project/bundle?key='+encodeURIComponent(token);
+  a.download='BloodCut.bloodcut';a.click();status('Preparando descarga del proyecto con sus medios…');
 };
 $('split').onclick = () => {const c=project.clips.find(c => c.id===selected); if (!c) return;
   if (position<=c.startMs || position>=c.startMs+duration(c)) return status('Coloca el cursor dentro del clip seleccionado.');

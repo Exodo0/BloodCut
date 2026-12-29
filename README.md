@@ -1,6 +1,6 @@
 # BloodCut
 
-Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.20 incorpora separación de audio.
+Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.21 incorpora proyectos portátiles con sus medios.
 
 ## Funciones
 
@@ -22,7 +22,7 @@ Editor de video local para Windows x64, con interfaz de escritorio WebView2, mot
 - Personalizar títulos y subtítulos con Plex Sans, Serif o Mono, peso, alineación, contorno, sombra, fondo y espacio entre líneas. Los títulos admiten colores personalizados.
 - Mover y escalar clips y títulos desde el visor. Girar clips y crear fotogramas clave de posición, escala y giro, incluidas varias vueltas.
 - Exportar MP4 o MOV con audio, títulos y subtítulos a 720p, 1080p o 4K, con 24, 30 o 60 fotogramas por segundo. Exportar audio en WAV o MP3. Consultar el progreso y cancelar.
-- Guardar y abrir proyectos JSON con extensión `.bloodcut`.
+- Guardar y abrir paquetes `.bloodcut` con el proyecto y todos los medios de la biblioteca, incluidos los derivados. También se pueden abrir proyectos JSON antiguos si sus medios siguen en la biblioteca local.
 - Crear proxies de video y audio a 540p o 720p para el visor. El modo automático los prepara al usar medios de alta resolución o frecuencia. La exportación siempre usa los medios originales.
 - Configurar atajos de teclado y activar el cierre automático de huecos al eliminar clips en cada pista. Los cambios de montaje se pueden deshacer.
 - Activar pistas magnéticas para insertar, mover, recortar y eliminar clips desplazando los cortes siguientes. La guía de arrastre muestra el punto de inserción.
@@ -32,6 +32,8 @@ Editor de video local para Windows x64, con interfaz de escritorio WebView2, mot
 - Consultar y editar el proyecto compartido mediante MCP por stdio.
 
 La transcripción automática local queda para una fase posterior. El reencuadre detecta movimiento y puede seguir elementos ajenos al sujeto deseado. La cobertura y las fases pendientes están en [la revisión de funciones](PARITY.md).
+
+**Trasladar un proyecto.** Pulsa **Guardar** y copia el archivo `.bloodcut` al otro equipo. En BloodCut, pulsa **Abrir** y elige el paquete. Los medios se copian a la biblioteca del equipo de destino y conservan sus identificadores de edición. El paquete incluye toda la biblioteca del proyecto, aunque haya archivos sin usar. La apertura sustituye el proyecto activo y se puede deshacer. Los proxies se regeneran localmente. El límite del paquete es 32 GiB de medios y 10 000 archivos.
 
 ## Flujo de edición
 

@@ -8,7 +8,7 @@ if ((Test-Path -LiteralPath $folder) -or (Test-Path -LiteralPath $zip)) { throw 
 if (!(Test-Path -LiteralPath (Join-Path $PSScriptRoot 'blood/bloodcut-engine.exe'))) { throw 'Compila el motor Blood primero.' }
 if (!(Test-Path -LiteralPath (Join-Path $PSScriptRoot 'node_modules/onnxruntime-node/bin/napi-v6/win32/x64/onnxruntime_binding.node'))) { throw 'Ejecuta npm ci para preparar ONNX Runtime.' }
 New-Item -ItemType Directory -Path $folder -Force | Out-Null
-foreach ($name in @('public','assets','blood','desktop','tests','server.mjs','tracking-worker.mjs','mask-worker.mjs','background-worker.mjs','background-removal.mjs','proxy-cache.mjs','mcp.mjs','package.json','package-lock.json','start-bloodcut.ps1','stop-bloodcut.ps1','install.ps1','package-release.ps1','README.md','PARITY.md','LICENSE','THIRD-PARTY-NOTICES.md')) {
+foreach ($name in @('public','assets','blood','desktop','tests','server.mjs','project-bundle.mjs','tracking-worker.mjs','mask-worker.mjs','background-worker.mjs','background-removal.mjs','proxy-cache.mjs','mcp.mjs','package.json','package-lock.json','start-bloodcut.ps1','stop-bloodcut.ps1','install.ps1','package-release.ps1','README.md','PARITY.md','LICENSE','THIRD-PARTY-NOTICES.md')) {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination $folder -Recurse
 }
 $modules = Join-Path $folder 'node_modules'

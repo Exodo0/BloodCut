@@ -91,6 +91,16 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:60000,skip:!
       const detachedRevision=await evaluate("document.getElementById('revision').textContent");
       await evaluate("document.getElementById('undo').click();true");
       await waitFor(()=>evaluate("document.getElementById('revision').textContent !== "+JSON.stringify(detachedRevision)+" && document.querySelectorAll('#tracks .clip').length===1"));
+      await send('Page.setDownloadBehavior',{behavior:'allow',downloadPath:dir});
+      await evaluate("document.getElementById('save-project').click();true");
+      const bundle=path.join(dir,'BloodCut.bloodcut');
+      await waitFor(async()=>{const b=await fs.readFile(bundle);return b.length>100&&b.subarray(0,4).toString('hex')==='504b0304';});
+      await sleep(300);
+      await evaluate("window.confirm=()=>true;true");
+      const projectInput=await send('DOM.querySelector',{nodeId:doc.root.nodeId,selector:'#project-file'});
+      await send('DOM.setFileInputFiles',{nodeId:projectInput.nodeId,files:[bundle]});
+      await waitFor(()=>evaluate("document.getElementById('status').textContent==='Proyecto abierto' && document.querySelectorAll('#tracks .clip').length===1"));
+      await evaluate("delete window.confirm;true");
       await evaluate("document.querySelector('#tracks .clip').click();true");
       await evaluate("document.querySelector('#media-list .media-item button').click();true");
       await waitFor(()=>evaluate("document.querySelectorAll('#tracks .clip').length === 2 && !document.getElementById('transition-form').hidden"));
