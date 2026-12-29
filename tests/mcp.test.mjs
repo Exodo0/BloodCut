@@ -332,6 +332,12 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     const cleared=await rpc('tools/call',{name:'caption_word_highlight',arguments:{id:state.captions[0].id,settings:null}});
     assert.ok(!cleared.result.isError,JSON.stringify(cleared));
     assert.equal(JSON.parse(cleared.result.content[0].text).captions[0].wordHighlight,undefined);
+    for(const name of ['caption_import_vtt','caption_export_vtt'])assert.ok(list.result.tools.some(t=>t.name===name));
+    const vtt=await rpc('tools/call',{name:'caption_import_vtt',arguments:{text:'WEBVTT\n\ncue\n00:01.000 --> 00:02.000\n<b>Hola VTT</b>\n'}});
+    assert.ok(!vtt.result.isError,JSON.stringify(vtt));
+    const exportedVtt=await rpc('tools/call',{name:'caption_export_vtt',arguments:{}});
+    assert.match(JSON.parse(exportedVtt.result.content[0].text).text,/<b>Hola VTT<\/b>/);
+    assert.equal(list.result.tools.find(t=>t.name==='caption_export_vtt').annotations.readOnlyHint,true);
   } finally {
     reader?.close();mcp?.kill();server.kill();
     await new Promise(r=>server.exitCode!==null?r():server.once('close',r));

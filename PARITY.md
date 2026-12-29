@@ -2,10 +2,11 @@
 
 BloodCut busca cubrir la edición cotidiana de video corto con una interfaz y gráficos propios. La versión 0.60 no ofrece paridad completa con CapCut. La revisión toma como referencia las funciones descritas en las guías oficiales de [CapCut para PC](https://www.capcut.com/resource/how-to-use-capcut-on-pc) y del [editor de escritorio](https://www.capcut.com/tools/desktop-video-editor). Las funciones de CapCut pueden variar por plataforma y región.
 
-## Disponible en 0.65
+## Disponible en 0.66
 
 | Área | Alcance |
 | --- | --- |
+| Intercambio de subtítulos | Importación y exportación WebVTT desde la interfaz y MCP. Conserva identificadores, ajustes, marcas y bloques de origen para exportar. La vista utiliza la tipografía del editor. El resaltado exportado ajusta tamaño y alineación multilínea. |
 | Subtítulos | Resaltado activo o acumulativo de palabras existentes con intervalos y colores editables, vista previa, exportación mediante libass y control MCP. La transcripción automática sigue pendiente. |
 | Recorte | Recorte no destructivo del origen con área arrastrable, proporciones y medidas precisas. Se aplica antes del ajuste al lienzo, se conserva al copiar atributos y se puede editar desde MCP. |
 | Biblioteca | Carpetas anidadas, nombres editables, etiquetas, favoritos, búsqueda, filtros, orden y edición de varios medios. Retirada reversible de medios sin uso con protección de referencias de efectos. La organización se conserva en los paquetes portátiles y se puede gestionar por MCP. Comprobación de huellas y reenlace de medios desconectados con conservación de cortes. Los medios antiguos sin huella requieren confirmación y coincidencia técnica. |

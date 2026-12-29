@@ -14,6 +14,7 @@ foreach ($name in @('public','assets','blood','desktop','tests','benchmarks','se
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'project-recovery.mjs') -Destination $folder
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'export-queue.mjs') -Destination $folder
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'caption-words-ass.mjs') -Destination $folder
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'caption-font-metrics.mjs') -Destination $folder
 $modules = Join-Path $folder 'node_modules'
 New-Item -ItemType Directory -Path $modules | Out-Null
 foreach ($item in Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'node_modules')) {

@@ -14,6 +14,7 @@ import {rampPresets,presetRamp} from './public/speed-ramp.js';
 import {envelopePreset} from './public/volume-envelope.js';
 import {duration} from './public/editing.js';
 import {transitionCuts,planTransitionBatch} from './public/transition-batch.js';
+import {formatWebVtt} from './public/webvtt.js';
 const root=path.dirname(fileURLToPath(import.meta.url));
 const version=JSON.parse(fs.readFileSync(path.join(root,'package.json'),'utf8')).version;
 const base='http://127.0.0.1:'+(process.env.BLOODCUT_PORT||4317);
@@ -271,6 +272,8 @@ const tools=[
     audio:schema({gainDb:{type:'integer',minimum:-60,maximum:12},pan:{type:'integer',minimum:-100,maximum:100},solo:{type:'boolean'}})},['trackId','audio'])},...rev},['tracks'])],
   ['track_order_set','Ordenar pistas conservando las posiciones de cada tipo. Las pistas de video posteriores quedan delante',schema({trackIds:{type:'array',items:str,minItems:1},...rev},['trackIds'])],
   ['caption_import_srt','Importar subtítulos SRT',schema({text:str,...rev},['text'])],
+  ['caption_import_vtt','Importar subtítulos WebVTT',schema({text:str,...rev},['text'])],
+  ['caption_export_vtt','Obtener el texto WebVTT de los subtítulos del proyecto',schema()],
   ['title_add','Añadir un título de texto al lienzo',schema({...titleFields,typography,...titleMotionFields,...rev},Object.keys(titleFields))],
   ['title_update','Editar un título de texto',schema({id:str,...titleFields,typography,...titleMotionFields,...rev},['id',...Object.keys(titleFields)])],
   ['title_delete','Eliminar un título de texto',schema({id:str,...rev},['id'])],
@@ -356,6 +359,8 @@ async function call(name,a={}) {
     return api('/api/command','POST',{type:'setClipSettings',clipId,expectedRevision,settings:{speedCurve:presetRamp(preset,strength)}});
   }
   if(name==='project_inspect')return api('/api/state');
+  if(name==='caption_export_vtt'){const p=await api('/api/state');return {text:formatWebVtt(p.captions,p.webvttBlocks)};}
+  if(name==='caption_import_vtt')return api('/api/command','POST',{type:'importVtt',...a});
   if(name==='recovery_list')return api('/api/recovery');
   if(['recovery_checkpoint','recovery_restore','recovery_delete'].includes(name)) {
     const type={recovery_checkpoint:'recoveryCheckpoint',recovery_restore:'restoreRecovery',recovery_delete:'deleteRecovery'}[name];
@@ -418,7 +423,7 @@ async function dispatch(m) {
   if(m.method==='ping')return {};
   if(m.method==='tools/list')return {tools:tools.map(([name,description,inputSchema])=>({
     name,description,inputSchema,
-    annotations:{readOnlyHint:['project_inspect','recovery_list','export_status','export_queue_list','speed_ramp_list','color_lut_list','job_status','sticker_list','proxy_list','text_style_list','title_template_list','transition_batch_preview','export_encoders'].includes(name),
+    annotations:{readOnlyHint:['project_inspect','caption_export_vtt','recovery_list','export_status','export_queue_list','speed_ramp_list','color_lut_list','job_status','sticker_list','proxy_list','text_style_list','title_template_list','transition_batch_preview','export_encoders'].includes(name),
       destructiveHint:['recovery_restore','recovery_delete','color_lut_delete','title_template_delete','clip_delete','clip_group_delete','clip_ripple_delete','media_insert','media_bin_delete','media_remove','caption_delete','title_delete','text_style_delete','timeline_range_remove','project_undo','export_cancel','export_queue_action','proxy_cancel','job_cancel'].includes(name),
       openWorldHint:false}
   }))};

@@ -57,6 +57,7 @@ import {titleTimingRange,validMotionRange,captionOffsets} from './public/text-ti
 import {timelineExtent,validWorkRange,fitWorkRange} from './public/timeline-range.js';
 import {validWordHighlight,makeWordHighlight,scaleWordHighlight} from './public/caption-words.js';
 import {captionWordsAss} from './caption-words-ass.mjs';
+import {parseWebVttDocument,validWebVttMetadata,validWebVttBlocks} from './public/webvtt.js';
 import {createFilmFrameCache} from './film-frame.mjs';
 import {createProjectRecovery,validProjectId,readableProject} from './project-recovery.mjs';
 import {createExportQueue} from './export-queue.mjs';
@@ -739,7 +740,7 @@ async function command(c) {
     }
     if(c.type==='openProject') {
       const p=c.project;
-      if(!p||p.version!==1||!Array.isArray(p.media)||!Array.isArray(p.tracks)||!Array.isArray(p.clips)||!Array.isArray(p.captions)||
+      if(!p||p.version!==1||!validWebVttBlocks(p.webvttBlocks)||!Array.isArray(p.media)||!Array.isArray(p.tracks)||!Array.isArray(p.clips)||!Array.isArray(p.captions)||
         (p.textStyles!=null&&!validTextStyles(p.textStyles))) throw Error('Proyecto inválido');
       const mediaRoot=await fsp.realpath(mediaDir);
       const media=[];
@@ -754,7 +755,7 @@ async function command(c) {
         (p.workRange!=null&&!validWorkRange(p.workRange,timelineExtent(p)))||
         (p.titles!=null&&(!Array.isArray(p.titles)||p.titles.some(t=>typeof t.id!=='string'||!validTitle(t))))||
         (p.markers!=null&&(!Array.isArray(p.markers)||p.markers.some(m=>!m||typeof m.id!=='string'||!Number.isSafeInteger(m.timeMs)||m.timeMs<0||typeof m.label!=='string'||m.label.length>80)))||
-        p.captions.some(x=>!x||typeof x.text!=='string'||!validTypography(x.typography)||!validTitleMotion(x.motion)||!validMotionRange(x.motionRange,x)||!Number.isSafeInteger(x.startMs)||!Number.isSafeInteger(x.endMs)||x.startMs<0||x.endMs<=x.startMs||!validWordHighlight(x.wordHighlight,x.text,x.endMs-x.startMs)))throw Error('Estructura de proyecto inválida');
+        p.captions.some(x=>!x||typeof x.text!=='string'||!validTypography(x.typography)||!validTitleMotion(x.motion)||!validMotionRange(x.motionRange,x)||!Number.isSafeInteger(x.startMs)||!Number.isSafeInteger(x.endMs)||x.startMs<0||x.endMs<=x.startMs||!validWordHighlight(x.wordHighlight,x.text,x.endMs-x.startMs)||!validWebVttMetadata(x.webvtt)))throw Error('Estructura de proyecto inválida');
       const opened=await save({...p,projectId:validProjectId(p.projectId)?p.projectId:randomUUID(),media,revision:project.revision+1},true,true);clipboards.clear();return opened;
     }
     if(c.type==='addTrack') {
@@ -1027,6 +1028,7 @@ async function command(c) {
         (old.text===c.text?scaleWordHighlight(old.wordHighlight,c.text,old.endMs-old.startMs,length):makeWordHighlight(c.text,length,old.wordHighlight)):null;
       if(!validWordHighlight(highlight,c.text,length)||(old?.wordHighlight&&!highlight&&!Object.hasOwn(c,'wordHighlight')))throw Error('Resaltado de palabras inválido');
       const value={id:c.type==='caption'?randomUUID():c.id,startMs:c.startMs,endMs:c.endMs,text:c.text,style:c.style||'classic',typography:c.typography??null,
+        ...(old?.webvtt?{webvtt:old.webvtt}:{}),
         ...(highlight?{wordHighlight:highlight}:{}),
         ...(motion?{motion}:{}),...(old?.motionRange&&JSON.stringify(old.motion??null)===JSON.stringify(motion)?{motionRange:titleTimingRange(old,c.startMs,c.endMs)}:{})};
       if(c.type==='updateCaption'&&!(project.captions||[]).some(x=>x.id===c.id)) throw Error('Subtítulo no encontrado');
@@ -1043,6 +1045,12 @@ async function command(c) {
       if(s!==null&&(!value||!validWordHighlight(value,cap.text,len)))throw Error('Resaltado de palabras inválido');
       const updated={...cap};if(value)updated.wordHighlight=value;else delete updated.wordHighlight;
       return save({...project,revision:project.revision+1,captions:project.captions.map(x=>x.id===cap.id?updated:x)});
+    }
+    if(c.type==='importVtt') {
+      const doc=parseWebVttDocument(c.text),cues=doc.cues.map(x=>({id:randomUUID(),...x}));
+      const blocks=[...new Set([...(project.webvttBlocks||[]),...doc.blocks])];
+      if(!validWebVttBlocks(blocks))throw Error('Demasiados bloques WebVTT en el proyecto');
+      return save({...project,revision:project.revision+1,captions:[...project.captions,...cues],...(blocks.length?{webvttBlocks:blocks}:{})});
     }
     if(c.type==='importSrt') {
       if(typeof c.text!=='string'||c.text.length>500000) throw Error('SRT inválido');
@@ -2002,10 +2010,14 @@ async function exportVideo(options={},source=project) {
       const fontName=await exportFont(t.typography);
       filters.push('['+last+']drawtext=fontfile='+fontName+':textfile='+name+':expansion=none'+textSizeFilter(size,motion)+':fontcolor='+titleFfmpegColor(t.color)+':box='+(t.box?1:0)+typographyFilters(t.typography,width/1080)+':x=\''+motion.x+'\':y=\''+motion.y+'\''+(motion.alpha?':alpha=\''+motion.alpha+'\'':'')+':enable=between(t\\,'+(t.startMs/1000)+'\\,'+(t.endMs/1000)+')['+next+']');last=next;
     }
-    let k=0;const captionBottoms=captionOffsets(snapshot.captions||[]),wordCaptions=[];
+    let k=0;const captionBottoms=captionOffsets(snapshot.captions||[]),wordCaptions=[],wordFontData=new Map();
     for(const c of snapshot.captions) {
       if(!Number.isSafeInteger(c.startMs)||!Number.isSafeInteger(c.endMs)||typeof c.text!=='string') continue;
-      if(c.wordHighlight) {await exportFont(c.typography);wordCaptions.push(c);continue;}
+      if(c.wordHighlight) {
+        const typography=c.typography||defaultTypography(),file=typographyFontFile(typography);
+        if(!wordFontData.has(file))wordFontData.set(file,await fsp.readFile(path.join(dir,await exportFont(typography))));
+        wordCaptions.push(c);continue;
+      }
       const name='caption-'+id+'-'+k+'.txt'; await fsp.writeFile(path.join(dir,name),c.text,'utf8');
       const next='captionout'+k++;
       const size=Math.round((c.style==='bold'?76:60)*width/1080),color=c.style==='highlight'?'yellow':'white';
@@ -2016,7 +2028,7 @@ async function exportVideo(options={},source=project) {
     }
     if(wordCaptions.length) {
       const name='words-'+id+'.ass';
-      await fsp.writeFile(path.join(dir,name),captionWordsAss(wordCaptions,{width,height,fps,bottoms:captionBottoms}),'utf8');
+      await fsp.writeFile(path.join(dir,name),captionWordsAss(wordCaptions,{width,height,fps,bottoms:captionBottoms,fontData:wordFontData}),'utf8');
       audioFiles.push(name);
       filters.push('['+last+']ass=filename='+name+':fontsdir=.[wordcaptionout]');last='wordcaptionout';
     }

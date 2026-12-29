@@ -11,6 +11,7 @@ import {defaultHsl} from '../public/hsl.js';
 import {bezierFromPoints} from '../public/bezier.js';
 import {defaultCurves} from '../public/color-curves.js';
 import {titleMotion} from '../public/title-motion.js';
+import {defaultTypography} from '../public/typography.js';
 import fsSync from 'node:fs';
 import {ZipFile} from 'yazl';
 
@@ -55,6 +56,54 @@ async function cleanup(s, dir) {
   if (s) {s.child.kill(); await new Promise(r => s.child.exitCode !== null ? r() : s.child.once('close', r));}
   await fs.rm(dir, {recursive: true, force: true, maxRetries: 5, retryDelay: 100});
 }
+
+test('WebVTT se importa de forma atómica y conserva marcas hasta editar el texto',{timeout:20000},async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-vtt-'));let s;
+  try {
+    s=await startServer(dir);
+    const cmd=async c=>{const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
+    let state=await cmd({type:'importVtt',text:'WEBVTT\n\ncue-1\n00:01.000 --> 00:02.000 align:start\n<b>Hola</b>\n'});
+    const cap=state.captions[0];
+    assert.equal(cap.text,'Hola');assert.equal(cap.webvtt.raw,'<b>Hola</b>');
+    assert.equal((await request(s,'/api/command',{type:'importVtt',text:'WEBVTT\n\nbad'})).status,400);
+    state=await cmd({type:'updateCaption',id:cap.id,startMs:1200,endMs:2200,text:'Hola'});
+    assert.equal(state.captions[0].webvtt.raw,'<b>Hola</b>');
+    state=await cmd({type:'updateCaption',id:cap.id,startMs:1200,endMs:2200,text:'Adiós'});
+    assert.equal(state.captions[0].webvtt.identifier,'cue-1');
+    state=await cmd({type:'undo'});assert.equal(state.captions[0].webvtt.identifier,'cue-1');
+  }finally{await cleanup(s,dir);}
+});
+
+test('El resaltado multilínea respeta la alineación y el tamaño tipográfico al exportar',{timeout:60000},async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-align-'));let s;
+  try {
+    s=await startServer(dir);
+    const cmd=async c=>{const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
+    await cmd({type:'setCanvas',canvas:'custom',canvasSize:{width:640,height:360}});
+    const text='MMMMMMMM\nI',typography={...defaultTypography(),boxOpacity:0};
+    let state=await cmd({type:'caption',text,startMs:0,endMs:2000,typography});
+    const id=state.captions[0].id;
+    await cmd({type:'setCaptionWordHighlight',id,settings:{color:'#ffffff',baseColor:'#ffffff'}});
+    for(const align of ['left','center','right']) {
+      await cmd({type:'updateCaption',id,text,startMs:0,endMs:2000,typography:{...typography,align}});
+      const job=await request(s,'/api/export',{format:'png',resolution:'canvas',frameMs:500});
+      assert.equal(job.status,200,JSON.stringify(job.value));
+      let result;for(let i=0;i<500;i++){result=(await request(s,'/api/jobs/'+job.value.id)).value;if(result.status!=='running')break;await delay(100);}
+      assert.equal(result.status,'complete',result.error);
+      const out=path.join(dir,align+'.png');await fs.writeFile(out,Buffer.from(await (await fetch(s.url+result.download)).arrayBuffer()));
+      const rgb=(await exec(process.env.FFMPEG||'ffmpeg',['-v','error','-i',out,'-vf','format=rgb24','-frames:v','1','-f','rawvideo','pipe:1'],{encoding:'buffer',maxBuffer:2*1024*1024})).stdout;
+      const pixels=[];for(let p=0;p<rgb.length;p+=3)if(rgb[p]>170&&rgb[p+1]>170&&rgb[p+2]>170)pixels.push([p/3%640,Math.floor(p/3/640)]);
+      assert.ok(pixels.length>100);
+      const ys=pixels.map(p=>p[1]),mid=(Math.min(...ys)+Math.max(...ys))/2;
+      const bounds=[pixels.filter(p=>p[1]<mid),pixels.filter(p=>p[1]>mid)].map(line=>[Math.min(...line.map(p=>p[0])),Math.max(...line.map(p=>p[0]))]);
+      assert.ok(bounds[0][1]-bounds[0][0]>210,'El tamaño debe coincidir con la tipografía: '+JSON.stringify(bounds));
+      const [a,b]=bounds;
+      if(align==='left')assert.ok(Math.abs(a[0]-b[0])<8,JSON.stringify(bounds));
+      if(align==='right')assert.ok(Math.abs(a[1]-b[1])<8,JSON.stringify(bounds));
+      if(align==='center')assert.ok(Math.abs((a[0]+a[1])-(b[0]+b[1]))<10,JSON.stringify(bounds));
+    }
+  }finally{await cleanup(s,dir);}
+});
 
 test('El resaltado por palabras se edita, retima y exporta con color real',{timeout:120000},async()=>{
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-words-'));let s;

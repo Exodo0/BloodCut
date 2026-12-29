@@ -71,6 +71,7 @@ import {setupCensorEditor} from './censor-editor.js';
 import {canvasBlurSigma,canvasBlurScale,defaultCanvasBackground} from './canvas-background.js';
 import {captionWordParts,wordColorAt} from './caption-words.js';
 import {setupCaptionWordsEditor} from './caption-words-editor.js';
+import {formatWebVtt} from './webvtt.js';
 const $ = id => document.getElementById(id);
 const captionWordsEditor=setupCaptionWordsEditor();
 const filmstrips=createFilmstripRenderer(()=>timelineViewport());
@@ -1578,7 +1579,7 @@ $('title-reset').onclick = () => {
 };
 $('srt-import').onclick = () => $('srt-file').click();
 $('srt-file').onchange = async e => {
-  try {const f=e.target.files[0]; if(f) await command('importSrt',{text:await f.text()});} catch(err) {fail(err);}
+  try {const f=e.target.files[0]; if(f) await command(/\.vtt$/i.test(f.name)?'importVtt':'importSrt',{text:await f.text()});} catch(err) {fail(err);}
   e.target.value='';
 };
 function srtTime(ms) {
@@ -1590,6 +1591,10 @@ $('srt-export').onclick = () => {
     .map((c,i)=>(i+1)+'\n'+srtTime(c.startMs)+' --> '+srtTime(c.endMs)+'\n'+c.text+'\n').join('\n');
   const url=URL.createObjectURL(new Blob([text],{type:'application/x-subrip'}));
   const a=el('a');a.href=url;a.download='BloodCut.srt';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
+$('vtt-export').onclick=()=>{
+  const url=URL.createObjectURL(new Blob([formatWebVtt(project.captions||[],project.webvttBlocks)],{type:'text/vtt'}));
+  const a=el('a');a.href=url;a.download='BloodCut.vtt';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 };
 $('add-video-track').onclick = () => command('addTrack',{kind:'video',name:'Video '+(project.tracks.filter(t=>t.kind==='video').length+1)});
 $('add-audio-track').onclick = () => command('addTrack',{kind:'audio',name:'Audio '+(project.tracks.filter(t=>t.kind==='audio').length+1)});

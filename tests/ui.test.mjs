@@ -621,6 +621,12 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:240000,skip:
     await evaluate("document.getElementById('playback-settings').open=true;document.getElementById('preview-benchmark').click();true");
     await waitFor(()=>evaluate("document.getElementById('preview-benchmark-result').textContent.includes('3840')"));
     await evaluate("document.getElementById('frame-cache-clear').click();document.getElementById('playback-settings').open=false;true");
+    const vtt=path.join(dir,'subtitulos.vtt');
+    await fs.writeFile(vtt,'WEBVTT\n\n00:01.000 --> 00:02.000\n<b>Texto VTT</b>\n');
+    const vttDoc=await send('DOM.getDocument'),vttInput=await send('DOM.querySelector',{nodeId:vttDoc.root.nodeId,selector:'#srt-file'});
+    await send('DOM.setFileInputFiles',{nodeId:vttInput.nodeId,files:[vtt]});
+    await waitFor(()=>evaluate("document.getElementById('captions').textContent.includes('Texto VTT')"));
+    assert.equal(await evaluate("!document.getElementById('vtt-export').disabled"),true);
   }finally{
     ws?.close();browser?.kill();server.kill();
     await new Promise(r=>server.exitCode!==null?r():server.once('close',r));
