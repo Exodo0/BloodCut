@@ -1,4 +1,5 @@
 import {bezierAt,bezierPath,rasterizeBezier} from './bezier.js';
+import {boundsAt,boundsExpression} from './mask-bounds.js';
 // Masks use canvas coordinates before clip transforms.
 export const defaultPolygon=()=>[{x:150,y:150},{x:850,y:150},{x:850,y:850},{x:150,y:850}];
 const cross=(a,b,c)=>(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
@@ -73,11 +74,11 @@ function bezierUrl(s,time) {
   }
   return 'url("'+maskUrls.get(key)+'")';
 }
-export function maskStyle(s,time=0) {
+function normalMaskStyle(s,time=0) {
   if(!s.maskType||s.maskType==='none')return {image:'none',composite:'add'};
   if(s.maskType==='polygon')return {image:polygonUrl(s),composite:'add'};
   if(s.maskType==='bezier')return {image:bezierUrl(s,time),composite:'add'};
-  const x=(s.maskX??50),y=(s.maskY??50),rx=(s.maskWidth??80)/2,ry=(s.maskHeight??80)/2,f=(s.maskFeather??0)/100;
+  const bounds=boundsAt(s,time),x=bounds.x,y=bounds.y,rx=bounds.width/2,ry=bounds.height/2,f=bounds.feather/100;
   if(s.maskType==='ellipse')return {
     image:'radial-gradient(ellipse '+rx+'% '+ry+'% at '+x+'% '+y+'%, black '+(1-f)*100+'%, transparent 100%)',
     composite:'add'
@@ -85,13 +86,24 @@ export function maskStyle(s,time=0) {
   const axis=(direction,center,radius)=>'linear-gradient(to '+direction+', transparent '+(center-radius)+'%, black '+(center-radius+radius*f)+'%, black '+(center+radius-radius*f)+'%, transparent '+(center+radius)+'%)';
   return {image:axis('right',x,rx)+', '+axis('bottom',y,ry),composite:'intersect'};
 }
+export function maskStyle(s,time=0) {
+  const style=normalMaskStyle(s,time);
+  if(!s.maskInverted||style.image==='none')return style;
+  // Subtract the complete shape from an opaque layer. Rectangles have two axes.
+  return {image:'linear-gradient(black, black), '+style.image,
+    composite:s.maskType==='rectangle'?'subtract, intersect, add':'subtract, add'};
+}
 export function maskFilter(s) {
   if(!s.maskType||['none','polygon','bezier'].includes(s.maskType))return '';
-  const x=s.maskX/100,y=s.maskY/100,rx=s.maskWidth/200,ry=s.maskHeight/200,f=s.maskFeather/100;
+  const keys=s.maskBoundsKeys;
+  const value=(field,base,div)=>keys?.length?'(('+boundsExpression(keys,field,base)+')/'+div+')':base/div;
+  const x=value('x',s.maskX,100),y=value('y',s.maskY,100),rx=value('width',s.maskWidth,200),ry=value('height',s.maskHeight,200);
+  const f=keys?.length?value('feather',s.maskFeather,100):s.maskFeather/100;
   const dx='abs((X/W-'+x+')/'+rx+')',dy='abs((Y/H-'+y+')/'+ry+')';
-  const edge=d=>f?'clip((1-('+d+'))/'+f+',0,1)':'lte('+d+',1)';
+  const edge=d=>keys?.length?'if(gt('+f+',0),clip((1-('+d+'))/max(0.000001,'+f+'),0,1),lte('+d+',1))':
+    f?'clip((1-('+d+'))/'+f+',0,1)':'lte('+d+',1)';
   const alpha=s.maskType==='ellipse'?edge('sqrt('+dx+'^2+'+dy+'^2)'):'('+edge(dx)+')*('+edge(dy)+')';
-  return "geq=lum='lum(X,Y)':cb='cb(X,Y)':cr='cr(X,Y)':a='alpha(X,Y)*("+alpha+")'";
+  return "geq=lum='lum(X,Y)':cb='cb(X,Y)':cr='cr(X,Y)':a='alpha(X,Y)*("+(s.maskInverted?'1-('+alpha+')':alpha)+")'";
 }
 export function wipeFilter(s) {
   if(!s.fadeInMs||!['wipeLeft','wipeRight'].includes(s.transitionType))return '';

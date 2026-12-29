@@ -710,10 +710,28 @@ test('Las imágenes fijas se importan y exportan como clips', {timeout:120000,sk
     const center=await sample(360,640),outside=await sample(20,640);
     assert.ok(center[1]>150&&center[2]<80,'La máscara debe mostrar la capa superior en el centro');
     assert.ok(outside[2]>150&&outside[1]<80,'La máscara debe revelar la capa inferior fuera de la elipse');
-    await cmd({type:'setClipSettings',clipId:'overlay',settings:{maskType:'rectangle'}});
+    await cmd({type:'setClipSettings',clipId:'overlay',settings:{maskType:'rectangle',maskInverted:true}});
     const rectangle=await request(s,'/api/export',{resolution:720,fps:24,quality:'small'});
     for(let i=0;i<1000;i++){job=(await request(s,'/api/jobs/'+rectangle.value.id)).value;if(job.status!=='running')break;await delay(100);}
     assert.equal(job.status,'complete',job.error);
+    await fs.writeFile(maskFile,Buffer.from(await (await fetch(s.url+job.download)).arrayBuffer()));
+    const inverseCenter=await sample(360,640),inverseOutside=await sample(20,640);
+    assert.ok(inverseCenter[2]>150&&inverseCenter[1]<80,'El rectángulo invertido revela el fondo en el centro');
+    assert.ok(inverseOutside[1]>150&&inverseOutside[2]<80,'El rectángulo invertido muestra la capa exterior');
+    await cmd({type:'setClipSettings',clipId:'overlay',settings:{maskType:'ellipse',maskInverted:false,maskBoundsKeys:[
+      {timeMs:0,x:25,y:50,width:20,height:40,feather:0,easing:'linear'},
+      {timeMs:400,x:75,y:50,width:20,height:40,feather:0,easing:'linear'}]}});
+    const animated=await request(s,'/api/export',{resolution:720,fps:24,quality:'small'});
+    for(let i=0;i<1000;i++){job=(await request(s,'/api/jobs/'+animated.value.id)).value;if(job.status!=='running')break;await delay(100);}
+    assert.equal(job.status,'complete',job.error);
+    await fs.writeFile(maskFile,Buffer.from(await (await fetch(s.url+job.download)).arrayBuffer()));
+    const early=await sample(180,640);
+    const late=(await exec(process.env.FFMPEG||'ffmpeg',['-v','error','-ss','0.42','-i',maskFile,'-frames:v','1','-vf','crop=2:2:540:640,format=rgb24','-f','rawvideo','pipe:1'],{encoding:'buffer'})).stdout;
+    assert.ok(early[1]>150&&early[2]<80&&late[1]>150&&late[2]<80,'La elipse animada recorre el lienzo');
+    const split=await cmd({type:'split',clipId:'overlay',atMs:200,newId:'overlay-right'});
+    const splitRight=split.clips.find(c=>c.trackId===tracks.at(-1).id&&c.id!=='overlay');
+    assert.equal(splitRight.maskBoundsKeys[0].timeMs,0);assert.equal(splitRight.maskBoundsKeys[0].x,50);
+    await cmd({type:'undo'});
     await cmd({type:'delete',clipId:'overlay'});
     await cmd({type:'addClip',clip:{id:'next',mediaId:gm.id,trackId:'video-1',startMs:500,inMs:0,outMs:500,fit:'cover'}});
     await cmd({type:'crossfade',clipId:'next',durationMs:300});
@@ -1135,6 +1153,15 @@ test('Máscara poligonal cóncava y suavizada conserva la composición al export
     assert.ok(inside[1]>150&&inside[2]<80,'Interior verde');
     assert.ok(notch[2]>150&&notch[1]<80,'La concavidad revela el azul');
     assert.ok(edge[2]>edge[1]&&edge[1]>15,'El borde suavizado mezcla ambas capas');
+    await cmd({type:'setClipSettings',clipId:'top',settings:{maskInverted:true}});
+    const inverse=await request(s,'/api/export',{resolution:720,fps:24,quality:'small'});
+    for(let i=0;i<1000;i++){job=(await request(s,'/api/jobs/'+inverse.value.id)).value;if(job.status!=='running')break;await delay(100);}
+    assert.equal(job.status,'complete',job.error);
+    await fs.writeFile(out,Buffer.from(await (await fetch(s.url+job.download)).arrayBuffer()));
+    const inverseInside=await sample(180,360),inverseNotch=await sample(620,360);
+    assert.ok(inverseInside[2]>150&&inverseInside[1]<80,'El interior invertido revela el fondo');
+    assert.ok(inverseNotch[1]>150&&inverseNotch[2]<80,'La concavidad invertida muestra la capa superior');
+    await cmd({type:'setClipSettings',clipId:'top',settings:{maskInverted:false}});
     await cmd({type:'setClipSettings',clipId:'top',settings:{blendMode:'multiply'}});
     const mixed=await request(s,'/api/export',{resolution:720,fps:24,quality:'small'});
     for(let i=0;i<1000;i++){job=(await request(s,'/api/jobs/'+mixed.value.id)).value;if(job.status!=='running')break;await delay(100);}

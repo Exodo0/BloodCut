@@ -19,6 +19,7 @@ import {interpolationFactor} from './interpolation.js';
 import {stickers} from './stickers.js';
 import {setupPolygonEditor} from './polygon-editor.js';
 import {setupBezierEditor} from './bezier-editor.js';
+import {setupMaskBoundsEditor} from './mask-bounds-editor.js';
 import {blendModes} from './blending.js';
 import {colorCurveCss} from './color-curves.js';
 import {setupColorCurves} from './color-curve-editor.js';
@@ -593,6 +594,7 @@ function renderInspector() {
     $('crop-x').value=s.cropX;$('crop-y').value=s.cropY;
     for(const [id,value] of Object.entries({'mask-type':s.maskType,'mask-x':s.maskX,'mask-y':s.maskY,
       'mask-width':s.maskWidth,'mask-height':s.maskHeight,'mask-feather':s.maskFeather}))$(id).value=value;
+    $('mask-inverted').checked=s.maskInverted;
     updateMaskControls();
     $('curve-enabled').checked=!!s.speedCurve;
     curveDraft=s.speedCurve?s.speedCurve.map(p=>({...p})):[{at:0,rate:s.speedPct},{at:1000,rate:s.speedPct}];
@@ -740,8 +742,8 @@ function syncMedia() {
     }
     const look=[colorFilters(c).css,colorCurveCss(c.colorCurves),effectCss].filter(v=>v&&v!=='none').join(' ')||'none';
     const mask=maskStyle(c,elapsed),shape=shapePreview(c,elapsed),wipe=shape||(elapsed<(c.fadeInMs||0)?previewWipe(c,elapsed):null);
-    layer.style.maskImage=wipe?[...(mask.image==='none'?[]:[mask.image]),wipe].join(','):mask.image;
-    layer.style.maskComposite=wipe?'intersect':mask.composite;
+    layer.style.maskImage=wipe&&mask.image!=='none'?[wipe,mask.image].join(','):wipe||mask.image;
+    layer.style.maskComposite=wipe&&mask.image!=='none'?'intersect, '+mask.composite:wipe?'add':mask.composite;
     layer.style.maskSize=shape||['polygon','bezier'].includes(c.maskType)?'100% 100%':'auto';
     video.style.objectFit=c.fit||'contain';
     const dimensions=media(c.mediaId),boxAspect=layer.clientWidth/Math.max(1,layer.clientHeight);
@@ -980,6 +982,7 @@ $('canvas-form').onsubmit=async e=>{
 function updateMaskControls() {
   const polygon=$('mask-type').value==='polygon',bezier=$('mask-type').value==='bezier';
   $('polygon-open').hidden=!polygon;$('bezier-open').hidden=!bezier;$('mask-bounds').hidden=polygon||bezier;$('mask-feather-label').hidden=bezier;
+  $('mask-bounds-open').hidden=!['rectangle','ellipse'].includes($('mask-type').value);
 }
 $('mask-type').onchange=updateMaskControls;
 setupPolygonEditor({
@@ -991,6 +994,10 @@ setupPolygonEditor({
 });
 setupBezierEditor({getClip:()=>project?.clips.find(c=>c.id===selected),getCanvas:()=>resolveCanvas(project),
   getSource:c=>videos.get(c.id)?.video,getPosition:()=>position,seekTo:ms=>{stop();seek(ms);},
+  save:(id,settings)=>command('setClipSettings',{clipId:id,settings})});
+setupMaskBoundsEditor({getClip:()=>project?.clips.find(c=>c.id===selected),getPosition:()=>position,seekTo:ms=>{stop();seek(ms);},
+  getType:()=>$('mask-type').value,getBounds:()=>({x:+$('mask-x').value,y:+$('mask-y').value,width:+$('mask-width').value,
+    height:+$('mask-height').value,feather:+$('mask-feather').value}),
   save:(id,settings)=>command('setClipSettings',{clipId:id,settings})});
 const openCurves=setupColorCurves({getClip:()=>project?.clips.find(c=>c.id===selected),save:curves=>command('setClipSettings',{clipId:selected,settings:{colorCurves:curves}})});
 openAdjustment=setupAdjustmentEditor({getProject:()=>project,getPosition:()=>position,command,openCurves,
@@ -1184,7 +1191,7 @@ $('effects-form').onsubmit = async e => {
     keySimilarity:+$('key-similarity').value,keyBlend:+$('key-blend').value,fit:$('clip-fit').value,
     canvasBackground:{mode:$('canvas-bg-mode').value,color:$('canvas-bg-color').value,blur:+$('canvas-bg-blur').value},
     maskType:$('mask-type').value,maskX:+$('mask-x').value,maskY:+$('mask-y').value,
-    maskWidth:+$('mask-width').value,maskHeight:+$('mask-height').value,maskFeather:+$('mask-feather').value,
+    maskWidth:+$('mask-width').value,maskHeight:+$('mask-height').value,maskFeather:+$('mask-feather').value,maskInverted:$('mask-inverted').checked,
     maskPoints:project.clips.find(c=>c.id===selected)?.maskPoints||clipDefaults({}).maskPoints,
     speedCurve:$('curve-enabled').checked?curveDraft:null,
     brightness:+$('color-brightness').value,contrast:+$('color-contrast').value,saturation:+$('color-saturation').value,

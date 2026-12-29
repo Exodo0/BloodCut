@@ -293,6 +293,12 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:120000,skip:
       assert.equal(await evaluate("document.getElementById('bezier-key').options.length"),2);
       await evaluate("document.getElementById('bezier-save').click();true");
       await waitFor(()=>evaluate("!document.getElementById('bezier-dialog').open && document.getElementById('mask-type').value === 'bezier'"));
+      await evaluate("document.getElementById('mask-type').value='ellipse';document.getElementById('mask-type').dispatchEvent(new Event('change'));document.getElementById('mask-bounds-open').click();true");
+      await waitFor(()=>evaluate("document.getElementById('bounds-dialog').open"));
+      await evaluate("document.getElementById('bounds-add').click();document.getElementById('bounds-x').value='70';document.getElementById('bounds-form').requestSubmit();true");
+      await waitFor(()=>evaluate("!document.getElementById('bounds-dialog').open"));
+      await evaluate("document.getElementById('mask-inverted').checked=true;document.getElementById('effects-form').requestSubmit();true");
+      await waitFor(()=>evaluate("(async()=>{const {token}=await (await fetch('/api/session')).json(),p=await (await fetch('/api/state',{headers:{'x-bloodcut-token':token}})).json();return p.clips.some(c=>c.maskType==='ellipse'&&c.maskInverted&&c.maskBoundsKeys?.length===2)})()"));
       await evaluate("document.querySelector('#tracks button[title=\"Activar pista magnética y cerrar huecos\"]').click();true");
       await waitFor(()=>evaluate("document.querySelector('#tracks button[title=\"Desactivar pista magnética\"]')?.getAttribute('aria-pressed') === 'true'"));
       await evaluate("(()=>{const d=new DataTransfer(),item=document.querySelector('#media-list .media-item'),lane=document.querySelector('#tracks .track-lane');item.dispatchEvent(new DragEvent('dragstart',{bubbles:true,dataTransfer:d}));const r=lane.getBoundingClientRect();lane.dispatchEvent(new DragEvent('dragover',{bubbles:true,dataTransfer:d,clientX:r.left+r.width/2}));return true;})()");

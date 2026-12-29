@@ -22,6 +22,7 @@ import {blendFilter} from './public/blending.js';
 import {colorCurveFilter} from './public/color-curves.js';
 import {hasHsl,hslCube,mergeHsl} from './public/hsl.js';
 import {sliceMaskKeys,bezierAt,rasterizeBezier,validMaskKeys} from './public/bezier.js';
+import {sliceBounds,validBoundsKeys} from './public/mask-bounds.js';
 import {transitionTypes,transitionScale,slideOffset,hasScaleMotion,isSlide,isDip,shapeFilter,spinFilter} from './public/transitions.js';
 import {sliceLayerEffectKeys,validLayerEffectKeys,effectPasses,effectExpression} from './public/layer-effects.js';
 import {validTrackingAnchors,validTrackingFrames} from './public/subject-tracking.js';
@@ -40,6 +41,15 @@ import {clipKinds,copyAttributes,pasteAttributes,validClipboard} from './public/
 import {titleTimingRange,validMotionRange} from './public/text-timeline.js';
 import {timelineExtent,validWorkRange,fitWorkRange} from './public/timeline-range.js';
 const exec = promisify(execFile);
+let graphFileOption;
+function filterGraphFileOption() {
+  return graphFileOption??=(async()=>{
+    try {
+      const {stdout}=await exec(process.env.FFMPEG||'ffmpeg',['-version'],{windowsHide:true});
+      return Number(stdout.match(/ffmpeg version n?(\d+)/)?.[1]||0)>=9?'-/filter_complex':'-filter_complex_script';
+    } catch {return '-filter_complex_script';}
+  })();
+}
 const root = path.dirname(fileURLToPath(import.meta.url));
 const data = path.resolve(process.env.BLOODCUT_DATA || path.join(root,'.bloodcut'));
 const mediaDir = path.join(data,'media');
@@ -214,6 +224,7 @@ async function splitProject(input,clip,atMs,newId) {
   if(clip.opacityKeyframes?.length){left.opacityKeyframes=sliceOpacity(clip,0,cut);right.opacityKeyframes=sliceOpacity(clip,cut,len);}
   if(clip.cropFrames?.length){left.cropFrames=sliceCrop(clip,0,cut);right.cropFrames=sliceCrop(clip,cut,len);}
   if(clip.maskKeyframes?.length){left.maskKeyframes=sliceMaskKeys(clip,0,cut);right.maskKeyframes=sliceMaskKeys(clip,cut,len);}
+  if(clip.maskBoundsKeys?.length){left.maskBoundsKeys=sliceBounds(clip,0,cut);right.maskBoundsKeys=sliceBounds(clip,cut,len);}
   if(clip.layerEffectKeys?.length){left.layerEffectKeys=sliceLayerEffectKeys(clip,0,cut);right.layerEffectKeys=sliceLayerEffectKeys(clip,cut,len);}
   return next;
 }
@@ -301,6 +312,7 @@ async function trimProject(input,c) {
   if(original.opacityKeyframes?.length)trimmed.opacityKeyframes=[...new Map(sliceOpacity(original,a,b).map(k=>{const timeMs=Math.min(len,k.timeMs);return [timeMs,{...k,timeMs}];})).values()];
   if(original.cropFrames?.length)trimmed.cropFrames=sliceCrop(original,a,b);
   if(original.maskKeyframes?.length)trimmed.maskKeyframes=sliceMaskKeys(original,Math.round(a),Math.round(b));
+  if(original.maskBoundsKeys?.length)trimmed.maskBoundsKeys=sliceBounds(original,Math.round(a),Math.round(b));
   if(original.layerEffectKeys?.length)trimmed.layerEffectKeys=sliceLayerEffectKeys(original,Math.round(a),Math.round(b));
   trimmed.fadeInMs=Math.min(original.fadeInMs||0,len);
   trimmed.fadeOutMs=Math.min(original.fadeOutMs||0,len-trimmed.fadeInMs);
@@ -667,6 +679,7 @@ async function command(c) {
         if(clip.duckKeyframes?.length){left.duckKeyframes=sliceVolume(clip,0,cut,'duckKeyframes');right.duckKeyframes=sliceVolume(clip,cut,len,'duckKeyframes');}
         if(clip.cropFrames?.length){left.cropFrames=sliceCrop(clip,0,cut);right.cropFrames=sliceCrop(clip,cut,len);}
         if(clip.maskKeyframes?.length){left.maskKeyframes=sliceMaskKeys(clip,0,cut);right.maskKeyframes=sliceMaskKeys(clip,cut,len);}
+        if(clip.maskBoundsKeys?.length){left.maskBoundsKeys=sliceBounds(clip,0,cut);right.maskBoundsKeys=sliceBounds(clip,cut,len);}
         if(clip.layerEffectKeys?.length){left.layerEffectKeys=sliceLayerEffectKeys(clip,0,cut);right.layerEffectKeys=sliceLayerEffectKeys(clip,cut,len);}
         next.clips=next.clips.map(x=>x.id!==left.id&&x.trackId===clip.trackId&&x.startMs>=c.atMs?{...x,startMs:x.id===rightId?x.startMs:x.startMs+c.durationMs}:x);
         next.media=[...next.media,image];
@@ -676,6 +689,7 @@ async function command(c) {
           opacityPct:opacityAt(clip,cut),opacityKeyframes:[],
           cropFrames:clip.cropFrames?.length?[{timeMs:0,...cropAt(clip,cut)}]:[],
           maskKeyframes:clip.maskKeyframes?.length?sliceMaskKeys(clip,cut,cut):[],
+          maskBoundsKeys:clip.maskBoundsKeys?.length?sliceBounds(clip,cut,cut):[],
           layerEffectKeys:clip.layerEffectKeys?.length?sliceLayerEffectKeys(clip,cut,cut):[],
           keyframes:sampled?[{...sampled,timeMs:0}]:[]};
         delete frozen.reverseSource;
@@ -743,6 +757,7 @@ async function command(c) {
       if(!validCurve(s.speedCurve))throw Error('Curva de velocidad inválida');
       if(clip.speedCurve&&s.speedCurve&&s.speedPct!==(clip.speedPct??100))throw Error('Desactiva la curva para usar velocidad fija');
       const check={...s,maskKeyframes:Object.hasOwn(c.settings,'maskKeyframes')?s.maskKeyframes:[],
+        maskBoundsKeys:Object.hasOwn(c.settings,'maskBoundsKeys')?s.maskBoundsKeys:[],
         layerEffectKeys:Object.hasOwn(c.settings,'layerEffectKeys')?s.layerEffectKeys:[],
         opacityKeyframes:Object.hasOwn(c.settings,'opacityKeyframes')?s.opacityKeyframes:[]};
       if(!validSettings(check,duration({...clip,...s})))throw Error('Ajustes inválidos o fundidos demasiado largos');
@@ -774,6 +789,10 @@ async function command(c) {
         updated.maskKeyframes=[...new Map(clip.maskKeyframes.map(k=>{const timeMs=Math.max(0,Math.min(duration(updated),Math.round(sourceToTime(updated,timeToSource(clip,k.timeMs)))));return [timeMs,{...k,timeMs}];})).values()];
       }
       if(!validMaskKeys(updated.maskKeyframes,updated.maskBezier,duration(updated)))throw Error('Claves de máscara incompatibles');
+      if(clip.maskBoundsKeys?.length&&!Object.hasOwn(c.settings,'maskBoundsKeys')&&(speed(clip)!==speed(updated)||JSON.stringify(clip.speedCurve??null)!==JSON.stringify(updated.speedCurve??null))) {
+        updated.maskBoundsKeys=[...new Map(clip.maskBoundsKeys.map(k=>{const timeMs=Math.max(0,Math.min(duration(updated),Math.round(sourceToTime(updated,timeToSource(clip,k.timeMs)))));return [timeMs,{...k,timeMs}];})).values()];
+      }
+      if(!validBoundsKeys(updated.maskBoundsKeys,duration(updated)))throw Error('Claves de límites de máscara incompatibles');
       if(clip.layerEffectKeys?.length&&!Object.hasOwn(c.settings,'layerEffectKeys')&&(speed(clip)!==speed(updated)||JSON.stringify(clip.speedCurve??null)!==JSON.stringify(updated.speedCurve??null))) {
         updated.layerEffectKeys=[...new Map(clip.layerEffectKeys.map(k=>{const timeMs=Math.max(0,Math.min(duration(updated),Math.round(sourceToTime(updated,timeToSource(clip,k.timeMs)))));return [timeMs,{...k,timeMs}];})).values()];
       }
@@ -786,7 +805,7 @@ async function command(c) {
           throw Error('Las fuentes vinculadas tienen velocidades distintas. Desvincúlalas primero.');
         const copy={...other,speedPct:updated.speedPct,speedCurve:updated.speedCurve};
         if(!validSettings({...clipDefaults(copy),opacityKeyframes:[]},duration(copy)))throw Error('La velocidad excede los ajustes del clip vinculado');
-        for(const key of ['keyframes','volumeKeyframes','duckKeyframes','opacityKeyframes','cropFrames','maskKeyframes','layerEffectKeys']) {
+        for(const key of ['keyframes','volumeKeyframes','duckKeyframes','opacityKeyframes','cropFrames','maskKeyframes','maskBoundsKeys','layerEffectKeys']) {
           if(!other[key]?.length)continue;
           copy[key]=[...new Map(other[key].map(k=>{
             const timeMs=Math.max(0,Math.min(duration(copy),Math.round(sourceToTime(copy,timeToSource(other,k.timeMs)))));
@@ -1393,7 +1412,7 @@ async function exportVideo(options={}) {
         filters.push('[premask'+n+']split=2[maskcolor'+n+'][maskalpha'+n+']');
         filters.push('[maskalpha'+n+']alphaextract[originalalpha'+n+']');
         filters.push('['+input+':v]scale='+width+':'+height+',format=gray[shape'+n+']');
-        filters.push('[originalalpha'+n+'][shape'+n+"]blend=all_expr='A*B/255'[combined"+n+']');
+        filters.push('[originalalpha'+n+'][shape'+n+"]blend=all_expr='A*("+(settings.maskInverted?'255-B':'B')+")/255'[combined"+n+']');
         vf='[maskcolor'+n+'][combined'+n+']alphamerge';
       }
       const mask=maskFilter(settings);if(mask)vf+=','+mask;
@@ -1570,13 +1589,19 @@ async function exportVideo(options={}) {
   if(!audioOnly)args.push('-r',String(fps),'-c:v','libx264','-preset','veryfast','-crf',String({small:28,balanced:23,high:18}[quality]),'-pix_fmt','yuv420p','-movflags','+faststart');
   if(!audioOnly&&snapshot.clips.some(c=>effectPasses(c).includes('grain')))args.push('-tune','grain');
   if(format==='mp3')args.push('-b:a',quality==='high'?'320k':quality==='small'?'128k':'192k');
+  // Keep large filter graphs within Windows command-line limits.
+  const filterIndex=args.indexOf('-filter_complex'),filterScript='filters-'+id+'.txt';
+  if(filterIndex>=0) {
+    await fsp.writeFile(path.join(dir,filterScript),args[filterIndex+1],'utf8');
+    args.splice(filterIndex,2,await filterGraphFileOption(),filterScript);
+  }
   args.push('-progress','pipe:1',output);
   child=spawn(process.env.FFMPEG||'ffmpeg',args,{windowsHide:true,cwd:dir});
   job={id,status:'running',progress:0,output,child,format};jobs.set(id,job);
   child.stdout.on('data',d=>{for(const match of d.toString().matchAll(/out_time_us=(\d+)/g)) job.progress=Math.min(.99,+match[1]/1e6/outputDuration);});
   let err='';child.stderr.on('data',d=>{err=(err+d).slice(-4000);});
   child.on('error',e=>{job.status='failed';job.error=e.message;});
-  child.on('close',code=>{for(const w of maskWorkers)void w.terminate();for(const s of maskSockets)s.destroy();for(const s of maskServers)s.close();for(const name of [...hslFiles,...polygonMasks.map((_,i)=>'mask-'+id+'-'+i+'.pgm')])fsp.rm(path.join(dir,name),{force:true}).catch(()=>{});if(job.status==='cancelled')return;job.status=code===0?'complete':'failed';job.progress=code===0?1:job.progress;if(code&&!job.error)job.error=err;});
+  child.on('close',code=>{for(const w of maskWorkers)void w.terminate();for(const s of maskSockets)s.destroy();for(const s of maskServers)s.close();for(const name of [filterScript,...hslFiles,...polygonMasks.map((_,i)=>'mask-'+id+'-'+i+'.pgm')])fsp.rm(path.join(dir,name),{force:true}).catch(()=>{});if(job.status==='cancelled')return;job.status=code===0?'complete':'failed';job.progress=code===0?1:job.progress;if(code&&!job.error)job.error=err;});
   return {id,status:job.status};
 }
 function publicJob(j){return j&&{id:j.id,kind:j.kind||'export',format:j.format,status:j.status,progress:j.progress,error:j.error,clipId:j.clipId,quality:j.quality,mediaId:j.mediaId,profile:j.profile,

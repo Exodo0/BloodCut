@@ -205,7 +205,9 @@
           <label>Ancho (%)<input id="mask-width" type="number" min="1" max="100" value="80" required></label>
           <label>Alto (%)<input id="mask-height" type="number" min="1" max="100" value="80" required></label>
           </div>
+          <button type="button" id="mask-bounds-open" hidden>Animar posición y tamaño</button>
           <label id="mask-feather-label">Suavizado (%)<input id="mask-feather" type="number" min="0" max="100" value="0" required></label>
+          <label><input id="mask-inverted" type="checkbox"> Invertir máscara</label>
         </details>
         <button type="submit">Aplicar efectos</button>
       </form>
@@ -450,6 +452,32 @@
     <p id="source-status" class="muted" role="status"></p>
     <div class="dialog-actions"><button type="button" id="source-close">Cerrar</button><button type="button" id="source-overwrite">Sobrescribir</button><button type="button" id="source-insert" class="primary">Insertar</button></div>
   </div>
+</dialog>
+<dialog id="bounds-dialog" aria-labelledby="bounds-heading">
+  <h2 id="bounds-heading" class="panel-title">Fotogramas de máscara</h2>
+  <p class="muted">Anima el centro, las dimensiones y el suavizado en el tiempo del clip.</p>
+  <form id="bounds-form" class="inspector-fields">
+    <label>Fotograma<select id="bounds-key"></select></label>
+    <label>Tiempo (s)<input id="bounds-time" type="number" min="0" step=".001" required></label>
+    <div class="mask-bounds">
+      <label>Centro X (%)<input id="bounds-x" type="number" min="0" max="100" step="any" required></label>
+      <label>Centro Y (%)<input id="bounds-y" type="number" min="0" max="100" step="any" required></label>
+      <label>Ancho (%)<input id="bounds-width" type="number" min="1" max="100" step="any" required></label>
+      <label>Alto (%)<input id="bounds-height" type="number" min="1" max="100" step="any" required></label>
+    </div>
+    <label>Suavizado (%)<input id="bounds-feather" type="number" min="0" max="100" step="any" required></label>
+    <label>Interpolación<select id="bounds-easing"><option value="linear">Lineal</option><option value="easeIn">Acelerar</option><option value="easeOut">Desacelerar</option><option value="easeInOut">Suave</option></select></label>
+    <div class="polygon-controls">
+      <button id="bounds-add" type="button">Añadir clave</button>
+      <button id="bounds-remove" type="button">Quitar clave</button>
+    </div>
+    <p id="bounds-status" class="muted" role="status"></p>
+    <div class="dialog-actions">
+      <button id="bounds-clear" type="button">Quitar animación</button>
+      <button id="bounds-close" type="button">Cancelar</button>
+      <button type="submit" class="primary">Guardar</button>
+    </div>
+  </form>
 </dialog>
 <dialog id="bezier-dialog" aria-labelledby="bezier-heading">
   <h2 id="bezier-heading" class="panel-title">Máscara Bézier</h2>

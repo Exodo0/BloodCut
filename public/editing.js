@@ -4,6 +4,7 @@ import {blendModes} from './blending.js';
 import {validColorCurves} from './color-curves.js';
 import {validHsl} from './hsl.js';
 import {defaultBezier,validBezier,validMaskKeys} from './bezier.js';
+import {validBoundsKeys} from './mask-bounds.js';
 import {transitionTypes} from './transitions.js';
 import {defaultLayerEffects,validLayerEffects,validLayerEffectKeys} from './layer-effects.js';
 import {defaultAudioMix,validAudioMix} from './audio-mix.js';
@@ -29,7 +30,7 @@ export const clipDefaults = c => ({
   opacityPct:c.opacityPct??100,opacityKeyframes:c.opacityKeyframes??[],
   maskType:c.maskType ?? 'none',maskX:c.maskX ?? 50,maskY:c.maskY ?? 50,
   maskWidth:c.maskWidth ?? 80,maskHeight:c.maskHeight ?? 80,maskFeather:c.maskFeather ?? 0,maskPoints:c.maskPoints ?? defaultPolygon(),speedCurve:c.speedCurve ?? null,
-  maskBezier:c.maskBezier??defaultBezier(),maskKeyframes:c.maskKeyframes??[],
+  maskBezier:c.maskBezier??defaultBezier(),maskKeyframes:c.maskKeyframes??[],maskInverted:c.maskInverted??false,maskBoundsKeys:c.maskBoundsKeys??[],
   brightness:c.brightness ?? 0,contrast:c.contrast ?? 100,saturation:c.saturation ?? 100,transitionType:c.transitionType ?? 'dissolve',
   flipX:c.flipX ?? false,flipY:c.flipY ?? false,rotation:c.rotation ?? 0,gainDb:c.gainDb ?? 0,cropX:c.cropX ?? 50,cropY:c.cropY ?? 50,blendMode:c.blendMode??'normal',colorCurves:c.colorCurves??null,hsl:c.hsl??null,
   layerEffects:c.layerEffects??defaultLayerEffects(),layerEffectKeys:c.layerEffectKeys??[],audioMix:c.audioMix??defaultAudioMix()
@@ -43,7 +44,7 @@ export function validSettings(s, len) {
     ['none','green','blue'].includes(s.keyColor)&&Number.isInteger(s.keySimilarity)&&s.keySimilarity>=1&&s.keySimilarity<=100&&
     Number.isInteger(s.keyBlend)&&s.keyBlend>=0&&s.keyBlend<=100&&['contain','cover'].includes(s.fit)&&
     ['none','rectangle','ellipse','polygon','bezier'].includes(s.maskType)&&validPolygon(s.maskPoints)&&validBezier(s.maskBezier)&&validMaskKeys(s.maskKeyframes,s.maskBezier,len)&&[s.maskX,s.maskY,s.maskFeather].every(n=>Number.isInteger(n)&&n>=0&&n<=100)&&
-    [s.maskWidth,s.maskHeight].every(n=>Number.isInteger(n)&&n>=1&&n<=100)&&validCurve(s.speedCurve)&&
+    typeof s.maskInverted==='boolean'&&validBoundsKeys(s.maskBoundsKeys,len)&&[s.maskWidth,s.maskHeight].every(n=>Number.isInteger(n)&&n>=1&&n<=100)&&validCurve(s.speedCurve)&&
     Number.isInteger(s.brightness)&&s.brightness>=-100&&s.brightness<=100&&
     [s.contrast,s.saturation].every(n=>Number.isInteger(n)&&n>=0&&n<=200)&&
     transitionTypes.includes(s.transitionType)&&typeof s.flipX==='boolean'&&typeof s.flipY==='boolean'&&

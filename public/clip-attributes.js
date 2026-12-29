@@ -5,12 +5,12 @@ export const attributeGroups={
   color:{label:'Color',kind:'video',fields:['look','brightness','contrast','saturation','colorCurves','hsl']},
   opacity:{label:'Opacidad',kind:'video',fields:['opacityPct','opacityKeyframes']},
   effects:{label:'Efectos y mezcla',kind:'video',fields:['blendMode','keyColor','keySimilarity','keyBlend','layerEffects','layerEffectKeys']},
-  mask:{label:'Máscara',kind:'video',fields:['maskType','maskX','maskY','maskWidth','maskHeight','maskFeather','maskPoints','maskBezier','maskKeyframes']},
+  mask:{label:'Máscara',kind:'video',fields:['maskType','maskX','maskY','maskWidth','maskHeight','maskFeather','maskInverted','maskPoints','maskBezier','maskKeyframes','maskBoundsKeys']},
   canvas:{label:'Fondo del lienzo',kind:'video',fields:['canvasBackground']},
   audio:{label:'Audio y mezcla',kind:'audio',fields:['volumePct','gainDb','muted','audioMix','volumeKeyframes']},
   fades:{label:'Fundidos y transición',kind:'any',fields:['fadeInMs','fadeOutMs','audioTailMs','transitionType','audioFadeInCurve','audioFadeOutCurve']}
 };
-const timed=new Set(['keyframes','cropFrames','opacityKeyframes','layerEffectKeys','maskKeyframes','volumeKeyframes']);
+const timed=new Set(['keyframes','cropFrames','opacityKeyframes','layerEffectKeys','maskKeyframes','maskBoundsKeys','volumeKeyframes']);
 export function clipKinds(clip,track,medium) {
   return [...(track?.kind==='video'&&medium?.hasVideo?['video']:[]),...(medium?.hasAudio?['audio']:[])];
 }
