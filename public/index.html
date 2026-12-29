@@ -286,6 +286,10 @@
         <button id="stabilize-cancel" type="button" hidden>Cancelar procesamiento</button>
         <span id="stabilize-status" role="status"></span>
       </section>
+      <section id="scene-panel" class="inspector-fields" hidden style="margin-top:16px">
+        <h3 class="panel-title">Detección de escenas</h3>
+        <button id="scene-open" type="button">Detectar cortes de escena</button>
+      </section>
       <form id="freeze-form" class="inspector-fields" hidden style="margin-top:16px">
         <h3 class="panel-title">Fotograma congelado</h3>
         <label>Duración (s)<input id="freeze-duration" type="number" min=".1" max="10" step=".1" value="1" required></label>
@@ -381,6 +385,20 @@
   </section>
   <footer class="statusbar"><span id="status" role="status" aria-live="polite">Iniciando BloodCut…</span><span id="processing-status"></span><button id="processing-cancel" hidden>Cancelar proceso</button></footer>
 </main>
+<dialog id="scene-dialog" aria-labelledby="scene-heading">
+  <h2 id="scene-heading">Detectar escenas</h2>
+  <p>Analiza el tramo del clip seleccionado y revisa los cortes antes de aplicarlos.</p>
+  <div class="scene-settings">
+    <label>Umbral de cambio<input id="scene-threshold" type="number" min=".05" max=".95" step=".05" value=".35"></label>
+    <label>Duración mínima (s)<input id="scene-gap" type="number" min=".1" max="60" step=".1" value=".5"></label>
+    <button id="scene-analyze" type="button">Analizar</button>
+  </div>
+  <video id="scene-video" controls muted playsinline preload="metadata"></video>
+  <div class="dialog-actions"><button id="scene-all" type="button">Seleccionar todos</button><button id="scene-none" type="button">Quitar selección</button></div>
+  <div id="scene-cuts"></div>
+  <p id="scene-status" role="status"></p>
+  <div class="dialog-actions"><button id="scene-cancel" type="button">Cerrar</button><button id="scene-apply" class="primary" type="button" disabled>Aplicar cortes</button></div>
+</dialog>
 <dialog id="media-relink-dialog" aria-labelledby="media-relink-heading">
   <form id="media-relink-form">
     <h2 id="media-relink-heading">Reenlazar medios</h2>

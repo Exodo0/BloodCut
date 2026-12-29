@@ -33,6 +33,7 @@ import {setupTrackMixer} from './track-mixer.js';
 import {setupTrackOrderEditor} from './track-order-editor.js';
 import {setupMediaLibrary} from './media-library.js';
 import {setupMediaRelink} from './media-relink-editor.js';
+import {setupSceneEditor} from './scene-editor.js';
 import {setupAudioMixEditor} from './audio-mix-editor.js';
 import {setupSourceEditor} from './source-editor.js';
 import {setupSubjectEditor} from './subject-editor.js';
@@ -270,6 +271,7 @@ const openRelink=setupMediaRelink({getProject:()=>project,check:()=>command('che
       {method:'POST',headers:{'x-bloodcut-revision':String(project.revision)},body:file});
     waveforms.delete(id);render();
   }});
+setupSceneEditor({getProject:()=>project,getSelected:()=>project?.clips.find(c=>c.id===selected),api,commit:command,prepare:()=>stop()});
 function renderMedia() {
   const list = $('media-list'); list.replaceChildren();
   mediaLibrary?.sync();const visible=mediaLibrary?.visible()||project.media.filter(m=>!m.derivedFrom);
@@ -583,6 +585,8 @@ function renderInspector() {
   $('transition-form').hidden = !c || project.tracks.find(t=>t.id===c.trackId)?.kind!=='video';
   $('audio-transition-form').hidden = !c || trackIndex.get(c.trackId)?.kind!=='audio';
   $('stabilize-panel').hidden=!c||!media(c.mediaId)?.hasVideo||media(c.mediaId)?.hasImage||project.tracks.find(t=>t.id===c.trackId)?.kind!=='video';
+  $('scene-panel').hidden=$('stabilize-panel').hidden;
+  $('scene-open').disabled=!!media(c?.mediaId)?.offline||!!media(c?.stabilizedId)?.offline||!!trackIndex.get(c?.trackId)?.locked;
   $('background-panel').hidden=!c||!media(c.mediaId)?.hasVideo||trackIndex.get(c.trackId)?.kind!=='video';
   $('background-start').hidden=!!c?.backgroundSource;
   $('background-start').disabled=!!stabilizationJob||!!trackIndex.get(c?.trackId)?.locked||!!media(c?.mediaId)?.hasAlpha||!!c?.stabilizedId||!!c?.reverseSource;

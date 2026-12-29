@@ -94,6 +94,41 @@ test('Los medios desconectados viajan con el proyecto y se reenlazan por huella'
   }
 });
 
+test('Detectar y dividir escenas respeta recortes, velocidad, vínculos e historial', {timeout:120000},async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-scenes-'));let s;
+  try {
+    const source=path.join(dir,'scenes.mp4');
+    await exec(process.env.FFMPEG||'ffmpeg',['-v','error','-f','lavfi','-i','color=red:s=160x90:r=24:d=1',
+      '-f','lavfi','-i','color=blue:s=160x90:r=24:d=1','-f','lavfi','-i','color=white:s=160x90:r=24:d=1',
+      '-f','lavfi','-i','sine=frequency=440:duration=3','-filter_complex','[0:v][1:v][2:v]concat=n=3:v=1:a=0[v]',
+      '-map','[v]','-map','3:a','-c:v','libx264','-pix_fmt','yuv420p','-c:a','aac',source]);
+    s=await startServer(dir);
+    const imp=await fetch(s.url+'/api/import?name=scenes.mp4',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(source)});
+    assert.equal(imp.status,200);const m=await imp.json();
+    const cmd=async c=>{const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
+    await cmd({type:'addClip',clip:{id:'v',mediaId:m.id,trackId:'video-1',startMs:500,inMs:250,outMs:2750}});
+    await cmd({type:'setClipSettings',clipId:'v',settings:{speedPct:200}});
+    const p=await cmd({type:'detachAudio',clipId:'v',audioClipId:'a',link:true});
+    const started=await request(s,'/api/scenes',{clipId:'v',threshold:.25,minGapMs:100});
+    assert.equal(started.status,200,JSON.stringify(started.value));
+    let job;for(let i=0;i<200;i++){job=(await request(s,'/api/jobs/'+started.value.id)).value;if(job.status!=='running')break;await delay(50);}
+    assert.equal(job.status,'complete',job.error);assert.equal(job.result.cuts.length,2,JSON.stringify(job.result));
+    const times=job.result.cuts.map(c=>c.atMs);
+    assert.ok(Math.abs(times[0]-875)<30&&Math.abs(times[1]-1375)<30,JSON.stringify(times));
+    assert.ok(job.result.cuts.every(c=>c.selectable));
+    assert.equal((await request(s,'/api/command',{type:'splitScenes',clipId:'v',times,expectedRevision:p.revision-1})).status,400);
+    assert.equal((await request(s,'/api/command',{type:'splitScenes',clipId:'v',times:[times[1],times[0]],expectedRevision:p.revision})).status,400);
+    const split=await cmd({type:'splitScenes',clipId:'v',times,expectedRevision:p.revision});
+    assert.equal(split.clips.length,6);
+    for(const at of [500,...times]) {
+      const pair=split.clips.filter(c=>c.startMs===at);
+      assert.equal(pair.length,2);assert.ok(pair[0].linkId&&pair[0].linkId===pair[1].linkId);
+    }
+    const undone=await cmd({type:'undo'});assert.deepEqual(undone.clips,p.clips);
+    assert.equal((await request(s,'/api/scenes',{clipId:'v',threshold:2,minGapMs:100})).status,400);
+  } finally {await cleanup(s,dir);}
+});
+
 test('Los paquetes portátiles conservan medios y edición en otra instalación', {timeout:120000}, async()=>{
   const rootDir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-bundle-'));
   const aDir=path.join(rootDir,'a'),bDir=path.join(rootDir,'b');let a,b;

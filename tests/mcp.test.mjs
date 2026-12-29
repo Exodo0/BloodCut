@@ -181,6 +181,14 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     const addedVideo=await fetch(base+'/api/command',{method:'POST',headers:{...headers,'content-type':'application/json'},
       body:JSON.stringify({type:'addClip',clip:{id:'av',mediaId:medium.id,trackId:'video-1',startMs:0,inMs:0,outMs:1000}})});
     assert.equal(addedVideo.status,200);
+    const detected=await rpc('tools/call',{name:'scene_detect',arguments:{clipId:'av',threshold:.25,minGapMs:100}});
+    assert.ok(!detected.result.isError,JSON.stringify(detected));
+    const sceneJob=JSON.parse(detected.result.content[0].text).id;let scenes;
+    for(let i=0;i<100;i++){const r=await rpc('tools/call',{name:'job_status',arguments:{id:sceneJob}});scenes=JSON.parse(r.result.content[0].text);if(scenes.status!=='running')break;await sleep(50);}
+    assert.equal(scenes.status,'complete',scenes.error);assert.deepEqual(scenes.result.cuts,[]);
+    const splitScenes=await rpc('tools/call',{name:'scene_split',arguments:{clipId:'av',times:[500],expectedRevision:scenes.result.revision}});
+    assert.ok(!splitScenes.result.isError,JSON.stringify(splitScenes));
+    await rpc('tools/call',{name:'project_undo',arguments:{}});
     const exportedRange=await rpc('tools/call',{name:'export_start',arguments:{format:'wav',range:{startMs:100,endMs:300}}});
     assert.ok(!exportedRange.result.isError,JSON.stringify(exportedRange));
     const exportId=JSON.parse(exportedRange.result.content[0].text).id;let exportJob;
