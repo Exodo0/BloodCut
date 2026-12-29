@@ -20,6 +20,7 @@ import {transitionTypes,transitionScale,slideOffset,isZoom,isSlide} from './publ
 import {validTrackingAnchors,validTrackingFrames} from './public/subject-tracking.js';
 import {subjectOverlayFrames} from './public/subject-projection.js';
 import {createProxyCache} from './proxy-cache.mjs';
+import {rippleAfterRemoval} from './public/ripple.js';
 const exec = promisify(execFile);
 const root = path.dirname(fileURLToPath(import.meta.url));
 const data = path.resolve(process.env.BLOODCUT_DATA || path.join(root,'.bloodcut'));
@@ -224,8 +225,8 @@ async function command(c) {
     }
     if(c.type==='setTrack') {
       const track=project.tracks.find(t=>t.id===c.trackId);
-      if(!track||typeof c.muted!=='boolean'||typeof c.hidden!=='boolean'||(c.locked!=null&&typeof c.locked!=='boolean'))throw Error('Pista inválida');
-      return save({...project,revision:project.revision+1,tracks:project.tracks.map(t=>t.id===track.id?{...t,muted:c.muted,hidden:c.hidden,...(c.locked!=null?{locked:c.locked}:{})}:t)});
+      if(!track||typeof c.muted!=='boolean'||typeof c.hidden!=='boolean'||(c.locked!=null&&typeof c.locked!=='boolean')||(c.ripple!=null&&typeof c.ripple!=='boolean'))throw Error('Pista inválida');
+      return save({...project,revision:project.revision+1,tracks:project.tracks.map(t=>t.id===track.id?{...t,muted:c.muted,hidden:c.hidden,...(c.locked!=null?{locked:c.locked}:{}),...(c.ripple!=null?{ripple:c.ripple}:{})}:t)});
     }
     if(c.type==='moveGroup'||c.type==='deleteGroup') {
       if(!Array.isArray(c.clipIds)||!c.clipIds.length||c.clipIds.length>200||new Set(c.clipIds).size!==c.clipIds.length)throw Error('Selección inválida');
@@ -242,6 +243,7 @@ async function command(c) {
       }
       let next=project;
       for(const op of c.type==='moveGroup'?targets:group.map(x=>({clipId:x.id})))next=await runEngine({type:c.type==='moveGroup'?'move':'delete',...op},next);
+      if(c.type==='deleteGroup')next=rippleAfterRemoval(project,next,c.clipIds,project.tracks.filter(t=>t.ripple).map(t=>t.id));
       return save({...next,revision:project.revision+1});
     }
     if(c.type==='slip') {
@@ -439,9 +441,7 @@ async function command(c) {
     if(c.type==='rippleDelete') {
       const clip=project.clips.find(x=>x.id===c.clipId);
       if(!clip)throw Error('Clip no encontrado');
-      const end=clip.startMs+duration(clip);
-      const next=await runEngine({type:'delete',clipId:clip.id});
-      next.clips=next.clips.map(x=>x.trackId===clip.trackId&&x.startMs>=end?{...x,startMs:x.startMs-duration(clip)}:x);
+      const next=rippleAfterRemoval(project,await runEngine({type:'delete',clipId:clip.id}),[clip.id],[clip.trackId]);
       return save({...next,revision:project.revision+1});
     }
     if(c.type==='deleteCaption') return save({...project,revision:project.revision+1,captions:(project.captions||[]).filter(x=>x.id!==c.id)});
@@ -473,7 +473,8 @@ async function command(c) {
         trimmed.audioTailMs=Math.min(original.audioTailMs||0,len-trimmed.fadeInMs);
       }
     }
-    return save({...next,revision:project.revision+1});
+    const result=c.type==='delete'?rippleAfterRemoval(project,next,[c.clipId],project.tracks.filter(t=>t.ripple).map(t=>t.id)):next;
+    return save({...result,revision:project.revision+1});
   });
 }
 async function probe(file) {

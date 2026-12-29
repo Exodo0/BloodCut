@@ -16,6 +16,7 @@ import {setupProxies} from './proxy-client.js';
 import {PreviewCache} from './playback-cache.js';
 import {TimelineIndex} from './timeline-index.js';
 import {transitionMotion} from './transitions.js';
+import {setupShortcuts} from './shortcuts.js';
 const $ = id => document.getElementById(id);
 for(const [value,label] of Object.entries(blendModes)){const option=document.createElement('option');option.value=value;option.textContent=label;$('blend-mode').append(option);}
 const el = (tag, cls, text) => {
@@ -212,7 +213,11 @@ function renderTracks() {
     const lock=el('button','track-toggle',t.locked?'▣':'□');
     lock.title=t.locked?'Desbloquear pista':'Bloquear pista';lock.setAttribute('aria-pressed',String(!!t.locked));
     lock.onclick=()=>command('setTrack',{trackId:t.id,muted:!!t.muted,hidden:!!t.hidden,locked:!t.locked});
-    controls.append(mute,hide,lock);label.append(el('span','',t.name),controls);
+    const ripple=el('button','track-toggle',t.ripple?'⇤●':'⇤');
+    ripple.title=t.ripple?'Desactivar cierre automático al eliminar':'Cerrar huecos automáticamente al eliminar';
+    ripple.setAttribute('aria-pressed',String(!!t.ripple));
+    ripple.onclick=()=>command('setTrack',{trackId:t.id,muted:!!t.muted,hidden:!!t.hidden,ripple:!t.ripple});
+    controls.append(mute,hide,lock,ripple);label.append(el('span','',t.name),controls);
     const head = el('div','playhead'); head.style.setProperty('--playhead',position / scale * 100 + '%'); lane.append(head);
     lane.addEventListener('click', e => {
       if (e.target !== lane) return;
@@ -868,18 +873,16 @@ $('export-form').onsubmit = async e => {
 };
 $('cancel').hidden=true;
 $('cancel').onclick = () => job && api('/api/cancel/'+job.id,{method:'POST'}).catch(fail);
-document.addEventListener('keydown',e => {
-  if (['INPUT','TEXTAREA','SELECT','BUTTON'].includes(e.target.tagName)) return;
-  if (e.code==='Space') {e.preventDefault();$('play').click();}
-  if (e.key==='Delete') $('delete').click();
-  if ((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='a') {e.preventDefault();$('select-all').click();}
-  if (e.key==='Escape') {selectOnly(null);render();}
-  if (e.key.toLowerCase()==='s' && !e.ctrlKey && !e.metaKey) $('split').click();
-  if (e.key.toLowerCase()==='m' && !e.ctrlKey && !e.metaKey) $('marker-add').click();
-  if ((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==='z') {e.preventDefault();$(e.shiftKey?'redo':'undo').click();}
-  if ((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==='y') {e.preventDefault();$('redo').click();}
-  if ((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==='d') {e.preventDefault();$('duplicate').click();}
-});
+setupShortcuts({run:action=>{
+  if(!project)return;
+  if(action==='deselect'){selectOnly(null);render();return;}
+  if(action==='previous-frame'||action==='next-frame'){
+    const fps=media(project.clips.find(c=>c.id===selected)?.mediaId)?.fps||30;
+    seek(Math.round((Math.round(position*fps/1000)+(action==='next-frame'?1:-1))*1000/fps));return;
+  }
+  if(action==='start'||action==='end'){seek(action==='start'?0:total());return;}
+  $(action==='redo-alt'?'redo':action)?.click();
+}});
 try {
   token=(await api('/api/session')).token; await refresh();proxyController.start();status('BloodCut listo');
   setInterval(async () => {

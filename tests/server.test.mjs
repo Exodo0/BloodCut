@@ -193,6 +193,12 @@ test('Velocidad, efectos, duplicado, historial y exportación cuadrada', {timeou
     await apply({type:'undo'});
     await apply({type:'rippleDelete',clipId:'next'});
     assert.equal(state.clips.find(c=>c.id==='last').startMs,1000);
+    await apply({type:'setTrack',trackId:'video-1',muted:false,hidden:false,ripple:true});
+    await apply({type:'duplicate',clipId:'c',newId:'middle',startMs:1000});
+    await apply({type:'delete',clipId:'c'});
+    assert.equal(state.clips.find(c=>c.id==='middle').startMs,0);
+    await apply({type:'undo'});assert.equal(state.clips.find(c=>c.id==='middle').startMs,1000);
+    await apply({type:'deleteGroup',clipIds:['c','middle']});assert.equal(state.clips.length,1);
     await apply({type:'deleteTitle',id:title.id});assert.equal(state.titles.length,0);
     await apply({type:'setTrack',trackId:'video-1',muted:true,hidden:false});
     assert.equal(state.tracks[0].muted,true);

@@ -1,12 +1,12 @@
 # Cobertura y próximas fases
 
-BloodCut busca cubrir la edición cotidiana de video corto con una interfaz y gráficos propios. La versión 0.7 no ofrece paridad completa con CapCut. La revisión toma como referencia las funciones descritas en las guías oficiales de [CapCut para PC](https://www.capcut.com/resource/how-to-use-capcut-on-pc) y del [editor de escritorio](https://www.capcut.com/tools/desktop-video-editor). Las funciones de CapCut pueden variar por plataforma y región.
+BloodCut busca cubrir la edición cotidiana de video corto con una interfaz y gráficos propios. La versión 0.8 no ofrece paridad completa con CapCut. La revisión toma como referencia las funciones descritas en las guías oficiales de [CapCut para PC](https://www.capcut.com/resource/how-to-use-capcut-on-pc) y del [editor de escritorio](https://www.capcut.com/tools/desktop-video-editor). Las funciones de CapCut pueden variar por plataforma y región.
 
-## Disponible en 0.7
+## Disponible en 0.8
 
 | Área | Alcance |
 | --- | --- |
-| Montaje | Pistas de video y audio, selección y movimiento de grupos, bloqueo de pistas, recorte, división, duplicación, cierre de huecos, marcadores, historial y ajuste a bordes. Visor de origen, inserción, sobrescritura y deslizamiento de contenido. |
+| Montaje | Pistas de video y audio, selección y movimiento de grupos, bloqueo de pistas, recorte, división, duplicación, cierre manual o automático de huecos por pista, marcadores, historial y ajuste a bordes. Visor de origen, inserción, sobrescritura y deslizamiento de contenido. Atajos configurables y navegación por fotogramas. |
 | Composición | Escala y posición animadas, interpolación suave, rotación, espejo, recorte, máscaras rectangulares, elípticas y poligonales, suavizado, clave verde o azul y siete modos de mezcla. |
 | Tiempo | Velocidad fija y curvas, inversión de video y audio, congelación y transiciones de disolución, barrido, deslizamiento y zoom. |
 | Imagen | Brillo, contraste, saturación, estilos básicos, curvas RGB, estabilización local, reencuadre por movimiento y seguimiento guiado con referencias. Gráficos vinculados a la trayectoria. |
@@ -17,7 +17,7 @@ BloodCut busca cubrir la edición cotidiana de video corto con una interfaz y gr
 
 ## Fases siguientes
 
-1. **Pulir el montaje.** Añadir edición de rodaje, pistas magnéticas configurables y atajos configurables. Validar con proyectos largos y pruebas de deshacer y rehacer.
+1. **Pulir el montaje.** Añadir edición de rodaje y magnetismo durante inserciones y movimientos. Validar con proyectos largos y pruebas de deshacer y rehacer.
 2. **Composición avanzada.** Añadir máscaras Bézier, animación de máscaras, controles HSL y más transiciones propias. Verificar la correspondencia entre visor y exportación con imágenes de referencia.
 3. **Rendimiento.** Medir fluidez y consumo con proyectos largos y material real 1080p y 4K antes de elegir aceleración por hardware. Evaluar una caché de fotogramas renderizados. Mejorar la recuperación del seguimiento tras oclusiones.
 4. **Herramientas opcionales.** Incorporar transcripción local con revisión de subtítulos cuando se retome esa función. Evaluar eliminación de fondo y herramientas de IA con modelos y licencias compatibles con la distribución.

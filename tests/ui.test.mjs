@@ -32,6 +32,10 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:30000,skip:!
     await waitFor(()=>evaluate("document.getElementById('status')?.textContent === 'BloodCut listo'"));
     assert.equal(await evaluate("document.title.includes('BloodCut')"),true);
     assert.equal(await evaluate("document.querySelector('.preview-frame').getBoundingClientRect().width > 30"),true);
+    await evaluate("document.getElementById('shortcuts-open').click();document.querySelectorAll('.shortcut-row')[1].querySelector('button').click();document.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyM',bubbles:true}));true");
+    assert.equal(await evaluate("document.getElementById('shortcuts-status').textContent.includes('Ya está asignado')"),true);
+    await evaluate("document.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyX',bubbles:true}));document.getElementById('shortcuts-close').click();true");
+    assert.equal(await evaluate("JSON.parse(localStorage.getItem('bloodcut-shortcuts')).split === 'KeyX'"),true);
     await evaluate("document.getElementById('caption-text').value='Hola UI'; document.getElementById('caption-form').requestSubmit(); true");
     await waitFor(()=>evaluate("document.getElementById('captions')?.textContent.includes('Hola UI')"));
     assert.equal(await evaluate("document.querySelectorAll('.track').length >= 2"),true);
@@ -55,11 +59,15 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:30000,skip:!
       await waitFor(()=>evaluate("document.querySelectorAll('#tracks .clip').length === 0"));
       await evaluate("document.querySelector('#media-list .media-item button').click(); true");
       await waitFor(()=>evaluate("document.querySelectorAll('#tracks .clip').length === 1"));
+      await evaluate("document.querySelector('#tracks button[title=\"Cerrar huecos automáticamente al eliminar\"]').click();true");
+      await waitFor(()=>evaluate("document.querySelector('#tracks button[title=\"Desactivar cierre automático al eliminar\"]')?.getAttribute('aria-pressed') === 'true'"));
+      await evaluate("document.querySelector('#tracks button[title=\"Desactivar cierre automático al eliminar\"]').click();true");
+      await waitFor(()=>evaluate("document.querySelector('#tracks button[title=\"Cerrar huecos automáticamente al eliminar\"]') !== null"));
       await waitFor(()=>evaluate("document.querySelector('#preview-layers video')?.src.includes('/api/proxy-media/')"));
       await evaluate("document.getElementById('play').click();true");
       await waitFor(()=>evaluate("document.querySelector('#preview-layers video')?.currentTime > .1"));
       await evaluate("document.getElementById('play').click();true");
-      await evaluate("const slider=document.getElementById('seek');slider.value='1000';slider.dispatchEvent(new Event('input'));document.getElementById('split').click();true");
+      await evaluate("const slider=document.getElementById('seek');slider.value='1000';slider.dispatchEvent(new Event('input'));document.body.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyX',bubbles:true}));true");
       await waitFor(()=>evaluate("document.querySelectorAll('#tracks .clip').length === 2"));
       await evaluate("document.getElementById('undo').click(); true");
       await waitFor(()=>evaluate("document.querySelectorAll('#tracks .clip').length === 1"));

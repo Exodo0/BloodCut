@@ -1,6 +1,6 @@
 # BloodCut
 
-Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.7 incorpora proxies locales y precarga de reproducción.
+Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.8 incorpora atajos configurables y cierre automático de huecos por pista.
 
 ## Funciones
 
@@ -19,6 +19,7 @@ Editor de video local para Windows x64, con interfaz de escritorio WebView2, mot
 - Exportar MP4 o MOV con audio, títulos y subtítulos a 720p, 1080p o 4K, con 24, 30 o 60 fotogramas por segundo. Exportar audio en WAV o MP3. Consultar el progreso y cancelar.
 - Guardar y abrir proyectos JSON con extensión `.bloodcut`.
 - Crear proxies de video y audio a 540p o 720p para el visor. El modo automático los prepara al usar medios de alta resolución o frecuencia. La exportación siempre usa los medios originales.
+- Configurar atajos de teclado y activar el cierre automático de huecos al eliminar clips en cada pista. Los cambios de montaje se pueden deshacer.
 - Consultar y editar el proyecto compartido mediante MCP por stdio.
 
 La transcripción automática local queda para una fase posterior. El reencuadre detecta movimiento y puede seguir elementos ajenos al sujeto deseado. La cobertura y las fases pendientes están en [la revisión de funciones](PARITY.md).
@@ -30,6 +31,8 @@ Importa medios y añádelos a la línea de tiempo con el botón de cada elemento
 La curva de velocidad define puntos sobre la duración del archivo de origen. El video usa la curva continua y el audio se procesa por tramos con conservación de tono. La estabilización procesa el archivo de origen completo y reutiliza el resultado por intensidad. Los gráficos se añaden a una pista propia y se pueden transformar como cualquier imagen. La grabación de voz requiere permiso de micrófono del sistema y del navegador integrado.
 
 Los atajos principales son Espacio para reproducir, S para dividir, Supr para eliminar, Ctrl+D para duplicar y Ctrl+Z / Ctrl+Mayús+Z para deshacer o rehacer. El visor y la exportación usan filtros equivalentes, aunque la clave de color y el texto pueden presentar pequeñas diferencias de renderizado.
+
+Abre **Atajos** para reasignar o quitar combinaciones y restaurar los valores predeterminados. Las flechas avanzan o retroceden un fotograma según la frecuencia del medio seleccionado, o a 30 fps si no hay selección. El botón ⇤ de cada pista activa el cierre automático al eliminar. Los clips superpuestos conservan su tiempo compartido y las demás pistas permanecen intactas.
 
 Usa Ctrl o Mayús al pulsar un clip para añadirlo o quitarlo de la selección. Ctrl+A selecciona los clips de pistas desbloqueadas y Escape limpia la selección. Arrastra un clip seleccionado para mover el grupo conservando las distancias. El desplazamiento entre pistas requiere tipos compatibles.
 
