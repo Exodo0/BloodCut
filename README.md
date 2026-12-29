@@ -1,11 +1,12 @@
 # BloodCut
 
-Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.31 amplía el visor de origen con transporte, rangos guardados y destino de audio vinculado.
+Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.32 permite mover grupos entre pistas magnéticas con cortes distintos.
 
 ## Funciones
 
 - Importar video, audio e imágenes PNG, JPEG y WebP. La biblioteca genera miniaturas y la línea de tiempo muestra formas de onda.
 - Mover, recortar, dividir, duplicar y eliminar clips. Seleccionar y mover o eliminar grupos, bloquear pistas, cerrar huecos, ajustar a bordes, ampliar la línea de tiempo y deshacer o rehacer cambios.
+- Mover grupos entre pistas magnéticas conservando sus distancias y vínculos. Cuando los cortes no coinciden, el editor divide los clips de destino necesarios. Si un corte atravesaría un fundido, el editor solicita otro punto de inserción.
 - Copiar atributos de un clip y pegarlos por categorías en varios clips compatibles. Las claves se adaptan a la duración de cada destino.
 - Combinar pistas de video y audio, silenciar u ocultar pistas y aplicar disoluciones, barridos, deslizamientos, zoom, iris, aperturas centrales, giro y pasos a negro o blanco entre clips consecutivos. La transición desplaza los clips posteriores de esa pista.
 - Abrir el visor de origen para marcar entrada y salida con I y O, avanzar por fotogramas con las flechas y usar J, K y L para navegar. Reproducir o repetir el rango, guardarlo en el proyecto y elegir la posición de destino. Al insertar o sobrescribir video se puede dirigir el audio a una pista independiente y vincular ambos clips. Los grupos existentes requieren incluir todas sus pistas. Deslizar el contenido de un clip manteniendo su posición y duración.

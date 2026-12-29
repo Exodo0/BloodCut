@@ -30,8 +30,8 @@ import {createProxyCache} from './proxy-cache.mjs';
 import {streamProjectBundle,receiveProjectBundle,importProjectBundle} from './project-bundle.mjs';
 import {renderBackground} from './background-removal.mjs';
 import {audioMixFilters} from './public/audio-mix.js';
-import {rippleAfterRemoval} from './public/ripple.js';
-import {magneticPlace,magneticTrim,packTracks} from './public/magnetic.js';
+import {rippleAfterRemoval,removedIntervals} from './public/ripple.js';
+import {magneticPlace,magneticTrim,packTracks,trackBlocks,shiftLinked,planMagneticCuts,canMagneticSplit} from './public/magnetic.js';
 import {adjustmentDefaults,validAdjustment,adjustmentFilters,visualCompare} from './public/adjustments.js';
 import {canvasBlurSigma,canvasBlurScale} from './public/canvas-background.js';
 import {resolveCanvas,validCanvasSize,validCanvasProject,exportDimensions} from './public/canvas-formats.js';
@@ -216,6 +216,73 @@ async function splitProject(input,clip,atMs,newId) {
   if(clip.maskKeyframes?.length){left.maskKeyframes=sliceMaskKeys(clip,0,cut);right.maskKeyframes=sliceMaskKeys(clip,cut,len);}
   if(clip.layerEffectKeys?.length){left.layerEffectKeys=sliceLayerEffectKeys(clip,0,cut);right.layerEffectKeys=sliceLayerEffectKeys(clip,cut,len);}
   return next;
+}
+async function splitLinkedAt(input,clip,atMs) {
+  const group=clip.linkId?input.clips.filter(c=>c.linkId===clip.linkId):[clip];
+  for(const member of group) {
+    if(!canMagneticSplit(member,atMs))
+      throw Error('El corte automático atravesaría un fundido. Ajusta el punto de inserción.');
+  }
+  const rightLink=group.length>1?randomUUID():null,pairs=[];
+  let next=input;
+  for(const member of group) {
+    const rightId=randomUUID();
+    next=await splitProject(next,member,atMs,rightId);pairs.push([member.id,rightId]);
+  }
+  if(rightLink) {
+    const left=new Set(pairs.map(p=>p[0])),right=new Set(pairs.map(p=>p[1]));
+    next.clips=next.clips.map(c=>left.has(c.id)?{...c,linkId:clip.linkId}:right.has(c.id)?{...c,linkId:rightLink}:c);
+  }
+  return next;
+}
+async function placeMagneticGroup(before,after,ids,anchorId) {
+  const selected=new Set(ids),moving=after.clips.filter(c=>selected.has(c.id));
+  const magnetic=new Set(before.tracks.filter(t=>t.magnetic).map(t=>t.id));
+  const affected=new Set([...before.clips.filter(c=>selected.has(c.id)),...moving].map(c=>c.trackId).filter(id=>magnetic.has(id)));
+  if(!affected.size)return after;
+  const destinations=[...new Set(moving.map(c=>c.trackId).filter(id=>magnetic.has(id)))];
+  const hasHoles=destinations.some(id=>{
+    const blocks=trackBlocks(moving,id);
+    return blocks.some((b,i)=>i>0&&b.start>blocks[i-1].end);
+  });
+  if(!hasHoles) {
+    try{
+      const placed=magneticPlace(before,after,ids,anchorId);
+      validateClipLinks(placed);
+      return placed;
+    } catch(e){if(!e.message.includes('borde magnético común')&&!e.message.includes('clips vinculados'))throw e;}
+  }
+  const retained={...after,clips:after.clips.filter(c=>!selected.has(c.id))};
+  const packed=packTracks(retained,[...affected]),original=new Map(retained.clips.map(c=>[c.id,c]));
+  const shifts=new Map(packed.clips.filter(c=>affected.has(c.trackId)).map(c=>[c.id,c.startMs-original.get(c.id).startMs]));
+  let base=shiftLinked(retained,shifts);
+  validateClipLinks(base);
+  const oldAnchor=before.clips.find(c=>c.id===anchorId),anchor=moving.find(c=>c.id===anchorId);
+  let desired=0;
+  if(oldAnchor&&anchor&&oldAnchor.trackId===anchor.trackId&&magnetic.has(anchor.trackId)) {
+    const oldRetained={...before,clips:before.clips.filter(c=>!selected.has(c.id))};
+    desired=-removedIntervals(before,oldRetained,ids,anchor.trackId)
+      .reduce((n,[a,b])=>n+Math.max(0,Math.min(anchor.startMs,b)-a),0);
+  }
+  const plan=planMagneticCuts(base,moving,destinations,desired);
+  if(!plan)return {...after,clips:[...base.clips,...moving]};
+  for(const event of [...plan.events].sort((a,b)=>a.at-b.at)) {
+    const crossing=base.clips.filter(c=>c.trackId===event.trackId&&c.startMs<event.at&&c.startMs+duration(c)>event.at);
+    const done=new Set();
+    for(const clip of crossing) {
+      if(done.has(clip.id))continue;
+      const group=clip.linkId?base.clips.filter(c=>c.linkId===clip.linkId):[clip];
+      base=await splitLinkedAt(base,clip,event.at);
+      for(const c of group)done.add(c.id);
+    }
+  }
+  const insertShifts=new Map();
+  for(const c of base.clips)if(affected.has(c.trackId)) {
+    const delta=plan.events.filter(e=>e.trackId===c.trackId&&e.at<=c.startMs).reduce((n,e)=>n+e.length,0);
+    insertShifts.set(c.id,delta);
+  }
+  base=shiftLinked(base,insertShifts);
+  return {...after,clips:[...base.clips,...moving.map(c=>({...c,startMs:c.startMs+plan.delta}))]};
 }
 async function trimProject(input,c) {
   const original=input.clips.find(x=>x.id===c.clipId),medium=input.media.find(m=>m.id===original?.mediaId);
@@ -465,7 +532,7 @@ async function command(c) {
       if(c.type==='deleteGroup'){
         next=rippleAfterRemoval(project,next,c.clipIds,project.tracks.filter(t=>t.ripple||(c.ripple&&group.some(x=>x.trackId===t.id))).map(t=>t.id));
         next=packTracks(next,project.tracks.filter(t=>t.magnetic&&group.some(x=>x.trackId===t.id)).map(t=>t.id));
-      }else next=magneticPlace(project,next,c.clipIds,c.anchorId);
+      }else next=await placeMagneticGroup(project,next,c.clipIds,c.anchorId);
       return save({...next,revision:project.revision+1});
     }
     if(c.type==='slip') {
@@ -743,7 +810,7 @@ async function command(c) {
         if(linkId)copy.linkId=linkId;else delete copy.linkId;
         ids.push(copy.id);next=await runEngine({type:'addClip',clip:copy},next);
       }
-      return save({...magneticPlace(project,next,ids,c.newId),revision:project.revision+1});
+      return save({...await placeMagneticGroup(project,next,ids,c.newId),revision:project.revision+1});
     }
     if(c.type==='detachAudio') {
       const source=project.clips.find(x=>x.id===c.clipId),sourceTrack=project.tracks.find(t=>t.id===source?.trackId);

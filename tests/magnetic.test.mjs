@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {packTracks,magneticPlace,magneticTrim,trackBlocks} from '../public/magnetic.js';
+import {packTracks,magneticPlace,magneticTrim,trackBlocks,shiftLinked,planMagneticCuts,magneticGroupTarget} from '../public/magnetic.js';
 const c=(id,startMs,outMs=1000,trackId='v')=>({id,startMs,inMs:0,outMs,trackId});
 const p=clips=>({tracks:[{id:'v',magnetic:true},{id:'w',magnetic:true},{id:'a'}],clips});
 const positions=p=>Object.fromEntries(p.clips.map(c=>[c.id,[c.trackId,c.startMs]]));
@@ -33,4 +33,24 @@ test('Recortar una pista magnética desplaza los cortes siguientes y conserva tr
   const result=magneticTrim(before,after,'a');
   assert.deepEqual(positions(result),{a:['v',0],b:['v',600],c:['v',1600]});
   assert.equal(result.clips[0].inMs,200);
+});
+test('Los cortes de inserción conservan distancias y aprovechan los huecos del grupo',()=>{
+  const base=p([c('a',0,2000),c('b',0,2000,'w')]);
+  const moving=[c('x',500,200),c('y',750,200,'w'),c('z',1000,200)];
+  const plan=planMagneticCuts(base,moving,['v','w']);
+  assert.equal(plan.delta,0);
+  assert.deepEqual(plan.events,[{trackId:'v',at:500,length:200},{trackId:'v',at:800,length:200},{trackId:'w',at:750,length:200}]);
+  assert.throws(()=>planMagneticCuts(p([]),moving,['v','w']),/No hay espacio/);
+});
+test('Los desplazamientos magnéticos mantienen la sincronía vinculada',()=>{
+  const project=p([{...c('v',0),linkId:'l'},{...c('a',0,1000,'a'),linkId:'l'}]);
+  assert.deepEqual(positions(shiftLinked(project,new Map([['v',300]]))),{v:['v',300],a:['a',300]});
+  assert.throws(()=>shiftLinked(project,new Map([['v',300],['a',0]])),/incompatibles/);
+});
+test('La guía anticipa el punto de inserción cuando los cortes no coinciden',()=>{
+  const before=p([c('a',0,1000),c('b',1000,1000),c('c',0,700,'w'),c('d',700,1300,'w'),
+    c('x',0,200,'a'),c('y',250,200,'a')]);
+  const after={...before,clips:before.clips.map(x=>x.id==='x'?{...x,trackId:'v',startMs:500}:
+    x.id==='y'?{...x,trackId:'w',startMs:750}:x)};
+  assert.equal(magneticGroupTarget(before,after,['x','y'],'x'),500);
 });

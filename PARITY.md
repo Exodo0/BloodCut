@@ -1,8 +1,8 @@
 # Cobertura y próximas fases
 
-BloodCut busca cubrir la edición cotidiana de video corto con una interfaz y gráficos propios. La versión 0.31 no ofrece paridad completa con CapCut. La revisión toma como referencia las funciones descritas en las guías oficiales de [CapCut para PC](https://www.capcut.com/resource/how-to-use-capcut-on-pc) y del [editor de escritorio](https://www.capcut.com/tools/desktop-video-editor). Las funciones de CapCut pueden variar por plataforma y región.
+BloodCut busca cubrir la edición cotidiana de video corto con una interfaz y gráficos propios. La versión 0.32 no ofrece paridad completa con CapCut. La revisión toma como referencia las funciones descritas en las guías oficiales de [CapCut para PC](https://www.capcut.com/resource/how-to-use-capcut-on-pc) y del [editor de escritorio](https://www.capcut.com/tools/desktop-video-editor). Las funciones de CapCut pueden variar por plataforma y región.
 
-## Disponible en 0.31
+## Disponible en 0.32
 
 | Área | Alcance |
 | --- | --- |
@@ -18,7 +18,7 @@ BloodCut busca cubrir la edición cotidiana de video corto con una interfaz y gr
 
 ## Fases siguientes
 
-1. **Pulir el montaje.** Validar la edición de origen con proyectos largos, video de frecuencia variable y pruebas de deshacer y rehacer. El movimiento de grupos entre pistas magnéticas requiere un borde común.
+1. **Pulir el montaje.** Validar la edición de origen con proyectos largos, video de frecuencia variable y pruebas de deshacer y rehacer. Los cortes automáticos entre pistas magnéticas evitan atravesar fundidos y requieren espacio para conservar las distancias del grupo.
 2. **Composición avanzada.** Ampliar los efectos de capa y verificar la correspondencia del visor y la exportación con imágenes de referencia.
 3. **Rendimiento.** Medir fluidez y consumo con proyectos largos y material real 1080p y 4K antes de elegir aceleración por hardware. Evaluar una caché de fotogramas renderizados. Mejorar la recuperación del seguimiento tras oclusiones.
 4. **Herramientas opcionales.** Incorporar transcripción local con revisión de subtítulos cuando se retome esa función. Mejorar los bordes de segmentación y la coherencia temporal. Evaluar herramientas de belleza con modelos y licencias compatibles con la distribución.

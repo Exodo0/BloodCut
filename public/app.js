@@ -33,7 +33,7 @@ import {PreviewCache} from './playback-cache.js';
 import {TimelineIndex} from './timeline-index.js';
 import {transitionMotion,shapePreview} from './transitions.js';
 import {setupShortcuts} from './shortcuts.js';
-import {magneticPlace} from './magnetic.js';
+import {magneticGroupTarget} from './magnetic.js';
 import {adjustmentCss,visualCompare} from './adjustments.js';
 import {setupAdjustmentEditor} from './adjustment-editor.js';
 import {canvasBlurSigma,canvasBlurScale,defaultCanvasBackground} from './canvas-background.js';
@@ -71,13 +71,14 @@ function magneticDropTime(track,at) {
   } else {
     const anchor=project.clips.find(c=>c.id===clipId),from=project.tracks.findIndex(t=>t.id===anchor?.trackId),to=project.tracks.findIndex(t=>t.id===track.id);
     if(!anchor)return null;
-    moving=project.clips.filter(c=>ids.includes(c.id)).map(c=>({ ...c,startMs:c.startMs+at-anchor.startMs,
-      trackId:project.tracks[project.tracks.findIndex(t=>t.id===c.trackId)+to-from]?.id}));
+    moving=project.clips.filter(c=>ids?.includes(c.id)).map(c=>({ ...c,startMs:c.startMs+at-anchor.startMs,
+      trackId:anchor.linkId&&c.linkId===anchor.linkId?(c.id===anchor.id?track.id:c.trackId):
+        project.tracks[project.tracks.findIndex(t=>t.id===c.trackId)+to-from]?.id}));
     if(moving.some(c=>c.startMs<0||!c.trackId))return null;
   }
   const map=new Map(moving.map(c=>[c.id,c]));
   const after={...project,clips:[...project.clips.filter(c=>!map.has(c.id)),...moving]};
-  try{return magneticPlace(project,after,[...map.keys()],mediaId?'__drag-preview__':clipId).clips.find(c=>c.id===(mediaId?'__drag-preview__':clipId))?.startMs;}
+  try{return magneticGroupTarget(project,after,[...map.keys()],mediaId?'__drag-preview__':clipId);}
   catch{return null;}
 }
 function linkedIds(id) {

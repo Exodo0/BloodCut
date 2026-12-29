@@ -1002,6 +1002,43 @@ test('Inserción y sobrescritura de origen conservan grupos de video y audio', {
   }finally{await cleanup(s,dir);}
 });
 
+test('Mover grupos magnéticos abre cortes en pistas con límites distintos y conserva vínculos', {timeout:60000,skip:!fsSync.existsSync(engine)},async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-magnetic-group-'));let s;
+  try {
+    const file=path.join(dir,'av.mp4');
+    await exec(process.env.FFMPEG||'ffmpeg',['-v','error','-f','lavfi','-i','color=red:s=160x90:r=30:d=2','-f','lavfi','-i','sine=frequency=440:duration=2','-c:v','libx264','-preset','ultrafast','-c:a','aac','-shortest','-y',file]);
+    s=await startServer(dir);
+    const imported=await fetch(s.url+'/api/import?name=av.mp4',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(file)});
+    const m=await imported.json();
+    const cmd=async c=>{const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
+    let state;
+    for(let i=0;i<4;i++)state=await cmd({type:'addTrack',kind:'video'});
+    const [,v2,v3,v4,v5]=state.tracks.filter(t=>t.kind==='video').map(t=>t.id);
+    await cmd({type:'insertMedia',clipId:'linked',mediaId:m.id,trackId:v2,audioTrackId:'audio-1',startMs:0,inMs:0,outMs:1000,mode:'insert'});
+    for(const [id,trackId,startMs,outMs] of [['b',v2,1000,1000],['c',v3,0,700],['d',v3,700,1300],['x',v4,0,200],['y',v5,250,200]])
+      await cmd({type:'addClip',clip:{id,mediaId:m.id,trackId,startMs,inMs:0,outMs}});
+    for(const trackId of [v2,v3])await cmd({type:'setTrack',trackId,muted:false,hidden:false,magnetic:true});
+    const moved=await cmd({type:'moveGroup',clipIds:['x','y'],anchorId:'x',trackId:v2,startMs:500});
+    assert.equal(moved.clips.find(c=>c.id==='x').startMs,500);
+    assert.equal(moved.clips.find(c=>c.id==='y').startMs,750);
+    for(const id of [v2,v3]) {
+      const clips=moved.clips.filter(c=>c.trackId===id).sort((a,b)=>a.startMs-b.startMs);
+      for(let i=1;i<clips.length;i++)assert.equal(clips[i].startMs,clips[i-1].startMs+clips[i-1].outMs-clips[i-1].inMs);
+      assert.equal(clips[0].startMs,0);
+    }
+    const links=new Map();
+    for(const c of moved.clips.filter(c=>c.linkId)){const group=links.get(c.linkId)||[];group.push(c);links.set(c.linkId,group);}
+    assert.equal(links.size,2);
+    for(const group of links.values()){assert.equal(group.length,2);assert.equal(group[0].startMs,group[1].startMs);}
+    const undone=await cmd({type:'undo'});assert.equal(undone.clips.find(c=>c.id==='x').trackId,v4);
+    const redone=await cmd({type:'redo'});assert.equal(redone.clips.find(c=>c.id==='y').startMs,750);
+    await cmd({type:'undo'});
+    await cmd({type:'setClipSettings',clipId:'linked',settings:{fadeInMs:700}});
+    const unsafe=await request(s,'/api/command',{type:'moveGroup',clipIds:['x','y'],anchorId:'x',trackId:v2,startMs:500});
+    assert.equal(unsafe.status,400);assert.match(unsafe.value.error,/fundido/);
+  }finally{await cleanup(s,dir);}
+});
+
 test('Interpolación suave de transformaciones conserva la curva al dividir', {timeout:120000,skip:!fsSync.existsSync(engine)}, async()=>{
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-ease-'));let s;
   try {
