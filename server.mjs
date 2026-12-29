@@ -29,6 +29,7 @@ import {sliceBounds,validBoundsKeys} from './public/mask-bounds.js';
 import {transitionTypes,transitionScale,slideOffset,hasScaleMotion,isSlide,isDip,shapeFilter,spinFilter} from './public/transitions.js';
 import {sliceClipMotion,resetClipMotionWindow,clipMotionExpressions} from './public/clip-motion.js';
 import {sliceLayerEffectKeys,validLayerEffectKeys,effectPasses,effectExpression} from './public/layer-effects.js';
+import {sliceGradeKeys,validGradeKeys,animatedGradeFilter} from './public/color-automation.js';
 import {validTrackingAnchors,validTrackingFrames} from './public/subject-tracking.js';
 import {subjectOverlayFrames} from './public/subject-projection.js';
 import {createProxyCache} from './proxy-cache.mjs';
@@ -301,6 +302,7 @@ async function splitProject(input,clip,atMs,newId) {
   if(clip.extraMasks?.length){left.extraMasks=sliceExtraMasks(clip.extraMasks,0,cut);right.extraMasks=sliceExtraMasks(clip.extraMasks,cut,len);}
   if(clip.audioMixKeys?.length){left.audioMixKeys=sliceAudioMixKeys(clip,0,cut);right.audioMixKeys=sliceAudioMixKeys(clip,cut,len);}
   if(clip.layerEffectKeys?.length){left.layerEffectKeys=sliceLayerEffectKeys(clip,0,cut);right.layerEffectKeys=sliceLayerEffectKeys(clip,cut,len);}
+  if(clip.colorKeys?.length){left.colorKeys=sliceGradeKeys(clip,0,cut);right.colorKeys=sliceGradeKeys(clip,cut,len);}
   return next;
 }
 async function splitLinkedAt(input,clip,atMs) {
@@ -432,6 +434,7 @@ async function trimProject(input,c) {
   if(original.extraMasks?.length)trimmed.extraMasks=sliceExtraMasks(original.extraMasks,Math.round(a),Math.round(b));
   if(original.audioMixKeys?.length)trimmed.audioMixKeys=sliceAudioMixKeys(original,Math.round(a),Math.round(b));
   if(original.layerEffectKeys?.length)trimmed.layerEffectKeys=sliceLayerEffectKeys(original,Math.round(a),Math.round(b));
+  if(original.colorKeys?.length)trimmed.colorKeys=sliceGradeKeys(original,Math.round(a),Math.round(b));
   trimmed.fadeInMs=Math.min(original.fadeInMs||0,len);
   trimmed.fadeOutMs=Math.min(original.fadeOutMs||0,len-trimmed.fadeInMs);
   trimmed.audioTailMs=Math.min(original.audioTailMs||0,len-trimmed.fadeInMs);
@@ -1000,6 +1003,7 @@ async function command(c) {
         if(clip.maskBoundsKeys?.length){left.maskBoundsKeys=sliceBounds(clip,0,cut);right.maskBoundsKeys=sliceBounds(clip,cut,len);}
         if(clip.extraMasks?.length){left.extraMasks=sliceExtraMasks(clip.extraMasks,0,cut);right.extraMasks=sliceExtraMasks(clip.extraMasks,cut,len);}
         if(clip.layerEffectKeys?.length){left.layerEffectKeys=sliceLayerEffectKeys(clip,0,cut);right.layerEffectKeys=sliceLayerEffectKeys(clip,cut,len);}
+        if(clip.colorKeys?.length){left.colorKeys=sliceGradeKeys(clip,0,cut);right.colorKeys=sliceGradeKeys(clip,cut,len);}
         next.clips=next.clips.map(x=>x.id!==left.id&&x.trackId===clip.trackId&&x.startMs>=c.atMs?{...x,startMs:x.id===rightId?x.startMs:x.startMs+c.durationMs}:x);
         next.media=[...next.media,image];
         const sampled=sampleFrame(clip.keyframes||[],cut,clip.rotation);
@@ -1012,6 +1016,7 @@ async function command(c) {
           extraMasks:sliceExtraMasks(clip.extraMasks,cut,cut),
           audioMixKeys:[],
           layerEffectKeys:clip.layerEffectKeys?.length?sliceLayerEffectKeys(clip,cut,cut):[],
+          colorKeys:clip.colorKeys?.length?sliceGradeKeys(clip,cut,cut):[],
           keyframes:sampled?[{...sampled,timeMs:0}]:[]};
         delete frozen.reverseSource;
         delete frozen.trackingAnchors;delete frozen.trackingFrames;delete frozen.trackingQuality;delete frozen.subjectLink;
@@ -1111,6 +1116,7 @@ async function command(c) {
         extraMasks:Object.hasOwn(c.settings,'extraMasks')?s.extraMasks:s.extraMasks.map(m=>({...m,keys:[]})),
         audioMixKeys:Object.hasOwn(c.settings,'audioMixKeys')?s.audioMixKeys:[],
         layerEffectKeys:Object.hasOwn(c.settings,'layerEffectKeys')?s.layerEffectKeys:[],
+        colorKeys:Object.hasOwn(c.settings,'colorKeys')?s.colorKeys:[],
         opacityKeyframes:Object.hasOwn(c.settings,'opacityKeyframes')?s.opacityKeyframes:[]};
       if(!validSettings(check,duration({...clip,...s})))throw Error('Ajustes inválidos o fundidos demasiado largos');
       const settings=Object.fromEntries(Object.keys(clipDefaults(clip)).map(k=>[k,s[k]]));
@@ -1156,6 +1162,10 @@ async function command(c) {
         updated.layerEffectKeys=[...new Map(clip.layerEffectKeys.map(k=>{const timeMs=Math.max(0,Math.min(duration(updated),Math.round(sourceToTime(updated,timeToSource(clip,k.timeMs)))));return [timeMs,{...k,timeMs}];})).values()];
       }
       if(!validLayerEffectKeys(updated.layerEffectKeys,duration(updated)))throw Error('Claves de efectos incompatibles');
+      if(clip.colorKeys?.length&&!Object.hasOwn(c.settings,'colorKeys')&&(speed(clip)!==speed(updated)||JSON.stringify(clip.speedCurve??null)!==JSON.stringify(updated.speedCurve??null))) {
+        updated.colorKeys=[...new Map(clip.colorKeys.map(k=>{const timeMs=Math.max(0,Math.min(duration(updated),Math.round(sourceToTime(updated,timeToSource(clip,k.timeMs)))));return [timeMs,{...k,timeMs}];})).values()];
+      }
+      if(!validGradeKeys(updated.colorKeys,duration(updated)))throw Error('Claves de color incompatibles');
       const retimed=speed(clip)!==speed(updated)||JSON.stringify(clip.speedCurve??null)!==JSON.stringify(updated.speedCurve??null);
       const group=retimed?linkedClips(project,[clip.id]):[clip],changes=new Map([[clip.id,updated]]);
       for(const other of group.filter(x=>x.id!==clip.id)) {
@@ -1165,8 +1175,8 @@ async function command(c) {
         const copy={...other,speedPct:updated.speedPct,speedCurve:updated.speedCurve};
         copy.clipMotion=resetClipMotionWindow(copy.clipMotion);
         copy.extraMasks=retimeExtraMasks(other.extraMasks,t=>Math.max(0,Math.min(duration(copy),Math.round(sourceToTime(copy,timeToSource(other,t))))));
-        if(!validSettings({...clipDefaults(copy),opacityKeyframes:[],audioMixKeys:[]},duration(copy)))throw Error('La velocidad excede los ajustes del clip vinculado');
-        for(const key of ['keyframes','volumeKeyframes','duckKeyframes','opacityKeyframes','cropFrames','maskKeyframes','maskBoundsKeys','audioMixKeys','layerEffectKeys']) {
+        if(!validSettings({...clipDefaults(copy),opacityKeyframes:[],audioMixKeys:[],colorKeys:[]},duration(copy)))throw Error('La velocidad excede los ajustes del clip vinculado');
+        for(const key of ['keyframes','volumeKeyframes','duckKeyframes','opacityKeyframes','cropFrames','maskKeyframes','maskBoundsKeys','audioMixKeys','layerEffectKeys','colorKeys']) {
           if(!other[key]?.length)continue;
           copy[key]=[...new Map(other[key].map(k=>{
             const timeMs=Math.max(0,Math.min(duration(copy),Math.round(sourceToTime(copy,timeToSource(other,k.timeMs)))));
@@ -1838,7 +1848,8 @@ async function exportVideo(options={},source=project,internal={}) {
         await fsp.writeFile(path.join(dir,name),hslCube(settings.hsl),'utf8');hslFiles.push(name);
         vf+=',format=gbrap,lut3d=file='+name+':interp=trilinear';
       }
-      const look=colorFilters(settings).ffmpeg;if(look)vf+=','+look;
+      const look=settings.colorKeys.length?[colorFilters({look:settings.look}).ffmpeg,animatedGradeFilter(settings)].filter(Boolean).join(','):colorFilters(settings).ffmpeg;
+      if(look)vf+=','+look;
       const curves=colorCurveFilter(settings.colorCurves);if(curves)vf+=','+curves;
       vf+=',format=yuva420p';
       for(const effect of effectPasses(settings)) {

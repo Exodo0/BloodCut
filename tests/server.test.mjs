@@ -2694,3 +2694,29 @@ test('Las máscaras combinadas se exportan con huecos y límites animados',{time
     assert.equal(trimmed.clips.find(c=>c.id==='fg').extraMasks[0].keys[0].timeMs,0);
   }finally{await cleanup(s,dir);}
 });
+
+test('El color animado cambia los píxeles exportados y conserva claves al editar',{timeout:120000},async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-grade-'));let s;
+  try {
+    const ff=process.env.FFMPEG||'ffmpeg',src=path.join(dir,'gray.mp4');
+    await exec(ff,['-v','error','-f','lavfi','-i','color=gray:s=320x180:r=24:d=1','-c:v','libx264','-pix_fmt','yuv420p',src]);
+    s=await startServer(dir);
+    const cmd=async c=>{const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
+    await cmd({type:'setCanvas',canvas:'custom',canvasSize:{width:320,height:180}});
+    const imported=await fetch(s.url+'/api/import?name=gray.mp4',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(src)});
+    assert.equal(imported.status,200);const m=await imported.json();
+    await cmd({type:'addClip',clip:{id:'grade',mediaId:m.id,trackId:'video-1',startMs:0,inMs:0,outMs:1000}});
+    const keys=[{timeMs:0,brightness:-60,contrast:100,saturation:100,easing:'linear'},{timeMs:1000,brightness:60,contrast:100,saturation:100}];
+    await cmd({type:'setClipSettings',clipId:'grade',settings:{colorKeys:keys}});
+    assert.equal((await request(s,'/api/command',{type:'setClipSettings',clipId:'grade',settings:{colorKeys:[{...keys[0],contrast:201}]}})).status,400);
+    const start=await request(s,'/api/export',{resolution:720,fps:24,quality:'small'});assert.equal(start.status,200);
+    let job;for(let i=0;i<1000;i++){job=(await request(s,'/api/jobs/'+start.value.id)).value;if(job.status!=='running')break;await delay(100);}
+    assert.equal(job.status,'complete',job.error);const out=path.join(dir,'out.mp4');await fs.writeFile(out,Buffer.from(await (await fetch(s.url+job.download)).arrayBuffer()));
+    const pixel=async(t)=>(await exec(ff,['-v','error','-ss',String(t),'-i',out,'-vf','scale=2:2,format=rgb24','-frames:v','1','-f','rawvideo','pipe:1'],{encoding:'buffer'})).stdout;
+    const early=await pixel(.04),late=await pixel(.9);assert.ok(late[0]>early[0]+80,'El brillo cambia durante la exportación');
+    let state=await cmd({type:'split',clipId:'grade',atMs:500,newId:'grade-right'});
+    assert.equal(state.clips.find(c=>c.id==='grade-right').colorKeys[0].brightness,0);
+    state=await cmd({type:'setClipSettings',clipId:'grade-right',settings:{speedPct:200}});
+    assert.equal(state.clips.find(c=>c.id==='grade-right').colorKeys.at(-1).timeMs,250);
+  }finally{await cleanup(s,dir);}
+});

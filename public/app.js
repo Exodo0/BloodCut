@@ -39,6 +39,8 @@ import {colorCurveCss} from './color-curves.js';
 import {setupColorCurves} from './color-curve-editor.js';
 import {layerEffectsAt,createLayerEffectFilter} from './layer-effects.js';
 import {setupLayerEffectEditor} from './layer-effect-editor.js';
+import {gradeAt} from './color-automation.js';
+import {setupColorAutomationEditor} from './color-automation-editor.js';
 import {createAudioMixChain} from './audio-mix.js';
 import {trackAudio,hasTrackSolo,trackAudible,trackGain} from './track-audio.js';
 import {setupTrackMixer} from './track-mixer.js';
@@ -744,6 +746,8 @@ function renderInspector() {
     $('blend-mode').value=s.blendMode;
     $('opacity-pct').value=s.opacityPct;
     $('color-brightness').value=s.brightness;$('color-contrast').value=s.contrast;$('color-saturation').value=s.saturation;
+    for(const id of ['color-brightness','color-contrast','color-saturation'])$(id).disabled=!!s.colorKeys.length;
+    $('color-automation-open').hidden=trackIndex.get(c.trackId)?.kind!=='video';
     $('flip-x').checked=s.flipX;$('flip-y').checked=s.flipY;$('rotation').value=s.rotation;
     $('crop-x').value=s.cropX;$('crop-y').value=s.cropY;
     for(const [id,value] of Object.entries({'mask-type':s.maskType,'mask-x':s.maskX,'mask-y':s.maskY,
@@ -900,7 +904,8 @@ function syncMedia() {
       if(!entry.effectFilter)entry.effectFilter=createLayerEffectFilter();
       effectCss=entry.effectFilter.update(effects,layer.clientWidth,layer.clientHeight,elapsed);
     }
-    const look=[colorFilters(c).css,colorCurveCss(c.colorCurves),effectCss].filter(v=>v&&v!=='none').join(' ')||'none';
+    const grade=layerPreview?.id===c.id?{...c,...layerPreview.settings}:c;
+    const look=[colorFilters({...grade,...gradeAt(grade,elapsed)}).css,colorCurveCss(c.colorCurves),effectCss].filter(v=>v&&v!=='none').join(' ')||'none';
     const mask=c.extraMasks?.length?multiMaskStyle(c,elapsed):maskStyle(c,elapsed),shape=shapePreview(c,elapsed),wipe=shape||(elapsed<(c.fadeInMs||0)?previewWipe(c,elapsed):null);
     layer.style.maskImage=wipe&&mask.image!=='none'?[wipe,mask.image].join(','):wipe||mask.image;
     layer.style.maskComposite=wipe&&mask.image!=='none'?'intersect, '+mask.composite:wipe?'add':mask.composite;
@@ -1214,6 +1219,9 @@ censorEditor=setupCensorEditor({getProject:()=>project,getPosition:()=>position,
   preview:draft=>{adjustmentDraft=draft;if(project)syncMedia();}});
 $('add-adjustment').addEventListener('click',()=>censorEditor.close(),{capture:true});
 setupLayerEffectEditor({getClip:()=>{const c=project?.clips.find(c=>c.id===selected);return c&&{...c,timelineDuration:duration(c)};},
+  getPosition:()=>position,seekTo:ms=>{stop();seek(ms);},preview:(id,settings)=>{layerPreview=id?{id,settings}:null;syncMedia();},
+  save:(id,settings)=>command('setClipSettings',{clipId:id,settings})});
+setupColorAutomationEditor({getClip:()=>{const c=project?.clips.find(c=>c.id===selected);return c&&{...c,timelineDuration:duration(c)};},
   getPosition:()=>position,seekTo:ms=>{stop();seek(ms);},preview:(id,settings)=>{layerPreview=id?{id,settings}:null;syncMedia();},
   save:(id,settings)=>command('setClipSettings',{clipId:id,settings})});
 function visualTarget(type,id) {

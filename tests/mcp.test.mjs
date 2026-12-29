@@ -71,6 +71,7 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     assert.ok(list.result.tools.find(t=>t.name==='clip_settings').inputSchema.properties.settings.properties.canvasBackground);
     assert.ok(list.result.tools.find(t=>t.name==='clip_settings').inputSchema.properties.settings.properties.opacityKeyframes);
     assert.ok(list.result.tools.find(t=>t.name==='clip_settings').inputSchema.properties.settings.properties.extraMasks);
+    assert.ok(list.result.tools.find(t=>t.name==='clip_settings').inputSchema.properties.settings.properties.colorKeys);
     assert.deepEqual(list.result.tools.find(t=>t.name==='audio_crossfade').inputSchema.properties.curve.enum,['linear','equalPower']);
     assert.ok(list.result.tools.some(t=>t.name==='source_range_set'));
     const badRange=await rpc('tools/call',{name:'source_range_set',arguments:{mediaId:'missing',range:{inMs:0,outMs:100}}});
@@ -181,6 +182,9 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     const combined=await rpc('tools/call',{name:'clip_settings',arguments:{clipId:clip.id,settings:{extraMasks:[extraMask]}}});
     assert.ok(!combined.result.isError,JSON.stringify(combined));
     assert.deepEqual(JSON.parse(combined.result.content[0].text).clips.find(c=>c.id===clip.id).extraMasks,[extraMask]);
+    const grade=await rpc('tools/call',{name:'clip_settings',arguments:{clipId:clip.id,settings:{colorKeys:[
+      {timeMs:0,brightness:0,contrast:100,saturation:100},{timeMs:400,brightness:30,contrast:110,saturation:80,easing:'easeIn'}]}}});
+    assert.ok(!grade.result.isError,JSON.stringify(grade));
     const mixed=await rpc('tools/call',{name:'clip_settings',arguments:{clipId:clip.id,settings:{audioMix:{eq:[0,0,3,0,0],pan:-25,compressor:{thresholdDb:-20,ratio:3,attackMs:10,releaseMs:200}}}}});
     assert.ok(!mixed.result.isError,JSON.stringify(mixed));
     assert.equal(JSON.parse(mixed.result.content[0].text).clips.find(c=>c.id===clip.id).audioMix.pan,-25);

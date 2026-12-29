@@ -63,6 +63,9 @@ const effectAmount={type:'integer',minimum:0,maximum:100};
 const effectFields={blur:effectAmount,sharpen:effectAmount,vignette:effectAmount,grain:effectAmount};
 const effectKey=schema({timeMs:num,...effectFields,easing:{type:'string',enum:['linear','easeIn','easeOut','easeInOut']},
   easeFrom:{type:'number',minimum:0,maximum:1},easeTo:{type:'number',minimum:0,maximum:1}},['timeMs','blur','sharpen']);
+const gradeKey=schema({timeMs:num,brightness:{type:'integer',minimum:-100,maximum:100},contrast:{type:'integer',minimum:0,maximum:200},
+  saturation:{type:'integer',minimum:0,maximum:200},easing:{type:'string',enum:['linear','easeIn','easeOut','easeInOut']},
+  easeFrom:{type:'number',minimum:0,maximum:1},easeTo:{type:'number',minimum:0,maximum:1}},['timeMs','brightness','contrast','saturation']);
 const audioMix=schema({eq:{type:'array',minItems:5,maxItems:5,items:{type:'integer',minimum:-18,maximum:18}},
   pan:{type:'integer',minimum:-100,maximum:100},compressor:schema({thresholdDb:{type:'integer',minimum:-36,maximum:0},
     ratio:{type:'integer',minimum:1,maximum:12},attackMs:{type:'integer',minimum:1,maximum:100},releaseMs:{type:'integer',minimum:20,maximum:1000}},
@@ -199,6 +202,7 @@ const tools=[
     colorCurves:{anyOf:[{type:'null'},schema({master:colorCurvePoints,r:colorCurvePoints,g:colorCurvePoints,b:colorCurvePoints},['master','r','g','b'])]},
     layerEffects:{anyOf:[{type:'null'},schema(effectFields,['blur','sharpen'])]},
     layerEffectKeys:{type:'array',maxItems:32,items:effectKey},
+    colorKeys:{type:'array',maxItems:32,items:gradeKey},
     audioMix,audioMixKeys:{type:'array',maxItems:100,items:schema({timeMs:num,pan:{type:'number',minimum:-100,maximum:100},
       eq:{type:'array',minItems:5,maxItems:5,items:{type:'number',minimum:-18,maximum:18}},
       easing:{type:'string',enum:['linear','easeIn','easeOut','easeInOut']},easeFrom:{type:'number',minimum:0,maximum:1},easeTo:{type:'number',minimum:0,maximum:1}},['timeMs','pan','eq'])},

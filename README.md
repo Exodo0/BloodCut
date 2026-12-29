@@ -4,7 +4,7 @@
   <img src="assets/blood-moon-hero.png" alt="Luna de sangre atravesada por un corte diagonal luminoso" width="900">
 </p>
 
-Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.69 incorpora animación de máscaras combinadas y clips compuestos editables.
+Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.70 incorpora color animable por clip y máscaras combinadas.
 
 ## Funciones
 
@@ -167,6 +167,8 @@ En el inspector, abre **Corrección de color → Color selectivo HSL**. Los camb
 En **Máscara**, elige **Bézier animable** y abre el editor. Selecciona un punto para crear o arrastrar sus tangentes. Añade claves en distintos tiempos y ajusta su contorno, suavizado e interpolación. Dividir o quitar puntos modifica la topología de todas las claves. Codex puede usar `maskBezier` y `maskKeyframes` mediante `clip_settings`. La exportación genera las máscaras animadas localmente.
 
 Para rectángulos y elipses, abre **Animar posición y tamaño** y añade claves de centro, dimensiones y suavizado. **Invertir máscara** revela la zona exterior de cualquier forma. Codex puede usar `maskBoundsKeys` y `maskInverted` mediante `clip_settings`.
+
+Para animar el color de un clip, abre **Animar color**, sitúa el cabezal y añade fotogramas de brillo, contraste y saturación. Cada tramo admite interpolación. La vista previa y la exportación utilizan las claves del clip, que se conservan al dividir, recortar, cambiar velocidad o copiar atributos. Codex puede editar `colorKeys` mediante `clip_settings`.
 
 Para crear huecos o combinar zonas, aplica primero una máscara principal y abre **Máscaras adicionales**. Añade hasta tres rectángulos o elipses y elige restar, intersecar o añadir en orden. Cada forma tiene medidas, suavizado e inversión propios. Usa **Animar límites** y **Añadir clave** para mover y cambiar el tamaño de cada forma a lo largo del clip. Puedes editar los tiempos y la interpolación. Codex puede editar `extraMasks` y sus listas `keys` mediante `clip_settings`.
 

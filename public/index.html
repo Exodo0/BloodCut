@@ -219,6 +219,7 @@
         <label>Modo de mezcla<select id="blend-mode"></select></label>
         <label id="opacity-field">Opacidad fija (%)<input id="opacity-pct" type="number" min="0" max="100" value="100" required></label>
         <button type="button" id="layer-effects-open">Efectos de capa animables</button>
+        <button type="button" id="color-automation-open">Animar color</button>
         <details class="effect-group">
           <summary>Posición del recorte</summary>
           <label>Horizontal (%)<input id="crop-x" type="number" min="0" max="100" value="50" required></label>
@@ -809,6 +810,17 @@
   <div class="dialog-actions"><button type="button" id="layer-key-add">Añadir fotograma</button><button type="button" id="layer-keys-clear">Quitar animación</button></div>
   <div id="layer-key-list"></div>
   <div class="dialog-actions"><button type="button" id="layer-reset">Restablecer</button><button type="button" id="layer-close">Cancelar</button><button type="button" id="layer-save" class="primary">Guardar</button></div>
+</dialog>
+<dialog id="grade-dialog" aria-labelledby="grade-heading">
+  <h2 id="grade-heading" class="panel-title">Color animable</h2>
+  <p class="muted">Ajusta el color y añade fotogramas clave en distintos tiempos del clip.</p>
+  <label>Tiempo <output id="grade-time-value"></output><input id="grade-time" type="range" min="0" max="1" step="1"></label>
+  <label>Brillo <output id="grade-brightness-value"></output><input id="grade-brightness" type="range" min="-100" max="100" step="1"></label>
+  <label>Contraste <output id="grade-contrast-value"></output><input id="grade-contrast" type="range" min="0" max="200" step="1"></label>
+  <label>Saturación <output id="grade-saturation-value"></output><input id="grade-saturation" type="range" min="0" max="200" step="1"></label>
+  <div class="dialog-actions"><button type="button" id="grade-add">Añadir fotograma</button><button type="button" id="grade-clear">Quitar animación</button></div>
+  <div id="grade-keys"></div>
+  <div class="dialog-actions"><button type="button" id="grade-reset">Restablecer</button><button type="button" id="grade-close">Cancelar</button><button type="button" id="grade-save" class="primary">Guardar</button></div>
 </dialog>
 <dialog id="library-remove-dialog" aria-labelledby="library-remove-heading">
   <h2 id="library-remove-heading" class="panel-title">Retirar de la biblioteca</h2>
