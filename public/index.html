@@ -264,6 +264,12 @@
         <button type="button" id="duck-start">Atenuar con voz</button>
         <button type="button" id="duck-clear" hidden>Quitar atenuación</button>
       </section>
+      <form id="clip-motion-form" class="inspector-fields" hidden style="margin-top:16px">
+        <h3 class="panel-title">Animación del clip</h3>
+        <div id="clip-motion-fields" class="inspector-fields"></div>
+        <button type="submit">Aplicar animación</button>
+        <button type="button" id="clip-motion-clear">Quitar animación</button>
+      </form>
       <form id="transition-form" class="inspector-fields" hidden style="margin-top:16px">
         <h3 class="panel-title">Transición</h3>
         <label>Tipo<select id="transition-type"><option value="dissolve">Disolución</option><option value="wipeLeft">Barrido desde la izquierda</option><option value="wipeRight">Barrido desde la derecha</option><option value="slideLeft">Deslizar desde la izquierda</option><option value="slideRight">Deslizar desde la derecha</option><option value="slideUp">Deslizar desde arriba</option><option value="slideDown">Deslizar desde abajo</option><option value="zoomIn">Acercar</option><option value="zoomOut">Alejar</option><option value="iris">Iris</option><option value="centerX">Abrir horizontalmente desde el centro</option><option value="centerY">Abrir verticalmente desde el centro</option><option value="diagonal">Barrido diagonal</option><option value="spin">Giro</option><option value="dipBlack">Paso a negro</option><option value="dipWhite">Paso a blanco</option></select></label>

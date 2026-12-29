@@ -6,6 +6,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {hslBands} from './public/hsl.js';
 import {transitionTypes} from './public/transitions.js';
+import {clipMotionTypes} from './public/clip-motion.js';
 import {canvases} from './public/canvas-formats.js';
 import {attributeGroups} from './public/clip-attributes.js';
 const root=path.dirname(fileURLToPath(import.meta.url));
@@ -124,6 +125,13 @@ const tools=[
     audioFadeInCurve:{type:'string',enum:['linear','equalPower']},audioFadeOutCurve:{type:'string',enum:['linear','equalPower']},
     blendMode:{type:'string',enum:['normal','multiply','screen','overlay','darken','lighten','difference']},
     opacityPct:{type:'number',minimum:0,maximum:100},
+    clipMotion:{anyOf:[{type:'null'},schema({
+      enter:{type:'object',properties:{type:{type:'string',enum:clipMotionTypes},durationMs:{type:'integer',minimum:100,maximum:5000},
+        easing:{type:'string',enum:['linear','easeIn','easeOut','easeInOut']}},required:['type','durationMs','easing'],additionalProperties:false},
+      exit:{type:'object',properties:{type:{type:'string',enum:clipMotionTypes},durationMs:{type:'integer',minimum:100,maximum:5000},
+        easing:{type:'string',enum:['linear','easeIn','easeOut','easeInOut']}},required:['type','durationMs','easing'],additionalProperties:false},
+      window:{type:'object',properties:{offsetMs:num,totalMs:num},required:['offsetMs','totalMs'],additionalProperties:false}
+    },['enter','exit'])]},
     opacityKeyframes:{type:'array',maxItems:100,items:schema({timeMs:num,opacityPct:{type:'number',minimum:0,maximum:100},
       easing:{type:'string',enum:['linear','easeIn','easeOut','easeInOut']},easeFrom:{type:'number',minimum:0,maximum:1},easeTo:{type:'number',minimum:0,maximum:1}},['timeMs','opacityPct'])},
     colorCurves:{anyOf:[{type:'null'},schema({master:colorCurvePoints,r:colorCurvePoints,g:colorCurvePoints,b:colorCurvePoints},['master','r','g','b'])]},

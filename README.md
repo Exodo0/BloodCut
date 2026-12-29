@@ -1,6 +1,6 @@
 # BloodCut
 
-Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.50 permite levantar o extraer rangos del montaje.
+Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.51 permite levantar o extraer rangos del montaje.
 
 ## Funciones
 
@@ -72,6 +72,8 @@ La transcripción automática local queda para una fase posterior. El reencuadre
 **Pantalla dividida.** Selecciona de dos a cuatro clips de video superpuestos en pistas distintas y pulsa **Pantalla dividida**. Elige el diseño, ordena las celdas y ajusta la separación. La confirmación reemplaza el encuadre, las máscaras, la opacidad y el fondo de los clips seleccionados. Los tiempos y el audio se conservan. Puedes deshacer el diseño. MCP ofrece `layout_apply`.
 
 **Estilos de texto.** Abre **Estilos de subtítulos** o **Estilos de texto** dentro de Títulos. Elige un estilo, marca los textos y aplica. En **Mis estilos** puedes guardar la apariencia de un texto existente, renombrarla o eliminarla. El estilo conserva tipografía y apariencia, mientras el texto, los tiempos y la animación se mantienen. Los estilos propios viajan con el proyecto. MCP ofrece `text_style_list`, `text_style_save`, `text_style_rename`, `text_style_delete` y `text_style_apply`.
+
+**Animación del clip.** Selecciona un clip de video y abre **Animación del clip** en el inspector. Configura entrada y salida con fundido, desplazamiento o zoom, duración y curva independientes. La animación se conserva al dividir y recortar dentro del intervalo original. Cambiar la velocidad reinicia su intervalo. El fondo adicional del lienzo permanece fijo. Codex puede usar `clip_settings` con `clipMotion`, por ejemplo `{"enter":{"type":"left","durationMs":500,"easing":"easeInOut"},"exit":{"type":"fade","durationMs":400,"easing":"linear"}}`.
 
 **Editar un rango.** Guarda una entrada y salida en **Rango de trabajo** y pulsa **Editar rango guardado**. Levantar retira clips, textos y ajustes del tramo y deja el hueco. Extraer desplaza el material posterior en todas las pistas y retira los marcadores del tramo. Los vínculos se conservan y la operación admite deshacer. Desbloquea las pistas afectadas y desvincula los gráficos con seguimiento afectados. Los límites no pueden atravesar fundidos. MCP ofrece `timeline_range_remove`.
 

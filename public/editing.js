@@ -12,6 +12,7 @@ import {validAudioMixKeys} from './audio-automation.js';
 import {validKeyHex} from './chroma-key.js';
 import {defaultCanvasBackground,validCanvasBackground} from './canvas-background.js';
 import {validOpacityKeys} from './opacity.js';
+import {validClipMotion} from './clip-motion.js';
 export {canvases} from './canvas-formats.js';
 // Shared timeline calculations for the editor and local service.
 export const looks = {
@@ -30,6 +31,7 @@ export const clipDefaults = c => ({
   keyColor:c.keyColor ?? 'none',keySimilarity:c.keySimilarity ?? 20,keyBlend:c.keyBlend ?? 10,keyCustomColor:c.keyCustomColor??'#00ff00',keySpill:c.keySpill??0,fit:c.fit ?? 'contain',
   canvasBackground:c.canvasBackground??defaultCanvasBackground(),
   opacityPct:c.opacityPct??100,opacityKeyframes:c.opacityKeyframes??[],
+  clipMotion:c.clipMotion??null,
   maskType:c.maskType ?? 'none',maskX:c.maskX ?? 50,maskY:c.maskY ?? 50,
   maskWidth:c.maskWidth ?? 80,maskHeight:c.maskHeight ?? 80,maskFeather:c.maskFeather ?? 0,maskPoints:c.maskPoints ?? defaultPolygon(),speedCurve:c.speedCurve ?? null,
   maskBezier:c.maskBezier??defaultBezier(),maskKeyframes:c.maskKeyframes??[],maskInverted:c.maskInverted??false,maskBoundsKeys:c.maskBoundsKeys??[],
@@ -53,7 +55,7 @@ export function validSettings(s, len) {
     Number.isInteger(s.rotation)&&s.rotation>=0&&s.rotation<360&&Number.isFinite(s.gainDb)&&s.gainDb>=-24&&s.gainDb<=24&&
     [s.cropX,s.cropY].every(n=>Number.isInteger(n)&&n>=0&&n<=100)&&Object.hasOwn(blendModes,s.blendMode)&&validColorCurves(s.colorCurves)&&validHsl(s.hsl)&&
     validLayerEffects(s.layerEffects)&&validLayerEffectKeys(s.layerEffectKeys,len)&&validAudioMix(s.audioMix)&&validAudioMixKeys(s.audioMixKeys,len)&&validCanvasBackground(s.canvasBackground)&&
-    Number.isFinite(s.opacityPct)&&s.opacityPct>=0&&s.opacityPct<=100&&validOpacityKeys(s.opacityKeyframes,len);
+    Number.isFinite(s.opacityPct)&&s.opacityPct>=0&&s.opacityPct<=100&&validOpacityKeys(s.opacityKeyframes,len)&&validClipMotion(s.clipMotion,len);
 }
 export function colorFilters(c) {
   const s={brightness:c.brightness??0,contrast:c.contrast??100,saturation:c.saturation??100,look:c.look??'normal'},base=looks[s.look]||looks.normal,css=base.css==='none'?'':base.css,ff=base.ffmpeg;

@@ -1,9 +1,11 @@
 import {clipDefaults,duration} from './editing.js';
+import {resetClipMotionWindow} from './clip-motion.js';
 
 export const attributeGroups={
   transform:{label:'Transformación y recorte',kind:'video',fields:['fit','cropX','cropY','cropFrames','flipX','flipY','rotation','keyframes']},
   color:{label:'Color',kind:'video',fields:['look','brightness','contrast','saturation','colorCurves','hsl']},
   opacity:{label:'Opacidad',kind:'video',fields:['opacityPct','opacityKeyframes']},
+  motion:{label:'Animación de entrada y salida',kind:'video',fields:['clipMotion']},
   effects:{label:'Efectos y mezcla',kind:'video',fields:['blendMode','keyColor','keyCustomColor','keySimilarity','keyBlend','keySpill','layerEffects','layerEffectKeys']},
   mask:{label:'Máscara',kind:'video',fields:['maskType','maskX','maskY','maskWidth','maskHeight','maskFeather','maskInverted','maskPoints','maskBezier','maskKeyframes','maskBoundsKeys']},
   canvas:{label:'Fondo del lienzo',kind:'video',fields:['canvasBackground']},
@@ -48,6 +50,7 @@ export function pasteAttributes(clip,kinds,clipboard,selectedGroups) {
         value=[...new Map(value.map(k=>{const timeMs=Math.max(0,Math.min(len,Math.round(k.timeMs*ratio)));return [timeMs,{...k,timeMs}];})).values()].sort((a,b)=>a.timeMs-b.timeMs);
       }
       if(['fadeInMs','fadeOutMs','audioTailMs'].includes(field))value=Math.max(0,Math.round(value*ratio));
+      if(field==='clipMotion')value=resetClipMotionWindow(value);
       result[field]=value;
     }
     if(name==='transform')delete result.subjectLink;

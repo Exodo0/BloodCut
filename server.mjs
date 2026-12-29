@@ -24,6 +24,7 @@ import {hasHsl,hslCube,mergeHsl} from './public/hsl.js';
 import {sliceMaskKeys,bezierAt,rasterizeBezier,validMaskKeys} from './public/bezier.js';
 import {sliceBounds,validBoundsKeys} from './public/mask-bounds.js';
 import {transitionTypes,transitionScale,slideOffset,hasScaleMotion,isSlide,isDip,shapeFilter,spinFilter} from './public/transitions.js';
+import {sliceClipMotion,resetClipMotionWindow,clipMotionExpressions} from './public/clip-motion.js';
 import {sliceLayerEffectKeys,validLayerEffectKeys,effectPasses,effectExpression} from './public/layer-effects.js';
 import {validTrackingAnchors,validTrackingFrames} from './public/subject-tracking.js';
 import {subjectOverlayFrames} from './public/subject-projection.js';
@@ -244,6 +245,7 @@ async function splitProject(input,clip,atMs,newId) {
   if(clip.speedCurve){left.speedCurve=sliceCurve(clip,0,sourceCut);right.speedCurve=sliceCurve(clip,sourceCut,clip.outMs-clip.inMs);}
   left.fadeInMs=Math.min(clip.fadeInMs||0,duration(left));left.fadeOutMs=0;left.audioTailMs=0;
   right.fadeInMs=0;right.fadeOutMs=Math.min(clip.fadeOutMs||0,duration(right));right.audioTailMs=Math.min(clip.audioTailMs||0,duration(right));
+  if(clip.clipMotion){left.clipMotion=sliceClipMotion(clip.clipMotion,len,0,duration(left));right.clipMotion=sliceClipMotion(clip.clipMotion,len,cut,duration(right));}
   if(clip.keyframes?.length){left.keyframes=sliceFrames(clip.keyframes,0,cut,clip.rotation);right.keyframes=sliceFrames(clip.keyframes,cut,len,clip.rotation);}
   for(const key of ['volumeKeyframes','duckKeyframes'])if(clip[key]?.length){left[key]=sliceVolume(clip,0,cut,key);right[key]=sliceVolume(clip,cut,len,key);}
   if(clip.opacityKeyframes?.length){left.opacityKeyframes=sliceOpacity(clip,0,cut);right.opacityKeyframes=sliceOpacity(clip,cut,len);}
@@ -370,6 +372,7 @@ async function trimProject(input,c) {
   const trimmed=next.clips.find(x=>x.id===c.clipId);
   if(original.speedCurve)trimmed.speedCurve=sliceCurve(original,c.inMs-original.inMs,c.outMs-original.inMs);
   const len=duration(trimmed),a=sourceToTime(original,c.inMs-original.inMs),b=sourceToTime(original,c.outMs-original.inMs);
+  if(original.clipMotion)trimmed.clipMotion=sliceClipMotion(original.clipMotion,duration(original),a,len);
   if(c.startMs!=null)trimmed.startMs=c.startMs;
   if(original.keyframes?.length)trimmed.keyframes=[...new Map(sliceFrames(original.keyframes,a,b,original.rotation).map(k=>{
     const timeMs=Math.max(0,Math.min(len,Math.round(k.timeMs)));return [timeMs,{...k,timeMs}];
@@ -886,6 +889,7 @@ async function command(c) {
         left.fadeInMs=Math.min(clip.fadeInMs||0,duration(left));left.fadeOutMs=0;left.audioTailMs=0;
         right.fadeInMs=0;right.fadeOutMs=Math.min(clip.fadeOutMs||0,duration(right));
         right.audioTailMs=Math.min(clip.audioTailMs||0,duration(right));
+        if(clip.clipMotion){left.clipMotion=sliceClipMotion(clip.clipMotion,len,0,duration(left));right.clipMotion=sliceClipMotion(clip.clipMotion,len,cut,duration(right));}
         if(clip.keyframes?.length){left.keyframes=sliceFrames(clip.keyframes,0,cut,clip.rotation);right.keyframes=sliceFrames(clip.keyframes,cut,len,clip.rotation);}
         if(clip.volumeKeyframes?.length){left.volumeKeyframes=sliceVolume(clip,0,cut);right.volumeKeyframes=sliceVolume(clip,cut,len);}
         if(clip.opacityKeyframes?.length){left.opacityKeyframes=sliceOpacity(clip,0,cut);right.opacityKeyframes=sliceOpacity(clip,cut,len);}
@@ -898,7 +902,7 @@ async function command(c) {
         next.media=[...next.media,image];
         const sampled=sampleFrame(clip.keyframes||[],cut,clip.rotation);
         const frozen={...clip,id:freezeId,mediaId,startMs:c.atMs,inMs:0,outMs:c.durationMs,speedPct:100,speedCurve:null,
-          fadeInMs:0,fadeOutMs:0,audioTailMs:0,muted:true,stabilizedId:null,volumeKeyframes:[],duckKeyframes:[],
+          fadeInMs:0,fadeOutMs:0,audioTailMs:0,clipMotion:null,muted:true,stabilizedId:null,volumeKeyframes:[],duckKeyframes:[],
           opacityPct:opacityAt(clip,cut),opacityKeyframes:[],
           cropFrames:clip.cropFrames?.length?[{timeMs:0,...cropAt(clip,cut)}]:[],
           maskKeyframes:clip.maskKeyframes?.length?sliceMaskKeys(clip,cut,cut):[],
@@ -974,6 +978,7 @@ async function command(c) {
       const s={...clipDefaults(clip),...c.settings};
       if(Object.hasOwn(c.settings,'hsl'))s.hsl=mergeHsl(clip.hsl,c.settings.hsl);
       if(!validCurve(s.speedCurve))throw Error('Curva de velocidad inválida');
+      if(!Object.hasOwn(c.settings,'clipMotion')&&duration({...clip,...s})!==duration(clip))s.clipMotion=resetClipMotionWindow(s.clipMotion);
       if(clip.speedCurve&&s.speedCurve&&s.speedPct!==(clip.speedPct??100))throw Error('Desactiva la curva para usar velocidad fija');
       const check={...s,maskKeyframes:Object.hasOwn(c.settings,'maskKeyframes')?s.maskKeyframes:[],
         maskBoundsKeys:Object.hasOwn(c.settings,'maskBoundsKeys')?s.maskBoundsKeys:[],
@@ -1028,6 +1033,7 @@ async function command(c) {
           JSON.stringify(other.speedCurve??null)!==JSON.stringify(clip.speedCurve??null))
           throw Error('Las fuentes vinculadas tienen velocidades distintas. Desvincúlalas primero.');
         const copy={...other,speedPct:updated.speedPct,speedCurve:updated.speedCurve};
+        copy.clipMotion=resetClipMotionWindow(copy.clipMotion);
         if(!validSettings({...clipDefaults(copy),opacityKeyframes:[],audioMixKeys:[]},duration(copy)))throw Error('La velocidad excede los ajustes del clip vinculado');
         for(const key of ['keyframes','volumeKeyframes','duckKeyframes','opacityKeyframes','cropFrames','maskKeyframes','maskBoundsKeys','audioMixKeys','layerEffectKeys']) {
           if(!other[key]?.length)continue;
@@ -1713,8 +1719,9 @@ async function exportVideo(options={}) {
       const wipe=wipeFilter(settings);if(wipe)vf+=','+wipe;
       else if(fadeIn&&settings.transitionType==='dissolve')vf+=',fade=t=in:st=0:d='+fadeIn+':alpha=1';
       const shape=shapeFilter(settings);if(shape)vf+=','+shape;
-      if(settings.opacityKeyframes.length>1) {
-        const alpha=curve(settings.opacityKeyframes,'opacityPct',0,100).replace(/\bt\b/g,'T');
+      const motionAlpha=clipMotionExpressions(settings.clipMotion,len,0,'T').opacity;
+      if(settings.opacityKeyframes.length>1||motionAlpha!=='1') {
+        const alpha=(settings.opacityKeyframes.length>1?curve(settings.opacityKeyframes,'opacityPct',0,100).replace(/\bt\b/g,'T'):String(settings.opacityKeyframes[0]?.opacityPct??settings.opacityPct))+'*('+motionAlpha+')';
         vf+=",format=yuva444p,geq=lum='lum(X,Y)':cb='cb(X,Y)':cr='cr(X,Y)':a='alpha(X,Y)*("+alpha+")/100',format=yuva420p";
       } else {
         const opacity=settings.opacityKeyframes[0]?.opacityPct??settings.opacityPct;
@@ -1724,8 +1731,8 @@ async function exportVideo(options={}) {
       const spin=spinFilter(settings);if(spin)vf+=','+spin;
       if(fadeOut)vf+=',fade=t=out:st='+Math.max(0,len/1000-fadeOut)+':d='+fadeOut+':alpha=1';
       vf+=',setpts=PTS+'+start+'/TB';
-      const zoom=transitionScale(settings,start);
-      if(clip.keyframes?.length||zoom) {const s='('+curve(clip.keyframes,'scale',start,1)+')'+(zoom?'*'+zoom:'');vf+=",scale=w='max(2,trunc("+width+"*("+s+")/2)*2)':h='max(2,trunc("+height+"*("+s+")/2)*2)':eval=frame";}
+      const zoom=transitionScale(settings,start),motionScale=clipMotionExpressions(settings.clipMotion,len,start).scale;
+      if(clip.keyframes?.length||zoom||motionScale!=='1') {const s='('+curve(clip.keyframes,'scale',start,1)+')'+(zoom?'*'+zoom:'')+'*('+motionScale+')';vf+=",scale=w='max(2,trunc("+width+"*("+s+")/2)*2)':h='max(2,trunc("+height+"*("+s+")/2)*2)':eval=frame";}
       if(hasBackground) {
         let bf;
         if(blurBackground) {
@@ -1740,7 +1747,7 @@ async function exportVideo(options={}) {
         filters.push(bf+'[vbg'+n+']');
         videos.push({n,id:clip.id+'-canvas',label:'vbg'+n,suborder:-1,trackId:clip.trackId,startMs:clip.startMs,start,end,settings:{},blendMode:'normal'});
       }
-      filters.push(vf+'[v'+n+']');videos.push({n,id:clip.id,label:'v'+n,trackId:clip.trackId,startMs:clip.startMs,start,end,keyframes:clip.keyframes,blendMode:settings.blendMode,settings});
+      filters.push(vf+'[v'+n+']');videos.push({n,id:clip.id,label:'v'+n,trackId:clip.trackId,startMs:clip.startMs,start,end,len,keyframes:clip.keyframes,blendMode:settings.blendMode,settings});
     }
     if(!videoOnly&&m.hasAudio&&!settings.muted&&trackAudible(track,solo)&&(settings.volumePct>0||clip.volumeKeyframes?.some(k=>k.volumePct>0))) {
       let af=clip.speedCurve?rampAudio(filters,n,clip)+'anull':'['+n+':a]aresample=48000,asetpts=PTS-STARTPTS'+tempoFilters(speed(clip));
@@ -1817,9 +1824,10 @@ async function exportVideo(options={}) {
       last=next;continue;
     }
     const next='out'+v.label;let pos='';
-    if(v.keyframes?.length||((v.settings.fadeInMs||0)>0&&(isSlide(v.settings.transitionType)||hasScaleMotion(v.settings.transitionType)))) {
+    if(v.keyframes?.length||v.settings.clipMotion||((v.settings.fadeInMs||0)>0&&(isSlide(v.settings.transitionType)||hasScaleMotion(v.settings.transitionType)))) {
       const x=curve(v.keyframes,'x',v.start,0),y=curve(v.keyframes,'y',v.start,0),offset=slideOffset(v.settings,v.start);
-      pos="x='(W-w)/2+W*(("+x+")+ ("+offset.x+"))':y='(H-h)/2+H*(("+y+")+ ("+offset.y+"))':";
+      const motion=clipMotionExpressions(v.settings.clipMotion,v.len,v.start);
+      pos="x='(W-w)/2+W*(("+x+")+ ("+offset.x+")+("+motion.x+"))':y='(H-h)/2+H*(("+y+")+ ("+offset.y+")+("+motion.y+"))':";
     }
     const blend=blendFilter(v.blendMode),enable='enable=between(t\\,'+v.start+'\\,'+v.end+')';
     if(v.settings.fadeInMs&&isDip(v.settings.transitionType)) {

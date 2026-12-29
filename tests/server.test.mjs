@@ -2189,3 +2189,38 @@ test('Proxies locales conservan duración, usan video ligero y nunca sustituyen 
     assert.equal((await request(s,'/api/proxies?profile=999')).status,400);
   }finally{await cleanup(s,dir);}
 });
+
+test('La animación de clips se exporta y conserva su fase al dividir', {timeout:120000},async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-motion-'));let s;
+  try {
+    const ff=process.env.FFMPEG||'ffmpeg',source=path.join(dir,'red.mp4');
+    await exec(ff,['-v','error','-f','lavfi','-i','color=red:s=320x180:r=24:d=1','-c:v','libx264','-pix_fmt','yuv420p',source]);
+    s=await startServer(dir);
+    const cmd=async c=>{const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
+    await cmd({type:'setCanvas',canvas:'custom',canvasSize:{width:320,height:180}});
+    const imp=await fetch(s.url+'/api/import?name=red.mp4',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(source)});
+    assert.equal(imp.status,200);const m=await imp.json();
+    await cmd({type:'addClip',clip:{id:'c',mediaId:m.id,trackId:'video-1',startMs:0,inMs:0,outMs:1000}});
+    const motion={enter:{type:'left',durationMs:400,easing:'easeInOut'},exit:{type:'fade',durationMs:400,easing:'linear'}};
+    await cmd({type:'setClipSettings',clipId:'c',settings:{clipMotion:motion}});
+    assert.equal((await request(s,'/api/command',{type:'setClipSettings',clipId:'c',settings:{clipMotion:{...motion,enter:{...motion.enter,type:'bad'}}}})).status,400);
+    const r=await request(s,'/api/export',{resolution:'canvas',fps:24,quality:'small'});assert.equal(r.status,200);
+    let job;for(let i=0;i<1000;i++){job=(await request(s,'/api/jobs/'+r.value.id)).value;if(job.status!=='running')break;await delay(100);}
+    assert.equal(job.status,'complete',job.error);
+    const out=path.join(dir,'out.mp4');await fs.writeFile(out,Buffer.from(await (await fetch(s.url+job.download)).arrayBuffer()));
+    const pixel=async(t,x)=>(await exec(ff,['-v','error','-ss',String(t),'-i',out,'-frames:v','1','-vf','crop=2:2:'+x+':90,format=rgb24','-f','rawvideo','pipe:1'],{encoding:'buffer'})).stdout[0];
+    assert.ok(await pixel(.04,306)<40,'La entrada desplazada deja visible el fondo');
+    assert.ok(await pixel(.5,306)>180,'El clip llega a su posición');
+    assert.ok(await pixel(.95,150)<80,'La salida atenúa la imagen');
+    await cmd({type:'setClipSettings',clipId:'c',settings:{clipMotion:{
+      enter:{type:'zoomIn',durationMs:400,easing:'linear'},exit:{type:'zoomOut',durationMs:200,easing:'easeOut'}}}});
+    const zoom=await request(s,'/api/export',{resolution:'canvas',fps:24,quality:'small'});assert.equal(zoom.status,200);
+    for(let i=0;i<1000;i++){job=(await request(s,'/api/jobs/'+zoom.value.id)).value;if(job.status!=='running')break;await delay(100);}
+    assert.equal(job.status,'complete',job.error);
+    await fs.writeFile(out,Buffer.from(await (await fetch(s.url+job.download)).arrayBuffer()));
+    assert.ok(await pixel(.04,5)<40,'El acercamiento comienza con una imagen reducida');
+    assert.ok(await pixel(.5,5)>180,'La escala recupera el tamaño del lienzo');
+    const p=await cmd({type:'split',clipId:'c',atMs:250,newId:'right'});
+    assert.deepEqual(p.clips.find(c=>c.id==='right').clipMotion.window,{offsetMs:250,totalMs:1000});
+  }finally{await cleanup(s,dir);}
+});

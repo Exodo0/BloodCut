@@ -46,12 +46,16 @@ import {ProcessedFrameCache} from './processed-frame-cache.js';
 import {PlaybackMetrics} from './playback-metrics.js';
 import {TimelineIndex,IntervalIndex} from './timeline-index.js';
 import {transitionMotion,shapePreview} from './transitions.js';
+import {clipMotionAt} from './clip-motion.js';
+import {setupClipMotionEditor} from './clip-motion-editor.js';
 import {setupShortcuts} from './shortcuts.js';
 import {magneticGroupTarget} from './magnetic.js';
 import {adjustmentCss,visualCompare} from './adjustments.js';
 import {setupAdjustmentEditor} from './adjustment-editor.js';
 import {canvasBlurSigma,canvasBlurScale,defaultCanvasBackground} from './canvas-background.js';
 const $ = id => document.getElementById(id);
+const fillClipMotion=setupClipMotionEditor({getClip:()=>project?.clips.find(c=>c.id===selected),
+  save:(clipId,settings)=>command('setClipSettings',{clipId,settings})});
 const titleType=setupTypographyFields('title'),captionType=setupTypographyFields('caption');
 const titleMotionEditor=setupTitleMotionEditor();
 const captionMotionEditor=setupTitleMotionEditor('caption');
@@ -589,6 +593,8 @@ function renderInspector() {
   $('effects-form').hidden = !c;
   $('canvas-background-fields').hidden=!c||trackIndex.get(c.trackId)?.kind!=='video';
   $('transition-form').hidden = !c || project.tracks.find(t=>t.id===c.trackId)?.kind!=='video';
+  $('clip-motion-form').hidden = !c || project.tracks.find(t=>t.id===c.trackId)?.kind!=='video';
+  fillClipMotion(c);
   $('audio-transition-form').hidden = !c || trackIndex.get(c.trackId)?.kind!=='audio';
   $('stabilize-panel').hidden=!c||!media(c.mediaId)?.hasVideo||media(c.mediaId)?.hasImage||project.tracks.find(t=>t.id===c.trackId)?.kind!=='video';
   $('scene-panel').hidden=$('stabilize-panel').hidden;
@@ -752,7 +758,7 @@ function syncMedia() {
     const elapsed=position-c.startMs;
     const before=keys.filter(k=>k.timeMs<=elapsed).at(-1) || keys[0];
     const after=keys.find(k=>k.timeMs>elapsed) || before;
-    const motion=transitionMotion(c,elapsed);
+    const motion=transitionMotion(c,elapsed),animation=clipMotionAt(c.clipMotion,elapsed,duration(c));
     const bg=c.canvasBackground||defaultCanvasBackground();
     if(bg.mode!=='none') {
       if(!entry.bgLayer){entry.bgLayer=el('div','preview-canvas-background');$('preview-layers').append(entry.bgLayer);}
@@ -783,9 +789,9 @@ function syncMedia() {
     if(before && after) {
       const ratio=after.timeMs===before.timeMs?0:interpolationFactor(before,(elapsed-before.timeMs)/(after.timeMs-before.timeMs));
       const mix=(a,b)=>a+(b-a)*ratio;
-      layer.style.transform='translate('+((mix(before.x,after.x)+motion.x)*100)+'%, '+((mix(before.y,after.y)+motion.y)*100)+'%) rotate('+motion.rotation+'deg) scale('+(mix(before.scale,after.scale)*motion.scale)+')';
-    } else layer.style.transform='translate('+(motion.x*100)+'%, '+(motion.y*100)+'%) rotate('+motion.rotation+'deg) scale('+motion.scale+')';
-    layer.style.opacity=String(fadeLevel(c,elapsed)*motion.enter*opacityAt(c,elapsed)/100);
+      layer.style.transform='translate('+((mix(before.x,after.x)+motion.x+animation.x)*100)+'%, '+((mix(before.y,after.y)+motion.y+animation.y)*100)+'%) rotate('+motion.rotation+'deg) scale('+(mix(before.scale,after.scale)*motion.scale*animation.scale)+')';
+    } else layer.style.transform='translate('+((motion.x+animation.x)*100)+'%, '+((motion.y+animation.y)*100)+'%) rotate('+motion.rotation+'deg) scale('+(motion.scale*animation.scale)+')';
+    layer.style.opacity=String(fadeLevel(c,elapsed)*motion.enter*animation.opacity*opacityAt(c,elapsed)/100);
     if(motion.dip) {
       if(!entry.dip){entry.dip=el('div','transition-dip');$('preview-layers').append(entry.dip);}
       entry.dip.style.zIndex=String(z.get(c.id)-2);entry.dip.style.background=motion.dip.color;entry.dip.style.opacity=String(motion.dip.opacity);
