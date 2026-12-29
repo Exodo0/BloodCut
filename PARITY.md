@@ -2,10 +2,11 @@
 
 BloodCut busca cubrir la edición cotidiana de video corto con una interfaz y gráficos propios. La versión 0.60 no ofrece paridad completa con CapCut. La revisión toma como referencia las funciones descritas en las guías oficiales de [CapCut para PC](https://www.capcut.com/resource/how-to-use-capcut-on-pc) y del [editor de escritorio](https://www.capcut.com/tools/desktop-video-editor). Las funciones de CapCut pueden variar por plataforma y región.
 
-## Disponible en 0.67
+## Disponible en 0.68
 
 | Área | Alcance |
 | --- | --- |
+| Máscaras combinadas | Hasta tres formas adicionales de rectángulo o elipse para añadir, intersecar o restar en orden. Suavizado e inversión por forma, máscara principal animable, vista previa, exportación y edición MCP. Las formas adicionales tienen límites estáticos. |
 | Compuestos | Agrupación de video y audio con transparencia, contenido conservado, anidamiento hasta ocho niveles y reutilización. Edición interna de tiempos, volumen y opacidad con actualización de instancias y compuestos superiores. Desagrupación reversible en pistas originales. Render local WebM VP9 y Opus, controles MCP y protección de referencias. Otros atributos internos se editan después de desagrupar. |
 | Intercambio de subtítulos | Importación y exportación WebVTT desde la interfaz y MCP. Conserva identificadores, ajustes, marcas y bloques de origen para exportar. La vista utiliza la tipografía del editor. El resaltado exportado ajusta tamaño y alineación multilínea. |
 | Subtítulos | Resaltado activo o acumulativo de palabras existentes con intervalos y colores editables, vista previa, exportación mediante libass y control MCP. La transcripción automática sigue pendiente. |

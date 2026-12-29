@@ -9,6 +9,8 @@ import {setupChromaSampler} from './chroma-sampler.js';
 import {hasHsl} from './hsl.js';
 import {setupHslEditor} from './hsl-editor.js';
 import {maskStyle,previewWipe} from './masks.js';
+import {multiMaskStyle} from './multi-mask.js';
+import {setupMultiMaskEditor} from './multi-mask-editor.js';
 import {timeToSource,sourceToTime,rateAtSource,sliceCurve} from './retiming.js';
 import {titleMotion} from './title-motion.js';
 import {setupTitleMotionEditor} from './title-motion-editor.js';
@@ -747,6 +749,8 @@ function renderInspector() {
     for(const [id,value] of Object.entries({'mask-type':s.maskType,'mask-x':s.maskX,'mask-y':s.maskY,
       'mask-width':s.maskWidth,'mask-height':s.maskHeight,'mask-feather':s.maskFeather}))$(id).value=value;
     $('mask-inverted').checked=s.maskInverted;
+    $('multi-mask-open').disabled=s.maskType==='none';
+    $('multi-mask-open').textContent='Máscaras adicionales ('+s.extraMasks.length+')';
     updateMaskControls();
     $('curve-enabled').checked=!!s.speedCurve;
     curveDraft=s.speedCurve?s.speedCurve.map(p=>({...p})):[{at:0,rate:s.speedPct},{at:1000,rate:s.speedPct}];
@@ -897,10 +901,10 @@ function syncMedia() {
       effectCss=entry.effectFilter.update(effects,layer.clientWidth,layer.clientHeight,elapsed);
     }
     const look=[colorFilters(c).css,colorCurveCss(c.colorCurves),effectCss].filter(v=>v&&v!=='none').join(' ')||'none';
-    const mask=maskStyle(c,elapsed),shape=shapePreview(c,elapsed),wipe=shape||(elapsed<(c.fadeInMs||0)?previewWipe(c,elapsed):null);
+    const mask=c.extraMasks?.length?multiMaskStyle(c,elapsed):maskStyle(c,elapsed),shape=shapePreview(c,elapsed),wipe=shape||(elapsed<(c.fadeInMs||0)?previewWipe(c,elapsed):null);
     layer.style.maskImage=wipe&&mask.image!=='none'?[wipe,mask.image].join(','):wipe||mask.image;
     layer.style.maskComposite=wipe&&mask.image!=='none'?'intersect, '+mask.composite:wipe?'add':mask.composite;
-    layer.style.maskSize=shape||['polygon','bezier'].includes(c.maskType)?'100% 100%':'auto';
+    layer.style.maskSize=shape||c.extraMasks?.length||['polygon','bezier'].includes(c.maskType)?'100% 100%':'auto';
     video.style.objectFit=c.fit||'contain';
     const dimensions=media(c.mediaId),boxAspect=layer.clientWidth/Math.max(1,layer.clientHeight);
     if(bg.mode!=='none'&&(c.fit||'contain')==='contain'&&dimensions?.width&&dimensions?.height&&boxAspect>0) {
@@ -1174,8 +1178,11 @@ function updateMaskControls() {
   const polygon=$('mask-type').value==='polygon',bezier=$('mask-type').value==='bezier';
   $('polygon-open').hidden=!polygon;$('bezier-open').hidden=!bezier;$('mask-bounds').hidden=polygon||bezier;$('mask-feather-label').hidden=bezier;
   $('mask-bounds-open').hidden=!['rectangle','ellipse'].includes($('mask-type').value);
+  $('multi-mask-open').disabled=$('mask-type').value==='none'||!project?.clips.find(c=>c.id===selected)?.maskType||project?.clips.find(c=>c.id===selected)?.maskType==='none';
 }
 $('mask-type').onchange=updateMaskControls;
+setupMultiMaskEditor({getClip:()=>project?.clips.find(c=>c.id===selected),
+  save:extraMasks=>command('setClipSettings',{clipId:selected,settings:{extraMasks}})});
 setupPolygonEditor({
   getClip:()=>project?.clips.find(c=>c.id===selected),
   getCanvas:()=>resolveCanvas(project),
@@ -1486,6 +1493,7 @@ $('effects-form').onsubmit = async e => {
     canvasBackground:{mode:$('canvas-bg-mode').value,color:$('canvas-bg-color').value,blur:+$('canvas-bg-blur').value},
     maskType:$('mask-type').value,maskX:+$('mask-x').value,maskY:+$('mask-y').value,
     maskWidth:+$('mask-width').value,maskHeight:+$('mask-height').value,maskFeather:+$('mask-feather').value,maskInverted:$('mask-inverted').checked,
+    ...($('mask-type').value==='none'?{extraMasks:[]}:{}),
     maskPoints:project.clips.find(c=>c.id===selected)?.maskPoints||clipDefaults({}).maskPoints,
     speedCurve:$('curve-enabled').checked?curveDraft:null,
     brightness:+$('color-brightness').value,contrast:+$('color-contrast').value,saturation:+$('color-saturation').value,

@@ -70,6 +70,7 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     assert.ok(list.result.tools.find(t=>t.name==='clip_settings').inputSchema.properties.settings.properties.audioMix);
     assert.ok(list.result.tools.find(t=>t.name==='clip_settings').inputSchema.properties.settings.properties.canvasBackground);
     assert.ok(list.result.tools.find(t=>t.name==='clip_settings').inputSchema.properties.settings.properties.opacityKeyframes);
+    assert.ok(list.result.tools.find(t=>t.name==='clip_settings').inputSchema.properties.settings.properties.extraMasks);
     assert.deepEqual(list.result.tools.find(t=>t.name==='audio_crossfade').inputSchema.properties.curve.enum,['linear','equalPower']);
     assert.ok(list.result.tools.some(t=>t.name==='source_range_set'));
     const badRange=await rpc('tools/call',{name:'source_range_set',arguments:{mediaId:'missing',range:{inMs:0,outMs:100}}});
@@ -175,6 +176,10 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     await rpc('tools/call',{name:'project_undo',arguments:{}});
     const masked=await rpc('tools/call',{name:'clip_settings',arguments:{clipId:clip.id,settings:{maskType:'polygon',maskPoints:[{x:100,y:100},{x:900,y:100},{x:500,y:900}]}}});
     assert.ok(!masked.result.isError,JSON.stringify(masked));
+    const extraMask={type:'ellipse',operation:'subtract',x:50,y:50,width:30,height:30,feather:10,inverted:false};
+    const combined=await rpc('tools/call',{name:'clip_settings',arguments:{clipId:clip.id,settings:{extraMasks:[extraMask]}}});
+    assert.ok(!combined.result.isError,JSON.stringify(combined));
+    assert.deepEqual(JSON.parse(combined.result.content[0].text).clips.find(c=>c.id===clip.id).extraMasks,[extraMask]);
     const mixed=await rpc('tools/call',{name:'clip_settings',arguments:{clipId:clip.id,settings:{audioMix:{eq:[0,0,3,0,0],pan:-25,compressor:{thresholdDb:-20,ratio:3,attackMs:10,releaseMs:200}}}}});
     assert.ok(!mixed.result.isError,JSON.stringify(mixed));
     assert.equal(JSON.parse(mixed.result.content[0].text).clips.find(c=>c.id===clip.id).audioMix.pan,-25);

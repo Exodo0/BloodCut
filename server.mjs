@@ -10,6 +10,7 @@ import {promisify} from 'node:util';
 import {Worker} from 'node:worker_threads';
 import {canvases,speed,duration,clipDefaults,validSettings,colorFilters,volumeAt,cropAt} from './public/editing.js';
 import {maskFilter,wipeFilter,rasterizePolygon} from './public/masks.js';
+import {rasterizeMultiMask,hasAnimatedMultiMask} from './public/multi-mask.js';
 import {sourceToTime,timeToSource,sliceCurve,validCurve,ptsExpression} from './public/retiming.js';
 import {validSourceRange,validSourceRanges} from './public/source-range.js';
 import {titleMotionExpr,captionMotionExpr,validTitleMotion,textSizeFilter} from './public/title-motion.js';
@@ -1841,9 +1842,16 @@ async function exportVideo(options={},source=project,internal={}) {
         filters.push('[original'+tag+'][filtered'+tag+"]blend=c0_expr='"+mix+"':c1_expr='"+mix+"':c2_expr='"+mix+"':c3_expr='A':shortest=1[effectout"+tag+']');
         vf='[effectout'+tag+']null';
       }
-      if(['polygon','bezier'].includes(settings.maskType)) {
+      if(settings.extraMasks?.length||['polygon','bezier'].includes(settings.maskType)) {
         let input;
-        if(settings.maskType==='bezier'&&settings.maskKeyframes?.length>1) {
+        if(settings.extraMasks?.length) {
+          if(hasAnimatedMultiMask(settings)) {
+            const mi=animatedMasks.length;animatedMasks.push({settings,multi:true,frames:Math.max(1,Math.ceil(len*fps/1000))});input='__ANIMASK_'+mi+'__';
+          } else {
+            const key=JSON.stringify(['multi',settings]);let mi=polygonMasks.findIndex(m=>m.key===key);
+            if(mi<0){mi=polygonMasks.length;polygonMasks.push({key,multi:settings});}input='__POLYGON_'+mi+'__';
+          }
+        } else if(settings.maskType==='bezier'&&settings.maskKeyframes?.length>1) {
           const mi=animatedMasks.length;animatedMasks.push({settings,frames:Math.max(1,Math.ceil(len*fps/1000))});
           input='__ANIMASK_'+mi+'__';
         } else {
@@ -1858,10 +1866,10 @@ async function exportVideo(options={},source=project,internal={}) {
         filters.push('[premask'+n+']split=2[maskcolor'+n+'][maskalpha'+n+']');
         filters.push('[maskalpha'+n+']alphaextract[originalalpha'+n+']');
         filters.push('['+input+':v]scale='+width+':'+height+',format=gray[shape'+n+']');
-        filters.push('[originalalpha'+n+'][shape'+n+"]blend=all_expr='A*("+(settings.maskInverted?'255-B':'B')+")/255'[combined"+n+']');
+        filters.push('[originalalpha'+n+'][shape'+n+"]blend=all_expr='A*("+(!settings.extraMasks?.length&&settings.maskInverted?'255-B':'B')+")/255'[combined"+n+']');
         vf='[maskcolor'+n+'][combined'+n+']alphamerge';
       }
-      const mask=maskFilter(settings);if(mask)vf+=','+mask;
+      const mask=settings.extraMasks?.length?'':maskFilter(settings);if(mask)vf+=','+mask;
       const wipe=wipeFilter(settings);if(wipe)vf+=','+wipe;
       else if(fadeIn&&settings.transitionType==='dissolve')vf+=',fade=t=in:st=0:d='+fadeIn+':alpha=1';
       const shape=shapeFilter(settings);if(shape)vf+=','+shape;
@@ -1919,7 +1927,7 @@ async function exportVideo(options={},source=project,internal={}) {
   }
   for(const [i,m] of polygonMasks.entries()) {
     const factor=Math.min(1,2048/Math.max(width,height)),w=Math.max(1,Math.round(width*factor)),h=Math.max(1,Math.round(height*factor));
-    const pixels=(m.bezier?rasterizeBezier:rasterizePolygon)(m.points,m.feather,w,h),name='mask-'+id+'-'+i+'.pgm';
+    const pixels=m.multi?rasterizeMultiMask(m.multi,0,w,h):(m.bezier?rasterizeBezier:rasterizePolygon)(m.points,m.feather,w,h),name='mask-'+id+'-'+i+'.pgm';
     await fsp.writeFile(path.join(dir,name),Buffer.concat([Buffer.from('P5\n'+w+' '+h+'\n255\n'),Buffer.from(pixels)]));
     args.push('-loop','1','-framerate',rate,'-i',name);
     for(let j=0;j<filters.length;j++)filters[j]=filters[j].replaceAll('__POLYGON_'+i+'__',String(n+i));

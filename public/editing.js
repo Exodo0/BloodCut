@@ -15,6 +15,7 @@ import {validOpacityKeys} from './opacity.js';
 import {validClipMotion} from './clip-motion.js';
 import {validSourceCrop} from './source-crop.js';
 import {validLutSettings} from './color-luts.js';
+import {validExtraMasks} from './multi-mask.js';
 export {canvases} from './canvas-formats.js';
 // Shared timeline calculations for the editor and local service.
 export const looks = {
@@ -38,12 +39,13 @@ export const clipDefaults = c => ({
   clipMotion:c.clipMotion??null,
   maskType:c.maskType ?? 'none',maskX:c.maskX ?? 50,maskY:c.maskY ?? 50,
   maskWidth:c.maskWidth ?? 80,maskHeight:c.maskHeight ?? 80,maskFeather:c.maskFeather ?? 0,maskPoints:c.maskPoints ?? defaultPolygon(),speedCurve:c.speedCurve ?? null,
-  maskBezier:c.maskBezier??defaultBezier(),maskKeyframes:c.maskKeyframes??[],maskInverted:c.maskInverted??false,maskBoundsKeys:c.maskBoundsKeys??[],
+  maskBezier:c.maskBezier??defaultBezier(),maskKeyframes:c.maskKeyframes??[],maskInverted:c.maskInverted??false,maskBoundsKeys:c.maskBoundsKeys??[],extraMasks:c.extraMasks??[],
   brightness:c.brightness ?? 0,contrast:c.contrast ?? 100,saturation:c.saturation ?? 100,transitionType:c.transitionType ?? 'dissolve',
   flipX:c.flipX ?? false,flipY:c.flipY ?? false,rotation:c.rotation ?? 0,gainDb:c.gainDb ?? 0,cropX:c.cropX ?? 50,cropY:c.cropY ?? 50,blendMode:c.blendMode??'normal',colorCurves:c.colorCurves??null,hsl:c.hsl??null,
   layerEffects:c.layerEffects??defaultLayerEffects(),layerEffectKeys:c.layerEffectKeys??[],audioMix:c.audioMix??defaultAudioMix(),audioMixKeys:c.audioMixKeys??[]
 });
 export function validSettings(s, len) {
+  if(!validExtraMasks(s.extraMasks)||s.extraMasks?.length&&s.maskType==='none')return false;
   if(!validLutSettings(s.lutId,s.lutStrength))return false;
   if(!validSourceCrop(s.sourceCrop))return false;
   return Number.isInteger(s.speedPct)&&s.speedPct>=25&&s.speedPct<=400&&

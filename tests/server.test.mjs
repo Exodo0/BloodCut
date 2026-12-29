@@ -2646,3 +2646,39 @@ test('Las miniaturas de línea de tiempo muestran el tiempo solicitado y reutili
     assert.equal((await fetch(url(1000))).status,400);
   }finally{await cleanup(s,dir);}
 });
+
+test('Las máscaras combinadas se exportan con huecos y límites animados',{timeout:120000},async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-multi-mask-'));let s;
+  try {
+    const ff=process.env.FFMPEG||'ffmpeg';s=await startServer(dir);
+    const cmd=async c=>{const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
+    await cmd({type:'setCanvas',canvas:'custom',canvasSize:{width:320,height:180}});
+    const state=await cmd({type:'addTrack',kind:'video',name:'Máscara'}),top=state.tracks.at(-1).id;
+    const media=[];
+    for(const color of ['blue','lime']) {
+      const file=path.join(dir,color+'.mp4');
+      await exec(ff,['-v','error','-f','lavfi','-i','color='+color+':s=320x180:r=24:d=1','-c:v','libx264','-pix_fmt','yuv420p',file]);
+      const r=await fetch(s.url+'/api/import?name='+color+'.mp4',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(file)});
+      assert.equal(r.status,200);media.push(await r.json());
+    }
+    await cmd({type:'addClip',clip:{id:'bg',mediaId:media[0].id,trackId:'video-1',startMs:0,inMs:0,outMs:1000}});
+    const hole={type:'ellipse',operation:'subtract',x:50,y:50,width:30,height:40,feather:0,inverted:false};
+    await cmd({type:'addClip',clip:{id:'fg',mediaId:media[1].id,trackId:top,startMs:0,inMs:0,outMs:1000,
+      maskType:'rectangle',maskWidth:90,maskHeight:90,extraMasks:[hole]}});
+    assert.equal((await request(s,'/api/command',{type:'setClipSettings',clipId:'fg',settings:{extraMasks:[{...hole,width:0}]}})).status,400);
+    const render=async()=>{
+      const start=await request(s,'/api/export',{resolution:720,fps:24,quality:'small'});assert.equal(start.status,200);
+      let job;for(let i=0;i<1000;i++){job=(await request(s,'/api/jobs/'+start.value.id)).value;if(job.status!=='running')break;await delay(100);}
+      assert.equal(job.status,'complete',job.error);
+      const out=path.join(dir,'out.mp4');await fs.writeFile(out,Buffer.from(await (await fetch(s.url+job.download)).arrayBuffer()));return out;
+    };
+    const pixel=async(file,x,y,t=0)=>(await exec(ff,['-v','error','-ss',String(t),'-i',file,'-vf',`scale=320:180,crop=2:2:${x}:${y},format=rgb24`,'-frames:v','1','-f','rawvideo','pipe:1'],{encoding:'buffer'})).stdout;
+    let out=await render();const center=await pixel(out,160,90),side=await pixel(out,80,90);
+    assert.ok(center[2]>150&&center[1]<80,'El hueco revela el fondo azul');
+    assert.ok(side[1]>150&&side[2]<80,'La zona restante conserva el verde');
+    await cmd({type:'setClipSettings',clipId:'fg',settings:{maskBoundsKeys:[
+      {timeMs:0,x:25,y:50,width:45,height:80,feather:0},{timeMs:1000,x:75,y:50,width:45,height:80,feather:0}]}});
+    out=await render();const early=await pixel(out,50,90,.04),late=await pixel(out,50,90,.92),right=await pixel(out,260,90,.92);
+    assert.ok(early[1]>150&&late[2]>150&&right[1]>150,'La máscara principal animada conserva su movimiento');
+  }finally{await cleanup(s,dir);}
+});

@@ -264,6 +264,7 @@
           <button type="button" id="mask-bounds-open" hidden>Animar posición y tamaño</button>
           <label id="mask-feather-label">Suavizado (%)<input id="mask-feather" type="number" min="0" max="100" value="0" required></label>
           <label><input id="mask-inverted" type="checkbox"> Invertir máscara</label>
+          <button type="button" id="multi-mask-open" disabled>Máscaras adicionales (0)</button>
         </details>
         <button type="submit">Aplicar efectos</button>
       </form>
@@ -1025,5 +1026,15 @@
     <div class="dialog-actions"><button id="compound-close" type="button">Cancelar</button><button id="compound-create" type="submit" class="primary">Crear compuesto</button></div>
   </form>
 </dialog>
+  <dialog id="multi-mask-dialog" class="editor-dialog">
+    <form id="multi-mask-form">
+      <h2>Máscaras adicionales</h2>
+      <p>Las operaciones se aplican en orden sobre la máscara principal.</p>
+      <div id="multi-mask-rows" class="multi-mask-rows"></div>
+      <button type="button" id="multi-mask-add">Añadir máscara</button>
+      <p id="multi-mask-status" role="status"></p>
+      <div class="dialog-actions"><button type="button" id="multi-mask-close">Cancelar</button><button type="submit">Guardar máscaras</button></div>
+    </form>
+  </dialog>
 </body>
 </html>

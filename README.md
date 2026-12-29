@@ -4,7 +4,7 @@
   <img src="assets/blood-moon-hero.png" alt="Luna de sangre atravesada por un corte diagonal luminoso" width="900">
 </p>
 
-Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.67 incorpora clips compuestos editables y anidados.
+Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.68 incorpora máscaras combinadas y clips compuestos editables.
 
 ## Funciones
 
@@ -167,6 +167,8 @@ En el inspector, abre **Corrección de color → Color selectivo HSL**. Los camb
 En **Máscara**, elige **Bézier animable** y abre el editor. Selecciona un punto para crear o arrastrar sus tangentes. Añade claves en distintos tiempos y ajusta su contorno, suavizado e interpolación. Dividir o quitar puntos modifica la topología de todas las claves. Codex puede usar `maskBezier` y `maskKeyframes` mediante `clip_settings`. La exportación genera las máscaras animadas localmente.
 
 Para rectángulos y elipses, abre **Animar posición y tamaño** y añade claves de centro, dimensiones y suavizado. **Invertir máscara** revela la zona exterior de cualquier forma. Codex puede usar `maskBoundsKeys` y `maskInverted` mediante `clip_settings`.
+
+Para crear huecos o combinar zonas, aplica primero una máscara principal y abre **Máscaras adicionales**. Añade hasta tres rectángulos o elipses y elige restar, intersecar o añadir en orden. Cada forma tiene medidas, suavizado e inversión propios. La máscara principal puede estar animada. Codex puede editar la lista `extraMasks` mediante `clip_settings`.
 
 En títulos y subtítulos, selecciona **Entrada y salida independientes** para configurar dirección, escala, duración e interpolación de cada fase. Elige un preajuste de impulso, rebote, zoom o deslizamiento y pulsa **Aplicar preajuste**. Las operaciones de dividir, mover y duplicar conservan el intervalo de animación. Codex puede enviar `motion` mediante `title_add`, `title_update`, `caption_add` y `caption_update`. Los tipos de fase incluyen `pop`, `zoom` y `bounce`.
 

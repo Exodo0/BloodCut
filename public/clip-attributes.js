@@ -7,7 +7,7 @@ export const attributeGroups={
   opacity:{label:'Opacidad',kind:'video',fields:['opacityPct','opacityKeyframes']},
   motion:{label:'Animación de entrada y salida',kind:'video',fields:['clipMotion']},
   effects:{label:'Efectos y mezcla',kind:'video',fields:['blendMode','keyColor','keyCustomColor','keySimilarity','keyBlend','keySpill','layerEffects','layerEffectKeys']},
-  mask:{label:'Máscara',kind:'video',fields:['maskType','maskX','maskY','maskWidth','maskHeight','maskFeather','maskInverted','maskPoints','maskBezier','maskKeyframes','maskBoundsKeys']},
+  mask:{label:'Máscara',kind:'video',fields:['maskType','maskX','maskY','maskWidth','maskHeight','maskFeather','maskInverted','maskPoints','maskBezier','maskKeyframes','maskBoundsKeys','extraMasks']},
   canvas:{label:'Fondo del lienzo',kind:'video',fields:['canvasBackground']},
   audio:{label:'Audio y mezcla',kind:'audio',fields:['volumePct','gainDb','muted','audioMix','audioMixKeys','volumeKeyframes']},
   fades:{label:'Fundidos y transición',kind:'any',fields:['fadeInMs','fadeOutMs','audioTailMs','transitionType','audioFadeInCurve','audioFadeOutCurve']}
@@ -33,7 +33,8 @@ export function validClipboard(c) {
     c.kinds.some(k=>!['video','audio'].includes(k))||new Set(c.kinds).size!==c.kinds.length||!c.groups||typeof c.groups!=='object'||Array.isArray(c.groups))return false;
   const allowed=availableGroups(c.kinds);
   return Object.keys(c.groups).every(name=>allowed.includes(name)&&c.groups[name]&&typeof c.groups[name]==='object'&&!Array.isArray(c.groups[name])&&
-    Object.keys(c.groups[name]).length===attributeGroups[name].fields.length&&attributeGroups[name].fields.every(k=>Object.hasOwn(c.groups[name],k)));
+    Object.keys(c.groups[name]).length===attributeGroups[name].fields.length-(name==='mask'&&!Object.hasOwn(c.groups[name],'extraMasks')?1:0)&&
+    attributeGroups[name].fields.every(k=>Object.hasOwn(c.groups[name],k)||(name==='mask'&&k==='extraMasks')));
 }
 export function pasteAttributes(clip,kinds,clipboard,selectedGroups) {
   if(!validClipboard(clipboard)||!Array.isArray(selectedGroups)||!selectedGroups.length||new Set(selectedGroups).size!==selectedGroups.length||
@@ -44,7 +45,7 @@ export function pasteAttributes(clip,kinds,clipboard,selectedGroups) {
     const group=attributeGroups[name];if(group.kind!=='any'&&!kinds.includes(group.kind))continue;
     count++;
     for(const field of group.fields) {
-      let value=structuredClone(clipboard.groups[name][field]);
+      let value=structuredClone(clipboard.groups[name][field]??(field==='extraMasks'?[]:null));
       if(timed.has(field)) {
         if(!Array.isArray(value)||value.length>100||value.some(k=>!k||!Number.isSafeInteger(k.timeMs)||k.timeMs<0||k.timeMs>clipboard.durationMs))throw Error('Claves de atributos inválidas');
         value=[...new Map(value.map(k=>{const timeMs=Math.max(0,Math.min(len,Math.round(k.timeMs*ratio)));return [timeMs,{...k,timeMs}];})).values()].sort((a,b)=>a.timeMs-b.timeMs);
