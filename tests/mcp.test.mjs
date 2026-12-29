@@ -96,6 +96,13 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     const opacity=await rpc('tools/call',{name:'clip_settings',arguments:{clipId:clip.id,settings:{opacityPct:75,opacityKeyframes:[{timeMs:0,opacityPct:25},{timeMs:400,opacityPct:100,easing:'easeIn'}]}}});
     assert.ok(!opacity.result.isError,JSON.stringify(opacity));
     assert.equal(JSON.parse(opacity.result.content[0].text).clips.find(c=>c.id===clip.id).opacityPct,75);
+    const capture=await rpc('tools/call',{name:'clips_copy',arguments:{clipIds:[clip.id],anchorId:clip.id}});
+    assert.ok(!capture.result.isError,JSON.stringify(capture));
+    const clipboardId=JSON.parse(capture.result.content[0].text).id;
+    const copyGroup=await rpc('tools/call',{name:'clips_paste',arguments:{clipboardId,startMs:1000}});
+    assert.ok(!copyGroup.result.isError,JSON.stringify(copyGroup));
+    assert.equal(JSON.parse(copyGroup.result.content[0].text).clips.length,2);
+    await rpc('tools/call',{name:'project_undo',arguments:{}});
     assert.ok(list.result.tools.some(t=>t.name==='clip_attributes_paste'));
     const duplicate=await rpc('tools/call',{name:'clip_duplicate',arguments:{clipId:clip.id}});
     assert.ok(!duplicate.result.isError,JSON.stringify(duplicate));

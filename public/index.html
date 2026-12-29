@@ -335,6 +335,10 @@
       <button id="split">Dividir</button>
       <button id="delete">Eliminar</button>
       <button id="duplicate">Duplicar</button>
+      <button id="clips-cut" title="Cortar clips seleccionados">Cortar clips</button>
+      <button id="clips-copy" title="Copiar clips seleccionados">Copiar clips</button>
+      <button id="clips-paste" title="Pegar clips en el cursor, en sus pistas originales">Pegar clips</button>
+      <button id="clips-paste-options" title="Elegir pista y tiempo de destino">Destino de pegado</button>
       <button id="attributes-copy" title="Copiar atributos del clip activo">Copiar atributos</button>
       <button id="attributes-paste" title="Pegar atributos en la selección">Pegar atributos</button>
         <button id="link-clips" title="Vincular clips alineados de pistas distintas">Vincular</button>
@@ -363,6 +367,16 @@
   </section>
   <footer class="statusbar"><span id="status" role="status" aria-live="polite">Iniciando BloodCut…</span><span id="processing-status"></span><button id="processing-cancel" hidden>Cancelar proceso</button></footer>
 </main>
+<dialog id="clips-paste-dialog" aria-labelledby="clips-paste-heading">
+  <h2 id="clips-paste-heading" class="panel-title">Destino de pegado</h2>
+  <p class="muted">El clip de referencia se coloca en la pista y el tiempo elegidos. Los demás conservan sus distancias.</p>
+  <form id="clips-paste-form" class="inspector-fields">
+    <label>Pista de referencia<select id="clips-paste-track" required></select></label>
+    <label>Tiempo (s)<input id="clips-paste-time" type="number" min="0" step=".001" required></label>
+    <p id="clips-paste-status" class="muted" role="status"></p>
+    <div class="dialog-actions"><button id="clips-paste-close" type="button">Cancelar</button><button class="primary" type="submit">Pegar</button></div>
+  </form>
+</dialog>
 <dialog id="attributes-dialog" aria-labelledby="attributes-heading">
   <h2 id="attributes-heading" class="panel-title">Pegar atributos</h2>
   <p id="attributes-description" class="muted"></p>

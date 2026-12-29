@@ -145,6 +145,8 @@ const tools=[
     }}]}
   },additionalProperties:false},...rev},['clipId','settings'])],
   ['clip_duplicate','Duplicar un clip al final de su posición actual',schema({clipId:str,startMs:num,...rev},['clipId'])],
+  ['clips_copy','Copiar una selección de clips y sus vínculos al portapapeles temporal',schema({clipIds:{type:'array',items:str,minItems:1,maxItems:100},anchorId:str,...rev},['clipIds','anchorId'])],
+  ['clips_paste','Pegar la selección copiada en el tiempo indicado, con pistas de origen o desplazadas desde el ancla',schema({clipboardId:str,startMs:num,trackId:str,...rev},['clipboardId','startMs'])],
   ['clip_freeze','Insertar un fotograma congelado y desplazar la pista',schema({clipId:str,atMs:num,durationMs:num,...rev},['clipId','atMs','durationMs'])],
   ['clip_stabilize','Analizar y estabilizar un video localmente',schema({clipId:str,strength:{type:'string',enum:['low','medium','high']}},['clipId'])],
   ['background_remove','Quitar el fondo de una imagen o video localmente. Devuelve un trabajo consultable con job_status.',schema({clipId:str},['clipId'])],
@@ -219,6 +221,8 @@ async function call(name,a={}) {
   if(name==='audio_detach')return api('/api/command','POST',{type:'detachAudio',...a});
   if(name==='audio_duck')return api('/api/duck','POST',a);
   if(name==='audio_crossfade')return api('/api/command','POST',{type:'audioCrossfade',...a});
+  if(name==='clips_copy')return api('/api/clipboard','POST',a);
+  if(name==='clips_paste')return api('/api/command','POST',{type:'pasteClips',...a});
   if(name==='source_range_set')return api('/api/command','POST',{type:'setSourceRange',...a});
   if(name==='clip_reframe')return api('/api/reframe','POST',a);
   if(name==='subject_track')return api('/api/track-subject','POST',a);

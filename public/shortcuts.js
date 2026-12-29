@@ -1,6 +1,7 @@
 export const shortcutActions=[
   ['play','Reproducir o pausar','Space'],['split','Dividir','KeyS'],['marker-add','Añadir marcador','KeyM'],
   ['delete','Eliminar selección','Delete'],['duplicate','Duplicar','Mod+KeyD'],['select-all','Seleccionar todo','Mod+KeyA'],
+  ['clips-cut','Cortar clips','Mod+KeyX'],['clips-copy','Copiar clips','Mod+KeyC'],['clips-paste','Pegar clips','Mod+KeyV'],
   ['attributes-copy','Copiar atributos','Mod+Alt+KeyC'],['attributes-paste','Pegar atributos','Mod+Alt+KeyV'],
   ['range-mark-in','Marcar entrada del rango','KeyI'],['range-mark-out','Marcar salida del rango','KeyO'],
   ['link-clips','Vincular clips','Alt+KeyL'],['unlink-clips','Desvincular clips','Alt+Shift+KeyL'],

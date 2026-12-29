@@ -1764,6 +1764,34 @@ test('La automatización de panorama y EQ se exporta y conserva al dividir', {ti
   } finally {await cleanup(s,dir);}
 });
 
+test('Portapapeles conserva grupos vinculados tras cortar y pegar con un solo historial', {timeout:120000,skip:!fsSync.existsSync(engine)},async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-clipboard-'));let s;
+  try {
+    const file=path.join(dir,'av.mp4');
+    await exec(process.env.FFMPEG||'ffmpeg',['-v','error','-f','lavfi','-i','color=red:s=160x90:r=24:d=2','-f','lavfi','-i','sine=frequency=440:duration=2','-c:v','libx264','-preset','ultrafast','-c:a','aac','-shortest',file]);
+    s=await startServer(dir);
+    const upload=await fetch(s.url+'/api/import?name=av.mp4',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(file)});
+    assert.equal(upload.status,200);const m=await upload.json();
+    const cmd=async c=>{const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
+    for(const [id,trackId,startMs] of [['v','video-1',0],['a','audio-1',0],['v2','video-1',700]])
+      await cmd({type:'addClip',clip:{id,mediaId:m.id,trackId,startMs,inMs:0,outMs:500}});
+    await cmd({type:'linkClips',clipIds:['v','a']});
+    const copied=await request(s,'/api/clipboard',{clipIds:['v','v2'],anchorId:'v'});
+    assert.equal(copied.status,200);assert.equal(copied.value.clipIds.length,3);
+    const clipboardId=copied.value.id;
+    const overlap=await request(s,'/api/command',{type:'pasteClips',clipboardId,startMs:100});assert.equal(overlap.status,400);
+    await cmd({type:'deleteGroup',clipIds:copied.value.clipIds});
+    const pasted=await cmd({type:'pasteClips',clipboardId,startMs:200,newIds:['V','A','V2']});
+    assert.equal(pasted.clips.length,3);
+    const v=pasted.clips.find(c=>c.id==='V'),a=pasted.clips.find(c=>c.id==='A'),v2=pasted.clips.find(c=>c.id==='V2');
+    assert.equal(v.startMs,200);assert.equal(v2.startMs,900);assert.ok(v.linkId);assert.equal(v.linkId,a.linkId);
+    const undone=await cmd({type:'undo'});assert.equal(undone.clips.length,0);
+    const redone=await cmd({type:'redo'});assert.equal(redone.clips.length,3);
+    assert.equal((await request(s,'/api/command',{type:'pasteClips',clipboardId:'missing',startMs:0})).status,400);
+    assert.equal((await request(s,'/api/clipboard',{clipIds:['missing'],anchorId:'missing'})).status,400);
+  } finally {await cleanup(s,dir);}
+});
+
 test('Clave personalizada y limpieza de derrame se exportan', {timeout:120000,skip:!fsSync.existsSync(engine)},async()=>{
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-key-'));let s;
   try {

@@ -182,6 +182,18 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:120000,skip:
       const detachedRevision=await evaluate("document.getElementById('revision').textContent");
       await evaluate("document.getElementById('undo').click();true");
       await waitFor(()=>evaluate("document.getElementById('revision').textContent !== "+JSON.stringify(detachedRevision)+" && document.querySelectorAll('#tracks .clip').length===1"));
+      await evaluate("document.querySelector('#tracks .clip').click();document.getElementById('clips-copy').click();true");
+      await waitFor(()=>evaluate("!document.getElementById('clips-paste').disabled"));
+      await evaluate("document.getElementById('seek').value=document.getElementById('seek').max;document.getElementById('seek').dispatchEvent(new Event('input'));document.getElementById('clips-paste').click();true");
+      await waitFor(()=>evaluate("document.querySelectorAll('#tracks .clip').length===2"));
+      await evaluate("document.getElementById('undo').click();true");
+      await waitFor(()=>evaluate("document.querySelectorAll('#tracks .clip').length===1"));
+      await evaluate("document.getElementById('clips-paste-options').click();true");
+      assert.equal(await evaluate("document.getElementById('clips-paste-dialog').open"),true);
+      await evaluate("document.getElementById('clips-paste-form').requestSubmit();true");
+      await waitFor(()=>evaluate("document.querySelectorAll('#tracks .clip').length===2 && !document.getElementById('clips-paste-dialog').open"));
+      await evaluate("document.getElementById('undo').click();true");
+      await waitFor(()=>evaluate("document.querySelectorAll('#tracks .clip').length===1"));
       await send('Page.setDownloadBehavior',{behavior:'allow',downloadPath:dir});
       await evaluate("document.getElementById('save-project').click();true");
       const bundle=path.join(dir,'BloodCut.bloodcut');

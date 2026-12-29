@@ -32,6 +32,7 @@ import {streamProjectBundle,receiveProjectBundle,importProjectBundle} from './pr
 import {renderBackground} from './background-removal.mjs';
 import {audioMixFilters} from './public/audio-mix.js';
 import {keyHex,spillFilter} from './public/chroma-key.js';
+import {planClipPaste} from './public/timeline-clipboard.js';
 import {sliceAudioMixKeys,validAudioMixKeys,audioMixCommands} from './public/audio-automation.js';
 import {rippleAfterRemoval,removedIntervals} from './public/ripple.js';
 import {magneticPlace,magneticTrim,packTracks,trackBlocks,shiftLinked,planMagneticCuts,canMagneticSplit} from './public/magnetic.js';
@@ -75,6 +76,7 @@ await fsp.mkdir(mediaDir,{recursive:true});
 let project;
 try { project = JSON.parse(await fsp.readFile(projectFile,'utf8')); } catch(e) { if(e.code!=='ENOENT') throw e; project=initial(); }
 const history=[], future=[];
+const clipboards=new Map();
 function validFrames(frames,limit=Number.MAX_SAFE_INTEGER) {
   return Array.isArray(frames)&&frames.length<=100&&frames.every(k=>k&&Number.isSafeInteger(k.timeMs)&&k.timeMs>=0&&k.timeMs<=limit&&
     Number.isFinite(k.scale)&&k.scale>=0.1&&k.scale<=4&&Number.isFinite(k.x)&&Math.abs(k.x)<=2&&Number.isFinite(k.y)&&Math.abs(k.y)<=2&&
@@ -184,6 +186,18 @@ function validateAdjustments(p) {
 function linkedClips(input,ids) {
   const selected=new Set(ids),links=new Set(input.clips.filter(c=>selected.has(c.id)&&c.linkId).map(c=>c.linkId));
   return input.clips.filter(c=>selected.has(c.id)||links.has(c.linkId));
+}
+function captureClips({clipIds,anchorId,expectedRevision}) {
+  if(expectedRevision!=null&&expectedRevision!==project.revision)throw Error('Conflicto de revisión. Recarga el proyecto.');
+  if(!Array.isArray(clipIds)||!clipIds.length||clipIds.length>100||new Set(clipIds).size!==clipIds.length||
+    !clipIds.includes(anchorId)||clipIds.some(id=>!project.clips.some(c=>c.id===id)))throw Error('Selección inválida');
+  const clips=linkedClips(project,clipIds);
+  if(clips.length>100)throw Error('La selección supera 100 clips');
+  const id=randomUUID();clipboards.set(id,structuredClone({clips,anchorId}));
+  if(clipboards.size>20)clipboards.delete(clipboards.keys().next().value);
+  const anchor=clips.find(c=>c.id===anchorId);
+  return {id,clipIds:clips.map(c=>c.id),anchorId,anchorTrackId:anchor.trackId,
+    anchorKind:project.tracks.find(t=>t.id===anchor.trackId).kind};
 }
 function validateClipLinks(input) {
   const groups=new Map();
@@ -332,6 +346,21 @@ async function command(c) {
     if(c.type==='setWorkRange') {
       if(c.range!=null&&!validWorkRange(c.range,timelineExtent(project)))throw Error('Rango de trabajo inválido');
       return save({...project,revision:project.revision+1,workRange:c.range?{startMs:c.range.startMs,endMs:c.range.endMs}:null});
+    }
+    if(c.type==='pasteClips') {
+      const snapshot=clipboards.get(c.clipboardId);if(!snapshot)throw Error('El portapapeles ya no está disponible');
+      const copies=planClipPaste(project,snapshot,c,randomUUID);
+      for(const clip of copies) {
+        const medium=project.media.find(m=>m.id===clip.mediaId),track=project.tracks.find(t=>t.id===clip.trackId);
+        if(!medium||!track||(track.kind==='video'?!medium.hasVideo:!medium.hasAudio)||clip.outMs>medium.durationMs||
+          !validSettings(clipDefaults(clip),duration(clip)))throw Error('El medio o los ajustes del clip ya no son válidos');
+        if(!track.magnetic&&project.clips.some(x=>x.trackId===track.id&&x.startMs<clip.startMs+duration(clip)&&x.startMs+duration(x)>clip.startMs))
+          throw Error('El destino está ocupado. Elige un espacio libre o una pista magnética.');
+      }
+      let next=project;
+      for(const clip of copies)next=await runEngine({type:'addClip',clip},next);
+      next=await placeMagneticGroup(project,next,copies.map(x=>x.id),copies[snapshot.clips.findIndex(x=>x.id===snapshot.anchorId)].id);
+      return save({...next,revision:project.revision+1});
     }
     if(['textTiming','splitText','duplicateText'].includes(c.type)) {
       if(!['title','caption'].includes(c.kind))throw Error('Tipo de texto inválido');
@@ -511,7 +540,7 @@ async function command(c) {
         (p.titles!=null&&(!Array.isArray(p.titles)||p.titles.some(t=>typeof t.id!=='string'||!validTitle(t))))||
         (p.markers!=null&&(!Array.isArray(p.markers)||p.markers.some(m=>!m||typeof m.id!=='string'||!Number.isSafeInteger(m.timeMs)||m.timeMs<0||typeof m.label!=='string'||m.label.length>80)))||
         p.captions.some(x=>!x||typeof x.text!=='string'||!validTypography(x.typography)||!validTitleMotion(x.motion)||!validMotionRange(x.motionRange,x)||!Number.isSafeInteger(x.startMs)||!Number.isSafeInteger(x.endMs)||x.startMs<0||x.endMs<=x.startMs))throw Error('Estructura de proyecto inválida');
-      return save({...p,media,revision:project.revision+1},true,true);
+      const opened=await save({...p,media,revision:project.revision+1},true,true);clipboards.clear();return opened;
     }
     if(c.type==='addTrack') {
       if(!['video','audio'].includes(c.kind)) throw Error('Tipo de pista inválido');
@@ -1679,6 +1708,7 @@ const server=http.createServer(async(req,res)=>{
     const bundleDownload=p==='/api/project/bundle'&&req.method==='GET'&&u.searchParams.get('key')===token;
     if(p.startsWith('/api/') && req.headers['x-bloodcut-token']!==token && !bundleDownload && !p.startsWith('/api/media/') && !p.startsWith('/api/proxy-media/') && !p.startsWith('/api/thumbnail/') && !p.startsWith('/api/export/')) return json(res,403,{error:'Acceso denegado'});
     if(p==='/api/state'&&req.method==='GET') return json(res,200,project);
+    if(p==='/api/clipboard'&&req.method==='POST') {const b=await body(req);return json(res,200,await serial(()=>captureClips(b)));}
     if(p==='/api/stickers'&&req.method==='GET') return json(res,200,stickers);
     if(p==='/api/proxies'&&req.method==='GET')return json(res,200,await proxies.list(u.searchParams.get('profile')??540));
     if(p==='/api/proxies'&&req.method==='POST'){const b=await body(req);return json(res,200,await proxies.enqueue(b.mediaIds,b.profile??540));}

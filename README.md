@@ -1,11 +1,12 @@
 # BloodCut
 
-Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.39 incorpora selección de color con cuentagotas y limpieza de derrame.
+Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.40 incorpora un portapapeles de clips vinculados.
 
 ## Funciones
 
 - Importar video, audio e imágenes PNG, JPEG y WebP. La biblioteca genera miniaturas y la línea de tiempo muestra formas de onda.
 - Mover, recortar, dividir, duplicar y eliminar clips. Seleccionar y mover o eliminar grupos, bloquear pistas, cerrar huecos, ajustar a bordes, ampliar la línea de tiempo y deshacer o rehacer cambios.
+- Cortar, copiar y pegar selecciones de clips con sus vínculos y distancias. Elegir el tiempo y la pista de destino, o pegar en el cursor sobre las pistas originales.
 - Mover grupos entre pistas magnéticas conservando sus distancias y vínculos. Cuando los cortes no coinciden, el editor divide los clips de destino necesarios. Si un corte atravesaría un fundido, el editor solicita otro punto de inserción.
 - Copiar atributos de un clip y pegarlos por categorías en varios clips compatibles. Las claves se adaptan a la duración de cada destino.
 - Combinar pistas de video y audio, silenciar u ocultar pistas y aplicar disoluciones, barridos, deslizamientos, zoom, iris, aperturas centrales, giro y pasos a negro o blanco entre clips consecutivos. La transición desplaza los clips posteriores de esa pista.
@@ -53,6 +54,8 @@ La transcripción automática local queda para una fase posterior. El reencuadre
 **Trasladar un proyecto.** Pulsa **Guardar** y copia el archivo `.bloodcut` al otro equipo. En BloodCut, pulsa **Abrir** y elige el paquete. Los medios se copian a la biblioteca del equipo de destino y conservan sus identificadores de edición. El paquete incluye toda la biblioteca del proyecto, aunque haya archivos sin usar. La apertura sustituye el proyecto activo y se puede deshacer. Los proxies se regeneran localmente. El límite del paquete es 32 GiB de medios y 10 000 archivos.
 
 ## Flujo de edición
+
+Selecciona clips y usa Ctrl+X, Ctrl+C o Ctrl+V para cortar, copiar o pegar. **Destino de pegado** permite elegir otra pista compatible y un tiempo preciso. En pistas no magnéticas el destino debe estar libre. El portapapeles dura mientras el servidor está abierto y se vacía al abrir otro proyecto. Codex puede usar `clips_copy` y `clips_paste`.
 
 Selecciona un video y pulsa **Separar audio del video**. BloodCut silencia el sonido del clip de video y coloca una copia editable de su audio en una pista libre. Si hace falta, crea una pista nueva. La separación se puede deshacer. Ambos clips quedan vinculados. Pulsa **Desvincular** para editarlos por separado. Codex puede realizar la operación con `audio_detach` y la opción `link: true`.
 
