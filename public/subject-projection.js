@@ -1,14 +1,8 @@
 import {duration,cropAt} from './editing.js';
 import {timeToSource,sourceToTime} from './retiming.js';
-import {interpolationFactor} from './interpolation.js';
 import {transitionMotion} from './transitions.js';
+import {sampleTransform} from './visual-transform.js';
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
-function transformAt(c,t) {
-  const keys=c.keyframes||[];if(!keys.length)return {scale:1,x:0,y:0};
-  const a=keys.filter(k=>k.timeMs<=t).at(-1)||keys[0],b=keys.find(k=>k.timeMs>t)||a;
-  const f=a.timeMs===b.timeMs?0:interpolationFactor(a,(t-a.timeMs)/(b.timeMs-a.timeMs));
-  return {scale:a.scale+(b.scale-a.scale)*f,x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f};
-}
 function subjectAt(frames,ms) {
   const a=frames.filter(k=>k.sourceMs<=ms).at(-1)||frames[0],b=frames.find(k=>k.sourceMs>ms)||a;
   const f=a.sourceMs===b.sourceMs?0:clamp((ms-a.sourceMs)/(b.sourceMs-a.sourceMs),0,1);
@@ -21,8 +15,8 @@ export function subjectPosition(source,medium,canvas,elapsed) {
   const crop=cropAt(source,elapsed),cx=cover?crop.x/100:.5,cy=cover?crop.y/100:.5;
   let x=((1-w)*cx+p.x/1000*w-.5)*(source.flipX?-1:1)*canvas.width;
   let y=((1-h)*cy+p.y/1000*h-.5)*(source.flipY?-1:1)*canvas.height;
-  const angle=(source.rotation||0)*Math.PI/180,rx=x*Math.cos(angle)-y*Math.sin(angle),ry=x*Math.sin(angle)+y*Math.cos(angle);
-  const tr=transformAt(source,elapsed),motion=transitionMotion(source,elapsed);
+  const tr=sampleTransform(source.keyframes,elapsed,source.rotation||0),motion=transitionMotion(source,elapsed);
+  const angle=(tr.rotation+motion.rotation)*Math.PI/180,rx=x*Math.cos(angle)-y*Math.sin(angle),ry=x*Math.sin(angle)+y*Math.cos(angle);
   return {x:rx/canvas.width*tr.scale*motion.scale+tr.x+motion.x,y:ry/canvas.height*tr.scale*motion.scale+tr.y+motion.y};
 }
 export function subjectOverlayFrames(source,overlay,medium,canvas,offsetX=0,offsetY=0) {
@@ -34,7 +28,7 @@ export function subjectOverlayFrames(source,overlay,medium,canvas,offsetX=0,offs
   for(const f of overlay.keyframes||[])if(f.timeMs>0&&f.timeMs<len)times.add(f.timeMs);
   const sorted=[...times].sort((a,b)=>a-b),reduced=sorted.length<=100?sorted:Array.from({length:100},(_,i)=>sorted[Math.round(i*(sorted.length-1)/99)]);
   return reduced.map(timeMs=>{
-    const p=subjectPosition(source,medium,canvas,shift+timeMs),scale=transformAt(overlay,timeMs).scale;
-    return {timeMs,scale,x:p.x+offsetX,y:p.y+offsetY};
+    const p=subjectPosition(source,medium,canvas,shift+timeMs),tr=sampleTransform(overlay.keyframes,timeMs,overlay.rotation||0);
+    return {timeMs,scale:tr.scale,x:p.x+offsetX,y:p.y+offsetY,...(overlay.keyframes?.some(k=>k.rotation!=null)?{rotation:tr.rotation}:{})};
   });
 }

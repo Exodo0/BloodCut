@@ -12,6 +12,7 @@ import {canvases,speed,duration,clipDefaults,validSettings,colorFilters,volumeAt
 import {maskFilter,wipeFilter,rasterizePolygon} from './public/masks.js';
 import {sourceToTime,timeToSource,sliceCurve,validCurve,ptsExpression} from './public/retiming.js';
 import {titleMotionExpr} from './public/title-motion.js';
+import {sampleTransform} from './public/visual-transform.js';
 import {validTypography,validTitleColor,titleFfmpegColor,typographyFontFile,typographyFilters,defaultTypography} from './public/typography.js';
 import {duckEnvelope} from './public/ducking.js';
 import {easings,interpolationFactor,interpolationExpression} from './public/interpolation.js';
@@ -52,22 +53,22 @@ const history=[], future=[];
 function validFrames(frames,limit=Number.MAX_SAFE_INTEGER) {
   return Array.isArray(frames)&&frames.length<=100&&frames.every(k=>k&&Number.isSafeInteger(k.timeMs)&&k.timeMs>=0&&k.timeMs<=limit&&
     Number.isFinite(k.scale)&&k.scale>=0.1&&k.scale<=4&&Number.isFinite(k.x)&&Math.abs(k.x)<=2&&Number.isFinite(k.y)&&Math.abs(k.y)<=2&&
+    (k.rotation==null||(Number.isFinite(k.rotation)&&Math.abs(k.rotation)<=3600))&&
     (k.easing==null||easings.includes(k.easing))&&((k.easeFrom==null&&k.easeTo==null)||(Number.isFinite(k.easeFrom)&&Number.isFinite(k.easeTo)&&k.easeFrom>=0&&k.easeTo<=1&&k.easeFrom<k.easeTo)))&&
     new Set(frames.map(k=>k.timeMs)).size===frames.length;
 }
-function sampleFrame(frames,time) {
-  const sorted=[...frames].sort((a,b)=>a.timeMs-b.timeMs);
-  const a=sorted.filter(k=>k.timeMs<=time).at(-1)||sorted[0],b=sorted.find(k=>k.timeMs>time)||a;
-  if(!a)return null;
-  const f=a.timeMs===b.timeMs?0:interpolationFactor(a,(time-a.timeMs)/(b.timeMs-a.timeMs));
-  return {timeMs:time,scale:a.scale+(b.scale-a.scale)*f,x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f};
+function sampleFrame(frames,time,rotation=0) {
+  if(!frames.length)return null;
+  const v=sampleTransform(frames,time,rotation);
+  if(!frames.some(k=>k.rotation!=null))delete v.rotation;
+  return v;
 }
-function sliceFrames(frames,from,to) {
+function sliceFrames(frames,from,to,rotation=0) {
   if(!frames?.length)return undefined;
   const sorted=[...frames].sort((a,b)=>a.timeMs-b.timeMs);
   const times=[from,...sorted.filter(k=>k.timeMs>from&&k.timeMs<to).map(k=>k.timeMs),to];
   return times.map((t,i)=>{
-    const value=sampleFrame(sorted,t),next=times[i+1],seg=sorted.filter(k=>k.timeMs<=t).at(-1);
+    const value=sampleFrame(sorted,t,rotation),next=times[i+1],seg=sorted.filter(k=>k.timeMs<=t).at(-1);
     const following=seg&&sorted.find(k=>k.timeMs>seg.timeMs);
     let easing='linear',easeFrom,easeTo;
     if(next!=null&&seg&&following&&next<=following.timeMs) {
@@ -159,7 +160,7 @@ async function splitProject(input,clip,atMs,newId) {
   if(clip.speedCurve){left.speedCurve=sliceCurve(clip,0,sourceCut);right.speedCurve=sliceCurve(clip,sourceCut,clip.outMs-clip.inMs);}
   left.fadeInMs=Math.min(clip.fadeInMs||0,duration(left));left.fadeOutMs=0;left.audioTailMs=0;
   right.fadeInMs=0;right.fadeOutMs=Math.min(clip.fadeOutMs||0,duration(right));right.audioTailMs=Math.min(clip.audioTailMs||0,duration(right));
-  if(clip.keyframes?.length){left.keyframes=sliceFrames(clip.keyframes,0,cut);right.keyframes=sliceFrames(clip.keyframes,cut,len);}
+  if(clip.keyframes?.length){left.keyframes=sliceFrames(clip.keyframes,0,cut,clip.rotation);right.keyframes=sliceFrames(clip.keyframes,cut,len,clip.rotation);}
   for(const key of ['volumeKeyframes','duckKeyframes'])if(clip[key]?.length){left[key]=sliceVolume(clip,0,cut,key);right[key]=sliceVolume(clip,cut,len,key);}
   if(clip.cropFrames?.length){left.cropFrames=sliceCrop(clip,0,cut);right.cropFrames=sliceCrop(clip,cut,len);}
   if(clip.maskKeyframes?.length){left.maskKeyframes=sliceMaskKeys(clip,0,cut);right.maskKeyframes=sliceMaskKeys(clip,cut,len);}
@@ -355,7 +356,7 @@ async function command(c) {
         left.fadeInMs=Math.min(clip.fadeInMs||0,duration(left));left.fadeOutMs=0;left.audioTailMs=0;
         right.fadeInMs=0;right.fadeOutMs=Math.min(clip.fadeOutMs||0,duration(right));
         right.audioTailMs=Math.min(clip.audioTailMs||0,duration(right));
-        if(clip.keyframes?.length){left.keyframes=sliceFrames(clip.keyframes,0,cut);right.keyframes=sliceFrames(clip.keyframes,cut,len);}
+        if(clip.keyframes?.length){left.keyframes=sliceFrames(clip.keyframes,0,cut,clip.rotation);right.keyframes=sliceFrames(clip.keyframes,cut,len,clip.rotation);}
         if(clip.volumeKeyframes?.length){left.volumeKeyframes=sliceVolume(clip,0,cut);right.volumeKeyframes=sliceVolume(clip,cut,len);}
         if(clip.duckKeyframes?.length){left.duckKeyframes=sliceVolume(clip,0,cut,'duckKeyframes');right.duckKeyframes=sliceVolume(clip,cut,len,'duckKeyframes');}
         if(clip.cropFrames?.length){left.cropFrames=sliceCrop(clip,0,cut);right.cropFrames=sliceCrop(clip,cut,len);}
@@ -363,7 +364,7 @@ async function command(c) {
         if(clip.layerEffectKeys?.length){left.layerEffectKeys=sliceLayerEffectKeys(clip,0,cut);right.layerEffectKeys=sliceLayerEffectKeys(clip,cut,len);}
         next.clips=next.clips.map(x=>x.id!==left.id&&x.trackId===clip.trackId&&x.startMs>=c.atMs?{...x,startMs:x.id===rightId?x.startMs:x.startMs+c.durationMs}:x);
         next.media=[...next.media,image];
-        const sampled=sampleFrame(clip.keyframes||[],cut);
+        const sampled=sampleFrame(clip.keyframes||[],cut,clip.rotation);
         const frozen={...clip,id:freezeId,mediaId,startMs:c.atMs,inMs:0,outMs:c.durationMs,speedPct:100,speedCurve:null,
           fadeInMs:0,fadeOutMs:0,audioTailMs:0,muted:true,stabilizedId:null,volumeKeyframes:[],duckKeyframes:[],
           cropFrames:clip.cropFrames?.length?[{timeMs:0,...cropAt(clip,cut)}]:[],
@@ -409,8 +410,14 @@ async function command(c) {
       const clip=project.clips.find(x=>x.id===c.clipId);
       if(!clip||(c.keyframes==null&&c.rotation==null)||(c.keyframes!=null&&!validFrames(c.keyframes,duration(clip)))||
         (c.rotation!=null&&(!Number.isInteger(c.rotation)||c.rotation<0||c.rotation>=360)))throw Error('Transformación inválida');
+      let frames=c.keyframes;
+      if(frames==null&&c.rotation!=null&&clip.keyframes?.some(k=>k.rotation!=null)) {
+        const delta=c.rotation-(clip.rotation||0);
+        frames=clip.keyframes.map(k=>k.rotation==null?k:{...k,rotation:k.rotation+delta});
+        if(!validFrames(frames,duration(clip)))throw Error('El giro animado queda fuera del rango permitido');
+      }
       return save({...project,revision:project.revision+1,clips:project.clips.map(x=>x.id===c.clipId?{...x,
-        ...(c.keyframes!=null?{keyframes:[...c.keyframes].sort((a,b)=>a.timeMs-b.timeMs)}:{}),
+        ...(frames!=null?{keyframes:[...frames].sort((a,b)=>a.timeMs-b.timeMs)}:{}),
         ...(c.rotation!=null?{rotation:c.rotation}:{})}:x)});
     }
     if(c.type==='setVolumeKeyframes') {
@@ -431,9 +438,14 @@ async function command(c) {
       if(!validSettings(check,duration({...clip,...s})))throw Error('Ajustes inválidos o fundidos demasiado largos');
       const settings=Object.fromEntries(Object.keys(clipDefaults(clip)).map(k=>[k,s[k]]));
       const updated={...clip,...settings};
+      if(Object.hasOwn(c.settings,'rotation')&&clip.keyframes?.some(k=>k.rotation!=null)) {
+        const delta=s.rotation-(clip.rotation||0);
+        updated.keyframes=clip.keyframes.map(k=>k.rotation==null?k:{...k,rotation:k.rotation+delta});
+        if(updated.keyframes.some(k=>k.rotation!=null&&Math.abs(k.rotation)>3600))throw Error('El giro animado queda fuera del rango permitido');
+      }
       if(clip.keyframes?.length && (speed(clip)!==speed(updated)||JSON.stringify(clip.speedCurve??null)!==JSON.stringify(updated.speedCurve??null))) {
         const limit=duration(updated);
-        updated.keyframes=[...new Map(clip.keyframes.map(k=>{const timeMs=Math.max(0,Math.min(limit,Math.round(sourceToTime(updated,timeToSource(clip,k.timeMs)))));return [timeMs,{...k,timeMs}];})).values()];
+        updated.keyframes=[...new Map(updated.keyframes.map(k=>{const timeMs=Math.max(0,Math.min(limit,Math.round(sourceToTime(updated,timeToSource(clip,k.timeMs)))));return [timeMs,{...k,timeMs}];})).values()];
       }
       if(clip.volumeKeyframes?.length && (speed(clip)!==speed(updated)||JSON.stringify(clip.speedCurve??null)!==JSON.stringify(updated.speedCurve??null))) {
         updated.volumeKeyframes=[...new Map(clip.volumeKeyframes.map(k=>{const timeMs=Math.max(0,Math.min(duration(updated),Math.round(sourceToTime(updated,timeToSource(clip,k.timeMs)))));return [timeMs,{...k,timeMs}];})).values()];
@@ -506,7 +518,7 @@ async function command(c) {
         if(original.speedCurve)trimmed.speedCurve=sliceCurve(original,c.inMs-original.inMs,c.outMs-original.inMs);
         const len=duration(trimmed);
         if(c.startMs!=null)trimmed.startMs=c.startMs;
-        if(original.keyframes?.length)trimmed.keyframes=[...new Map(sliceFrames(original.keyframes,sourceToTime(original,c.inMs-original.inMs),sourceToTime(original,c.outMs-original.inMs)).map(k=>{
+        if(original.keyframes?.length)trimmed.keyframes=[...new Map(sliceFrames(original.keyframes,sourceToTime(original,c.inMs-original.inMs),sourceToTime(original,c.outMs-original.inMs),original.rotation).map(k=>{
           const timeMs=Math.max(0,Math.min(len,Math.round(k.timeMs)));return [timeMs,{...k,timeMs}];
         })).values()];
         if(original.volumeKeyframes?.length)trimmed.volumeKeyframes=sliceVolume(original,sourceToTime(original,c.inMs-original.inMs),sourceToTime(original,c.outMs-original.inMs));
@@ -963,7 +975,10 @@ async function exportVideo(options={}) {
       vf+=',setsar=1';
       if(settings.flipX)vf+=',hflip';
       if(settings.flipY)vf+=',vflip';
-      if(settings.rotation)vf+=',format=yuva420p,rotate='+settings.rotation+'*PI/180:ow=iw:oh=ih:c=black@0';
+      if(clip.keyframes?.some(k=>k.rotation!=null)) {
+        const angles=clip.keyframes.map(k=>({...k,rotation:k.rotation??settings.rotation}));
+        vf+=",format=yuva420p,rotate=angle='"+curve(angles,'rotation',0,settings.rotation)+"*PI/180':ow=iw:oh=ih:c=black@0";
+      } else if(settings.rotation)vf+=',format=yuva420p,rotate='+settings.rotation+'*PI/180:ow=iw:oh=ih:c=black@0';
       if(hasHsl(settings.hsl)) {
         const name='hsl-'+id+'-'+n+'.cube';
         await fsp.writeFile(path.join(dir,name),hslCube(settings.hsl),'utf8');hslFiles.push(name);

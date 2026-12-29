@@ -74,6 +74,18 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:60000,skip:!
       await evaluate("document.getElementById('visual-enable').checked=false;document.getElementById('visual-enable').dispatchEvent(new Event('change'));document.getElementById('undo').click();true");
       await waitFor(()=>evaluate("document.getElementById('revision').textContent !== "+JSON.stringify(movedRevision)));
       await waitFor(()=>evaluate("document.querySelector('#preview-layers .preview-layer').style.transform === "+JSON.stringify(initialTransform)));
+      await evaluate("document.getElementById('seek').value='1000';document.getElementById('seek').dispatchEvent(new Event('input'));document.getElementById('visual-enable').checked=true;document.getElementById('visual-enable').dispatchEvent(new Event('change'));document.getElementById('visual-animate').checked=true;true");
+      const rotatePoint=await evaluate("(()=>{const r=document.querySelector('#visual-box [data-action=rotate]').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()");
+      const beforeRotate=await evaluate("document.getElementById('revision').textContent");
+      await send('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',clickCount:1,...rotatePoint});
+      await send('Input.dispatchMouseEvent',{type:'mouseMoved',button:'left',buttons:1,x:rotatePoint.x+25,y:rotatePoint.y});
+      await send('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',clickCount:1,x:rotatePoint.x+25,y:rotatePoint.y});
+      await waitFor(()=>evaluate("document.getElementById('revision').textContent !== "+JSON.stringify(beforeRotate)));
+      await waitFor(()=>evaluate("document.getElementById('keyframe-list').textContent.includes('°')"));
+      const rotatedRevision=await evaluate("document.getElementById('revision').textContent");
+      await evaluate("document.getElementById('visual-enable').checked=false;document.getElementById('visual-enable').dispatchEvent(new Event('change'));document.getElementById('undo').click();true");
+      await waitFor(()=>evaluate("document.getElementById('revision').textContent !== "+JSON.stringify(rotatedRevision)));
+      await evaluate("document.getElementById('seek').value='0';document.getElementById('seek').dispatchEvent(new Event('input'));true");
       await evaluate("document.querySelector('#media-list .media-item button').click();true");
       await waitFor(()=>evaluate("document.querySelectorAll('#tracks .clip').length === 2 && !document.getElementById('transition-form').hidden"));
       await evaluate("document.getElementById('transition-type').value='iris';document.getElementById('transition-form').requestSubmit();true");

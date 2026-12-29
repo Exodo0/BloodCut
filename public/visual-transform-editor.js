@@ -1,4 +1,4 @@
-import {clamp,sampleTransform,editTransformFrames,gestureTransform} from './visual-transform.js';
+import {clamp,sampleTransform,editTransformFrames,editRotation,gestureTransform} from './visual-transform.js';
 export function setupVisualTransform({getTarget,getBounds,pickTarget,selectTarget,preview,save,stop}) {
   const $=id=>document.getElementById(id),frame=document.querySelector('.preview-frame'),overlay=$('visual-overlay'),box=$('visual-box');
   let drag=null,lastTarget='',busy=false;
@@ -11,7 +11,7 @@ export function setupVisualTransform({getTarget,getBounds,pickTarget,selectTarge
     const key=target?target.type+':'+target.value.id:'';
     if(key!==lastTarget){lastTarget=key;$('visual-animate').checked=target?.type==='clip'&&target.value.keyframes?.length>1||false;}
     $('visual-hint').textContent=!enabled?'':!bounds?'Selecciona una capa visible y desbloqueada.':
-      target.type==='title'?'Arrastra el título o sus esquinas.':'Arrastra la capa o sus controles. El giro afecta a todo el clip.';
+      target.type==='title'?'Arrastra el título o sus esquinas.':'Arrastra la capa o sus controles de escala y giro.';
     if(!bounds)return;
     Object.assign(box.style,{left:bounds.cx+'px',top:bounds.cy+'px',width:bounds.width+'px',height:bounds.height+'px',
       transform:'translate(-50%,-50%) rotate('+bounds.angle+'deg)'});
@@ -25,9 +25,9 @@ export function setupVisualTransform({getTarget,getBounds,pickTarget,selectTarge
       const b=d.bounds,base=Math.hypot(d.start.x-b.cx,d.start.y-b.cy)||1;
       return {...t,size:Math.round(clamp(t.size*Math.hypot(point.x-b.cx,point.y-b.cy)/base,24,160))};
     }
-    const c=d.target.value,v=gestureTransform(d.action,d.start,point,d.bounds,d.transform,c.rotation||0,d.frame);
-    return {...c,rotation:v.rotation,keyframes:d.action==='rotate'&&Math.abs(v.x-d.transform.x)<.00005&&Math.abs(v.y-d.transform.y)<.00005?
-      c.keyframes||[]:editTransformFrames(c.keyframes,d.time,v,d.animate)};
+    const c=d.target.value,v=gestureTransform(d.action,d.start,point,d.bounds,d.transform,d.transform.rotation,d.frame);
+    if(d.action==='rotate')return {...c,...editRotation(c.keyframes,d.time,v.rotation,d.animate,c.rotation||0)};
+    return {...c,keyframes:editTransformFrames(c.keyframes,d.time,v,d.animate,c.rotation||0)};
   }
   box.addEventListener('pointerdown',e=>{
     if(busy||e.button!==0)return;e.preventDefault();e.stopPropagation();stop();
@@ -38,7 +38,7 @@ export function setupVisualTransform({getTarget,getBounds,pickTarget,selectTarge
     }
     const target=getTarget(),bounds=target&&getBounds(target);if(!bounds)return;
     const time=target.timeMs||0;
-    drag={target,bounds,time,action,start:local(e),frame:rect(),transform:sampleTransform(target.value.keyframes,time),
+    drag={target,bounds,time,action,start:local(e),frame:rect(),transform:sampleTransform(target.value.keyframes,time,target.value.rotation||0),
       animate:$('visual-animate').checked,pointer:e.pointerId};
     box.setPointerCapture(e.pointerId);box.focus();
   });
@@ -66,7 +66,7 @@ export function setupVisualTransform({getTarget,getBounds,pickTarget,selectTarge
     e.preventDefault();e.stopPropagation();stop();
     const n=e.shiftKey?10:1,start={x:bounds.cx,y:bounds.cy},point={x:start.x+(e.key==='ArrowRight'?n:e.key==='ArrowLeft'?-n:0),
       y:start.y+(e.key==='ArrowDown'?n:e.key==='ArrowUp'?-n:0)};
-    const d={target,bounds,time:target.timeMs||0,action:'move',start,frame:rect(),transform:sampleTransform(target.value.keyframes,target.timeMs||0),animate:$('visual-animate').checked};
+    const d={target,bounds,time:target.timeMs||0,action:'move',start,frame:rect(),transform:sampleTransform(target.value.keyframes,target.timeMs||0,target.value.rotation||0),animate:$('visual-animate').checked};
     const value=result(d,point);busy=true;try{await save(target,{type:target.type,value});}finally{busy=false;preview(null);update();}
   });
   $('visual-enable').onchange=update;new ResizeObserver(update).observe(frame);

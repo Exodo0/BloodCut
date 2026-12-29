@@ -1,16 +1,17 @@
 import {interpolationFactor} from './interpolation.js';
 export const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const round=n=>Math.round(n*10000)/10000;
-export function sampleTransform(frames,timeMs) {
+export function sampleTransform(frames,timeMs,baseRotation=0) {
   const keys=[...(frames||[])].sort((a,b)=>a.timeMs-b.timeMs);
   const a=keys.filter(k=>k.timeMs<=timeMs).at(-1)||keys[0],b=keys.find(k=>k.timeMs>timeMs)||a;
-  if(!a)return {timeMs,scale:1,x:0,y:0};
+  if(!a)return {timeMs,scale:1,x:0,y:0,rotation:baseRotation};
   const f=a.timeMs===b.timeMs?0:interpolationFactor(a,(timeMs-a.timeMs)/(b.timeMs-a.timeMs));
-  return {timeMs,scale:a.scale+(b.scale-a.scale)*f,x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f};
+  const ar=a.rotation??baseRotation,br=b.rotation??baseRotation;
+  return {timeMs,scale:a.scale+(b.scale-a.scale)*f,x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f,rotation:ar+(br-ar)*f};
 }
-export function editTransformFrames(frames,timeMs,value,animate) {
+export function editTransformFrames(frames,timeMs,value,animate,baseRotation=0) {
   let keys=[...(frames||[])].sort((a,b)=>a.timeMs-b.timeMs).map(k=>({...k}));
-  const old=sampleTransform(keys,timeMs),clean=v=>({scale:round(clamp(v.scale,.1,4)),x:round(clamp(v.x,-2,2)),y:round(clamp(v.y,-2,2))});
+  const old=sampleTransform(keys,timeMs,baseRotation),clean=v=>({scale:round(clamp(v.scale,.1,4)),x:round(clamp(v.x,-2,2)),y:round(clamp(v.y,-2,2))});
   if(!animate) {
     if(!keys.length)return [{timeMs:0,...clean(value)}];
     return keys.map(k=>({...k,...clean({scale:k.scale*value.scale/old.scale,x:k.x+value.x-old.x,y:k.y+value.y-old.y})}));
@@ -26,7 +27,19 @@ export function editTransformFrames(frames,timeMs,value,animate) {
     easing={easing:a.easing||'linear',easeFrom:mid,easeTo:hi};
     a.easeFrom=lo;a.easeTo=mid;
   }
-  keys.push({timeMs,...clean(value),...easing});return keys.sort((a,b)=>a.timeMs-b.timeMs);
+  const rotation=keys.some(k=>k.rotation!=null)?{rotation:round(old.rotation)}:{};
+  keys.push({timeMs,...clean(value),...rotation,...easing});return keys.sort((a,b)=>a.timeMs-b.timeMs);
+}
+export function editRotation(frames,timeMs,desired,animate,baseRotation=0) {
+  const keys=frames||[],old=sampleTransform(keys,timeMs,baseRotation);
+  const angle=n=>round(clamp(n,-3600,3600));
+  if(!animate&&!keys.some(k=>k.rotation!=null))return {rotation:((Math.round(desired)%360)+360)%360,keyframes:keys};
+  if(!animate){
+    const delta=desired-old.rotation;
+    return {rotation:baseRotation,keyframes:keys.map(k=>({...k,rotation:angle((k.rotation??baseRotation)+delta)}))};
+  }
+  const updated=editTransformFrames(keys,timeMs,old,true,baseRotation);
+  return {rotation:baseRotation,keyframes:updated.map(k=>k.timeMs===timeMs?{...k,rotation:angle(desired)}:k)};
 }
 export function visualBounds({width,height,mediaWidth,mediaHeight,fit='contain',crop={x:50,y:50},transform,rotation=0,motion={x:0,y:0,scale:1,rotation:0}}) {
   if(!width||!height||!mediaWidth||!mediaHeight)return null;
@@ -46,7 +59,7 @@ export function gestureTransform(action,start,point,bounds,transform,rotation,fr
     const delta=b-a,ox=bounds.cx-bounds.pivotX,oy=bounds.cy-bounds.pivotY;
     return {...transform,x:clamp(transform.x+(ox-ox*Math.cos(delta)+oy*Math.sin(delta))/frame.width,-2,2),
       y:clamp(transform.y+(oy-ox*Math.sin(delta)-oy*Math.cos(delta))/frame.height,-2,2),
-      rotation:((Math.round(rotation+delta*180/Math.PI)%360)+360)%360};
+      rotation:clamp(rotation+delta*180/Math.PI,-3600,3600)};
   }
   const d=Math.hypot(start.x-bounds.cx,start.y-bounds.cy)||1;
   const scale=clamp(transform.scale*Math.hypot(point.x-bounds.cx,point.y-bounds.cy)/d,.1,4),ratio=scale/transform.scale;

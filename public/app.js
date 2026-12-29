@@ -368,6 +368,7 @@ function editTitle(t,focus=true) {
 }
 function fillKeyframe(k) {
   $('key-time').value=seconds(k.timeMs);$('key-scale').value=k.scale;$('key-x').value=k.x;$('key-y').value=k.y;
+  $('key-rotation').value=k.rotation??project?.clips.find(c=>c.id===selected)?.rotation??0;
   $('key-easing').value=k.easing||'linear';
 }
 function renderCurveEditor() {
@@ -455,10 +456,10 @@ function renderInspector() {
     curveDraft=s.speedCurve?s.speedCurve.map(p=>({...p})):[{at:0,rate:s.speedPct},{at:1000,rate:s.speedPct}];
     renderCurveEditor();
   }
-  if(editingKeyClip!==c?.id){editingKeyClip=c?.id||null;editingKeyTime=null;}
+  if(editingKeyClip!==c?.id){editingKeyClip=c?.id||null;editingKeyTime=null;$('key-rotation').value=c?.rotation||0;}
   const keyList=$('keyframe-list');keyList.replaceChildren();
   for(const k of [...(c?.keyframes||[])].sort((a,b)=>a.timeMs-b.timeMs)) {
-    const row=el('div','media-item'),label=el('span','',seconds(k.timeMs)+' s · '+k.scale.toFixed(2)+'×');
+    const row=el('div','media-item'),label=el('span','',seconds(k.timeMs)+' s · '+k.scale.toFixed(2)+'×'+(k.rotation!=null?' · '+k.rotation.toFixed(1)+'°':''));
     const edit=el('button','','✎');edit.type='button';edit.title='Editar fotograma';
     edit.onclick=()=>{editingKeyTime=k.timeMs;fillKeyframe(k);};
     const del=el('button','','×');del.type='button';del.title='Eliminar fotograma';
@@ -564,7 +565,7 @@ function syncMedia() {
     layer.style.maskSize=shape||['polygon','bezier'].includes(c.maskType)?'100% 100%':'auto';
     video.style.objectFit=c.fit||'contain';
     const crop=cropAt(c,elapsed);video.style.objectPosition=c.fit==='cover'?crop.x+'% '+crop.y+'%':'center';
-    const orientation='rotate('+(c.rotation||0)+'deg) scale('+(c.flipX?-1:1)+','+(c.flipY?-1:1)+')';
+    const orientation='rotate('+sampleTransform(c.keyframes,elapsed,c.rotation||0).rotation+'deg) scale('+(c.flipX?-1:1)+','+(c.flipY?-1:1)+')';
     video.style.transform=orientation;if(entry.canvas)entry.canvas.style.transform=orientation;
     const hsl=clipHsl(c);
     if((c.keyColor&&c.keyColor!=='none')||hasHsl(hsl)) {
@@ -780,8 +781,9 @@ function getVisualBounds(target) {
     return {cx:r.left-frame.left+r.width/2,cy:r.top-frame.top+r.height/2,width:r.width,height:r.height,angle:0};
   }
   const c=target.value,m=media(c.mediaId),elapsed=position-c.startMs;
+  const transform=sampleTransform(c.keyframes,elapsed,c.rotation||0);
   return visualBounds({width:frame.width,height:frame.height,mediaWidth:m?.width,mediaHeight:m?.height,fit:c.fit,
-    crop:cropAt(c,elapsed),transform:sampleTransform(c.keyframes,elapsed),rotation:c.rotation||0,motion:transitionMotion(c,elapsed)});
+    crop:cropAt(c,elapsed),transform,rotation:transform.rotation,motion:transitionMotion(c,elapsed)});
 }
 visualEditor=setupVisualTransform({
   getTarget:()=>visualTitleId?visualTarget('title',visualTitleId):visualTarget('clip',selected),
@@ -976,18 +978,14 @@ $('transform-form').onsubmit = async e => {
   if(timeMs>duration(c)) return status('El fotograma está fuera del clip.');
   const keyframes=(c.keyframes||[]).filter(k=>k.timeMs!==timeMs&&k.timeMs!==editingKeyTime);
   const old=(c.keyframes||[]).find(k=>k.timeMs===editingKeyTime),easing=$('key-easing').value;
-  keyframes.push({timeMs,scale:+$('key-scale').value,x:+$('key-x').value,y:+$('key-y').value,easing,
+  keyframes.push({timeMs,scale:+$('key-scale').value,x:+$('key-x').value,y:+$('key-y').value,rotation:+$('key-rotation').value,easing,
     ...(old?.easing===easing&&old.easeFrom!=null?{easeFrom:old.easeFrom,easeTo:old.easeTo}:{})});
   if(await command('setTransform',{clipId:c.id,keyframes:keyframes.sort((a,b)=>a.timeMs-b.timeMs)}))editingKeyTime=null;
 };
 $('key-playhead').onclick = () => {
   const c=project.clips.find(x=>x.id===selected);if(!c)return;
   const timeMs=Math.max(0,Math.min(duration(c),Math.round(position-c.startMs)));
-  const keys=[...(c.keyframes||[])].sort((a,b)=>a.timeMs-b.timeMs);
-  const a=keys.filter(k=>k.timeMs<=timeMs).at(-1)||keys[0]||{scale:1,x:0,y:0,timeMs};
-  const b=keys.find(k=>k.timeMs>timeMs)||a;
-  const f=b.timeMs===a.timeMs?0:interpolationFactor(a,(timeMs-a.timeMs)/(b.timeMs-a.timeMs));
-  editingKeyTime=null;fillKeyframe({timeMs,scale:a.scale+(b.scale-a.scale)*f,x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f});
+  editingKeyTime=null;fillKeyframe(sampleTransform(c.keyframes,timeMs,c.rotation||0));
 };
 $('volume-key-playhead').onclick=()=>{
   const c=project.clips.find(x=>x.id===selected);if(!c)return;

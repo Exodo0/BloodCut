@@ -1012,6 +1012,47 @@ test('Tipografía de títulos y subtítulos se valida y se renderiza con fuentes
   }finally{await cleanup(s,dir);}
 });
 
+test('Giro animado se exporta y conserva interpolación al dividir y recortar', {timeout:120000,skip:!fsSync.existsSync(engine)},async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-rotation-'));let s;
+  try {
+    const ffmpeg=process.env.FFMPEG||'ffmpeg',file=path.join(dir,'red.mp4');
+    await exec(ffmpeg,['-v','error','-f','lavfi','-i','color=red:s=320x100:r=24:d=1','-c:v','libx264','-pix_fmt','yuv420p',file]);
+    s=await startServer(dir);
+    const upload=await fetch(s.url+'/api/import?name=red.mp4',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(file)});
+    const m=await upload.json();assert.equal(upload.status,200);
+    const cmd=async c=>{const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
+    await cmd({type:'setCanvas',canvas:'square'});
+    await cmd({type:'addClip',clip:{id:'c',mediaId:m.id,trackId:'video-1',startMs:0,inMs:0,outMs:1000}});
+    const keys=[{timeMs:0,scale:1,x:0,y:0,rotation:0,easing:'linear'},{timeMs:1000,scale:1,x:0,y:0,rotation:90}];
+    await cmd({type:'setTransform',clipId:'c',keyframes:keys});
+    assert.equal((await request(s,'/api/command',{type:'setTransform',clipId:'c',keyframes:[{...keys[0],rotation:3601}]})).status,400);
+    const start=await request(s,'/api/export',{resolution:720,fps:24,quality:'small'});
+    let job;for(let i=0;i<1200;i++){job=(await request(s,'/api/jobs/'+start.value.id)).value;if(job.status!=='running')break;await delay(100);}
+    assert.equal(job.status,'complete',job.error);
+    const out=path.join(dir,'out.mp4');await fs.writeFile(out,Buffer.from(await (await fetch(s.url+job.download)).arrayBuffer()));
+    const shape=async t=>{
+      const pixels=(await exec(ffmpeg,['-v','error','-ss',String(t),'-i',out,'-frames:v','1','-vf','scale=180:180,format=rgb24','-f','rawvideo','pipe:1'],{encoding:'buffer'})).stdout;
+      let x0=180,x1=0,y0=180,y1=0;
+      for(let i=0;i<pixels.length;i+=3)if(pixels[i]>130&&pixels[i]>pixels[i+1]*1.7){const n=i/3,x=n%180,y=Math.floor(n/180);x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);}
+      return {w:x1-x0,h:y1-y0};
+    };
+    const early=await shape(.04),late=await shape(.92);
+    assert.ok(early.w>early.h*2,JSON.stringify(early));assert.ok(late.h>late.w*1.7,JSON.stringify(late));
+    const split=await cmd({type:'split',clipId:'c',atMs:500,newId:'right'});
+    assert.ok(Math.abs(split.clips.find(c=>c.id==='right').keyframes[0].rotation-45)<.01);
+    const restored=await cmd({type:'undo'});assert.equal(restored.clips[0].keyframes[1].rotation,90);
+    const trimmed=await cmd({type:'trim',clipId:'c',inMs:250,outMs:750,startMs:0});
+    assert.ok(Math.abs(trimmed.clips[0].keyframes[0].rotation-22.5)<.01);
+    assert.ok(Math.abs(trimmed.clips[0].keyframes.at(-1).rotation-67.5)<.01);
+    await cmd({type:'undo'});
+    const shifted=await cmd({type:'setClipSettings',clipId:'c',settings:{rotation:30,speedPct:200}});
+    assert.equal(shifted.clips[0].keyframes.at(-1).rotation,120);
+    assert.equal(shifted.clips[0].keyframes.at(-1).timeMs,500);
+    const global=await cmd({type:'setTransform',clipId:'c',rotation:60});
+    assert.equal(global.clips[0].keyframes.at(-1).rotation,150);
+  }finally{await cleanup(s,dir);}
+});
+
 test('Seguimiento guiado local usa el sujeto elegido y guarda referencias reutilizables', {timeout:120000,skip:!fsSync.existsSync(engine)},async()=>{
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-subject-'));let s;
   try {

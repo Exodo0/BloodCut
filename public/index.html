@@ -99,9 +99,10 @@
       <form id="transform-form" class="inspector-fields" hidden style="margin-top:12px">
         <h3 class="panel-title">Fotograma clave</h3>
         <label>Tiempo en clip (s)<input id="key-time" type="number" min="0" step=".001" value="0" required></label>
-        <label>Escala<input id="key-scale" type="number" min=".1" max="4" step=".1" value="1" required></label>
-        <label>Posición X<input id="key-x" type="number" step=".01" value="0" required></label>
-        <label>Posición Y<input id="key-y" type="number" step=".01" value="0" required></label>
+        <label>Escala<input id="key-scale" type="number" min=".1" max="4" step="any" value="1" required></label>
+        <label>Posición X<input id="key-x" type="number" step="any" value="0" required></label>
+        <label>Posición Y<input id="key-y" type="number" step="any" value="0" required></label>
+        <label>Giro (°)<input id="key-rotation" type="number" min="-3600" max="3600" step="any" value="0" required></label>
         <label>Interpolación al siguiente<select id="key-easing"><option value="linear">Lineal</option><option value="easeIn">Acelerar</option><option value="easeOut">Desacelerar</option><option value="easeInOut">Suave</option></select></label>
         <button type="submit">Guardar fotograma</button>
         <button type="button" id="key-playhead">Usar cursor</button>
