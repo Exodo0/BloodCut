@@ -56,6 +56,7 @@ import {timelineExtent,validWorkRange,fitWorkRange} from './public/timeline-rang
 import {createFilmFrameCache} from './film-frame.mjs';
 import {createProjectRecovery,validProjectId,readableProject} from './project-recovery.mjs';
 import {createExportQueue} from './export-queue.mjs';
+import {sourceCropFilter} from './public/source-crop.js';
 import {videoRates,gifRates,frameRateExpression,validEncoding,availableVideoEncoders,videoEncoderArgs} from './public/export-settings.js';
 const exec = promisify(execFile);
 let encoderCache;
@@ -166,7 +167,7 @@ let queue=Promise.resolve();
 const serial = fn => { const next=queue.then(fn); queue=next.catch(()=>{}); return next; };
 function refreshSubjectLinks(next,previous) {
   const clips=next.clips.map(c=>({...c})),trackIndex=id=>next.tracks.findIndex(t=>t.id===id);
-  const sourceState=c=>c&&[c.trackId,c.mediaId,c.stabilizedId,c.startMs,c.inMs,c.outMs,c.speedPct,c.speedCurve,c.fit,c.cropX,c.cropY,c.cropFrames,
+  const sourceState=c=>c&&[c.trackId,c.mediaId,c.stabilizedId,c.startMs,c.inMs,c.outMs,c.speedPct,c.speedCurve,c.fit,c.sourceCrop,c.cropX,c.cropY,c.cropFrames,
     c.flipX,c.flipY,c.rotation,c.keyframes,c.fadeInMs,c.transitionType,c.trackingFrames];
   const targetState=c=>c&&[c.trackId,c.startMs,c.inMs,c.outMs,c.speedPct,c.speedCurve];
   for(const overlay of [...clips].sort((a,b)=>trackIndex(a.trackId)-trackIndex(b.trackId))) {
@@ -1719,6 +1720,7 @@ async function exportVideo(options={},source=project) {
       if(blurBackground)filters.push('['+n+':v]split=2[foregroundsrc'+n+'][backgroundsrc'+n+']');
       const pts=clip.speedCurve?"'"+ptsExpression(clip)+"'":'(PTS-STARTPTS)/'+speed(clip);
       let vf=(blurBackground?'[foregroundsrc'+n+']':'['+n+':v]')+'setpts='+pts+(m.hasImage?',format=rgba':'');
+      const sourceCrop=sourceCropFilter(settings.sourceCrop);if(sourceCrop)vf+=','+sourceCrop;
       if(settings.keyColor!=='none') {
         const hex=keyHex(settings.keyColor,settings.keyCustomColor);
         vf+=',format=yuva420p,chromakey=0x'+hex.slice(1)+':'+settings.keySimilarity/100+':'+settings.keyBlend/100;

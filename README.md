@@ -1,6 +1,6 @@
 # BloodCut
 
-Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.59 incorpora un editor gráfico de velocidad.
+Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.60 incorpora recorte visual del origen y una guía de bienvenida.
 
 ## Funciones
 
@@ -88,6 +88,10 @@ La transcripción automática local queda para una fase posterior. El reencuadre
 **Exportar por lotes.** Abre **Exportar**, configura una salida y pulsa **Añadir a cola**. Repite el proceso para otras resoluciones, formatos o rangos. Cada salida conserva el montaje y sus ajustes en el momento de añadirla. Abre **Cola** para iniciar las salidas en orden, pausar las siguientes, cancelar, reintentar o descargar resultados. Al cerrar durante una exportación, esa salida queda interrumpida y la cola se pausa para revisión. Los archivos de origen deben seguir disponibles. Retirar una salida de la cola conserva su archivo exportado. MCP ofrece `export_queue_list`, `export_queue_add` y `export_queue_action`.
 
 ## Flujo de edición
+
+En el primer inicio aparece una guía breve para importar, montar y exportar. Puedes abrirla de nuevo con **Guía** en la barra superior.
+
+**Recortar el origen.** Selecciona un clip de video y pulsa **Recortar origen** en el inspector. Arrastra el área o sus esquinas, elige una proporción o introduce medidas. El recorte se aplica antes del ajuste al lienzo y se puede restablecer. El archivo original permanece intacto. Puedes copiarlo con los atributos de transformación o usar `clip_settings` con `sourceCrop`, expresado en milésimas del origen.
 
 **Editar la velocidad.** Selecciona un clip y abre **Velocidad y efectos**, **Curva de velocidad**, **Editar gráfica de velocidad**. Arrastra los puntos, pulsa la gráfica para añadir otros o usa los campos numéricos. Los preajustes permiten ajustar la intensidad. La gráfica muestra la posición del origen y la duración calculada antes de aplicar. **Velocidad fija** restaura la velocidad fija del clip. Los clips vinculados se retiman juntos. MCP ofrece `speed_ramp_list` y `speed_ramp_apply`.
 

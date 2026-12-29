@@ -14,14 +14,14 @@ const edge=process.env.BLOODCUT_EDGE || 'C:\\Program Files (x86)\\Microsoft\\Edg
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function port(){const s=net.createServer();await new Promise(r=>s.listen(0,'127.0.0.1',r));const p=s.address().port;await new Promise(r=>s.close(r));return p;}
 async function waitFor(fn){for(let i=0;i<150;i++){try{const v=await fn();if(v)return v;}catch{}await sleep(100);}throw Error('Timeout');}
-test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:120000,skip:!fsSync.existsSync(edge)||typeof WebSocket==='undefined'},async()=>{
+test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:240000,skip:!fsSync.existsSync(edge)||typeof WebSocket==='undefined'},async()=>{
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-ui-')),p=await port(),debug=await port();
   const server=spawn(process.execPath,['server.mjs'],{cwd:root,env:{...process.env,BLOODCUT_DATA:dir,BLOODCUT_PORT:String(p)},stdio:'ignore',windowsHide:true});
   let browser,ws;
   try{
     await waitFor(async()=> (await fetch('http://127.0.0.1:'+p+'/api/session')).ok);
-    browser=spawn(edge,['--headless=new','--disable-gpu','--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows','--no-first-run','--no-default-browser-check','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--user-data-dir='+path.join(dir,'edge'),'--remote-debugging-port='+debug,'about:blank'],{stdio:'ignore',windowsHide:true});
-    const tab=await waitFor(async()=> (await (await fetch('http://127.0.0.1:'+debug+'/json/list')).json()).find(t=>t.type==='page'));
+    browser=spawn(edge,['--headless=new','--disable-gpu','--disable-extensions','--disable-background-networking','--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows','--no-first-run','--no-default-browser-check','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--user-data-dir='+path.join(dir,'edge'),'--remote-debugging-port='+debug,'about:blank'],{stdio:'ignore',windowsHide:true});
+    const tab=await waitFor(async()=>{const r=await fetch('http://127.0.0.1:'+debug+'/json/new?about:blank',{method:'PUT'});return r.ok?await r.json():null;});
     ws=new WebSocket(tab.webSocketDebuggerUrl);
     await new Promise((r,j)=>{ws.addEventListener('open',r,{once:true});ws.addEventListener('error',j,{once:true});});
     let seq=0;const pending=new Map();
@@ -33,6 +33,16 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:120000,skip:
     const evaluate=async expression=>{const r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.text);return r.result.value;};
     await send('Page.navigate',{url:'http://127.0.0.1:'+p});
     await waitFor(()=>evaluate("document.getElementById('status')?.textContent === 'BloodCut listo'"));
+    assert.equal(await evaluate("document.getElementById('welcome-dialog').open"),true);
+    await evaluate("document.getElementById('welcome-close').click();true");
+    await waitFor(()=>evaluate("localStorage.getItem('bloodcut-welcome-seen')==='1'"));
+    await evaluate("window.__beforeWelcomeReload=1;true");
+    await send('Page.navigate',{url:'http://127.0.0.1:'+p});
+    await waitFor(()=>evaluate("!window.__beforeWelcomeReload && document.getElementById('status')?.textContent === 'BloodCut listo'"));
+    assert.equal(await evaluate("document.getElementById('welcome-dialog').open"),false);
+    await evaluate("document.getElementById('welcome-open').click();true");
+    assert.equal(await evaluate("document.getElementById('welcome-dialog').open"),true);
+    await evaluate("document.getElementById('welcome-close').click();true");
     assert.equal(await evaluate("document.title.includes('BloodCut')"),true);
     await evaluate("document.getElementById('recovery-open').click();document.getElementById('recovery-name').value='Revisión UI';document.getElementById('recovery-create').click();true");
     await waitFor(()=>evaluate("document.getElementById('recovery-status').textContent.includes('creado')"));
@@ -306,6 +316,11 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:120000,skip:
       assert.equal(await evaluate("document.getElementById('speed-ramp-dialog').open && document.querySelectorAll('#speed-ramp-graph .ramp-point').length===2"),true);
       await evaluate("document.getElementById('speed-ramp-add').click();document.getElementById('speed-ramp-rate').value='125';document.getElementById('speed-ramp-rate').dispatchEvent(new Event('change'));document.getElementById('speed-ramp-save').click();true");
       await waitFor(()=>evaluate("!document.getElementById('speed-ramp-dialog').open"));
+      await evaluate("document.getElementById('source-crop-open').click();document.getElementById('source-crop-width').value='50';document.getElementById('source-crop-width').dispatchEvent(new Event('change'));document.getElementById('source-crop-x').value='50';document.getElementById('source-crop-x').dispatchEvent(new Event('change'));document.getElementById('source-crop-save').click();true");
+      await waitFor(()=>evaluate("!document.getElementById('source-crop-dialog').open"));
+      await waitFor(()=>evaluate("!!document.querySelector('.preview-layer canvas')"));
+      await evaluate("document.getElementById('source-crop-open').click();document.getElementById('source-crop-reset').click();document.getElementById('source-crop-save').click();true");
+      await waitFor(()=>evaluate("!document.getElementById('source-crop-dialog').open"));
       await evaluate("document.getElementById('speed-ramp-open').click();document.getElementById('speed-ramp-reset').click();document.getElementById('speed-ramp-save').click();true");
       await waitFor(()=>evaluate("!document.getElementById('speed-ramp-dialog').open"));
       await evaluate("document.querySelector('#media-list .media-item button').click();true");

@@ -28,8 +28,8 @@ test('Navegación precisa y tira visible en un clip de una hora', {timeout:12000
     const added=await fetch(base+'/api/command',{method:'POST',headers:{'x-bloodcut-token':session.token,'content-type':'application/json'},
       body:JSON.stringify({type:'addClip',clip:{id:'long',mediaId:medium.id,trackId:'video-1',startMs:0,inMs:0,outMs:medium.durationMs}})});
     assert.equal(added.status,200,await added.text());
-    browser=spawn(edge,['--headless=new','--disable-gpu','--no-first-run','--no-default-browser-check','--user-data-dir='+path.join(dir,'edge'),'--remote-debugging-port='+debug,'about:blank'],{stdio:'ignore',windowsHide:true});
-    const tab=await wait(async()=> (await (await fetch('http://127.0.0.1:'+debug+'/json/list')).json()).find(t=>t.type==='page'));
+    browser=spawn(edge,['--headless=new','--disable-gpu','--disable-extensions','--disable-background-networking','--no-first-run','--no-default-browser-check','--user-data-dir='+path.join(dir,'edge'),'--remote-debugging-port='+debug,'about:blank'],{stdio:'ignore',windowsHide:true});
+    const tab=await wait(async()=>{const r=await fetch('http://127.0.0.1:'+debug+'/json/new?about:blank',{method:'PUT'});return r.ok?await r.json():null;});
     ws=new WebSocket(tab.webSocketDebuggerUrl);
     await new Promise((r,j)=>{ws.addEventListener('open',r,{once:true});ws.addEventListener('error',j,{once:true});});
     let seq=0;const pending=new Map(),errors=[];
@@ -38,6 +38,7 @@ test('Navegación precisa y tira visible en un clip de una hora', {timeout:12000
     const evaluate=async expression=>{const r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.text);return r.result.value;};
     await send('Runtime.enable');await send('Page.navigate',{url:base});
     await wait(()=>evaluate("document.getElementById('status')?.textContent==='BloodCut listo'"));
+    await evaluate("document.getElementById('welcome-close').click();true");
     await evaluate("document.getElementById('timeline-zoom').value='100';document.getElementById('timeline-zoom').dispatchEvent(new Event('input'));document.getElementById('timeline-time').value='59:59.500';document.getElementById('timeline-go').requestSubmit();document.querySelector('.timeline-scroll').scrollIntoView({block:'center'});true");
     await wait(()=>evaluate("Number(document.getElementById('seek').value)===3599500 && document.querySelector('.timeline-scroll').scrollLeft>1000"));
     try {

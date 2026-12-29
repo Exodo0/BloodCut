@@ -10,6 +10,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
       - name: Check media tools
         shell: pwsh
         run: |
@@ -27,3 +30,9 @@ jobs:
       - name: Package
         shell: pwsh
         run: .\package-release.ps1
+      - name: Upload Windows package
+        uses: actions/upload-artifact@v4
+        with:
+          name: BloodCut-windows-x64
+          path: dist/release/*.zip
+          if-no-files-found: error

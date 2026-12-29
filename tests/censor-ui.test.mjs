@@ -27,8 +27,8 @@ test('El visor permite mover, animar y guardar una censura', {timeout:120000,ski
     const command=async c=>{const r=await fetch(base+'/api/command',{method:'POST',headers:{'x-bloodcut-token':session.token,'content-type':'application/json'},body:JSON.stringify(c)});assert.equal(r.status,200,await r.clone().text());return r.json();};
     await command({type:'setCanvas',canvas:'custom',canvasSize:{width:320,height:180}});
     await command({type:'addClip',clip:{id:'c',mediaId:m.id,trackId:'video-1',startMs:0,inMs:0,outMs:2000}});
-    browser=spawn(edge,['--headless=new','--disable-gpu','--no-first-run','--no-default-browser-check','--user-data-dir='+path.join(dir,'edge'),'--remote-debugging-port='+debug,'about:blank'],{stdio:'ignore',windowsHide:true});
-    const tab=await wait(async()=> (await (await fetch('http://127.0.0.1:'+debug+'/json/list')).json()).find(t=>t.type==='page'));
+    browser=spawn(edge,['--headless=new','--disable-gpu','--disable-extensions','--disable-background-networking','--no-first-run','--no-default-browser-check','--user-data-dir='+path.join(dir,'edge'),'--remote-debugging-port='+debug,'about:blank'],{stdio:'ignore',windowsHide:true});
+    const tab=await wait(async()=>{const r=await fetch('http://127.0.0.1:'+debug+'/json/new?about:blank',{method:'PUT'});return r.ok?await r.json():null;});
     ws=new WebSocket(tab.webSocketDebuggerUrl);
     await new Promise((r,j)=>{ws.addEventListener('open',r,{once:true});ws.addEventListener('error',j,{once:true});});
     let seq=0;const pending=new Map(),errors=[];
@@ -37,6 +37,7 @@ test('El visor permite mover, animar y guardar una censura', {timeout:120000,ski
     const evaluate=async expression=>{const r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.text);return r.result.value;};
     await send('Runtime.enable');await send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});await send('Page.navigate',{url:base});
     await wait(()=>evaluate("document.getElementById('status')?.textContent==='BloodCut listo'"));
+    await evaluate("document.getElementById('welcome-close').click();true");
     await evaluate("document.getElementById('add-censor').click();true");
     assert.equal(await evaluate("!document.getElementById('censor-panel').hidden && !document.getElementById('censor-box').hidden"),true);
     await wait(()=>evaluate("document.querySelector('#preview-layers video')?.readyState>=2"));

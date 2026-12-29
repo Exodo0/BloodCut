@@ -185,6 +185,10 @@ const tools=[
     saturation:{type:'integer',minimum:0,maximum:200},
     flipX:{type:'boolean'},flipY:{type:'boolean'},rotation:{type:'integer',minimum:0,maximum:359},
     cropX:{type:'integer',minimum:0,maximum:100},cropY:{type:'integer',minimum:0,maximum:100},
+    sourceCrop:{anyOf:[{type:'null'},schema({
+      x:{type:'integer',minimum:0,maximum:980},y:{type:'integer',minimum:0,maximum:980},
+      width:{type:'integer',minimum:20,maximum:1000},height:{type:'integer',minimum:20,maximum:1000}
+    },['x','y','width','height'])]},
     gainDb:{type:'number',minimum:-24,maximum:24},
     speedCurve:{anyOf:[{type:'null'},{type:'array',minItems:2,maxItems:12,items:{
       type:'object',properties:{at:{type:'integer',minimum:0,maximum:1000},rate:{type:'integer',minimum:25,maximum:400}},

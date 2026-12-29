@@ -217,6 +217,7 @@ input[type="range"], input[type="checkbox"] { accent-color: var(--accent); }
 #preview-layers { z-index: 0; }
 .preview-layer { transform-origin: center; }
 .preview-layer video { width: 100%; height: 100%; object-fit: contain; }
+.preview-layer canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 #preview-empty { position: relative; z-index: 1; }
 #preview-caption { position: absolute; z-index: 2; inset: 0; pointer-events: none; }
 #key-sample-canvas { display: block; max-width: 100%; height: auto; cursor: crosshair; border-radius: 8px; }
@@ -425,3 +426,23 @@ button.polygon-handle[aria-pressed="true"] { background: #7656dc; outline: 2px s
 #speed-ramp-graph .ramp-point { fill: #ffbd70; stroke: #16171d; stroke-width: 1.5; cursor: move; }
 #speed-ramp-graph .ramp-point.active { fill: white; stroke: var(--accent); stroke-width: 2; }
 .speed-ramp-fields { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; margin: 12px 0; }
+#source-crop-dialog { width: min(720px, calc(100% - 36px)); max-height: 92vh; overflow: auto; }
+#source-crop-stage { position: relative; margin: 12px auto; overflow: hidden; background: #101115; touch-action: none; }
+#source-crop-media, #source-crop-media video, #source-crop-media img { position: absolute; inset: 0; width: 100%; height: 100%; }
+#source-crop-box { position: absolute; border: 2px solid #ffbd70; box-shadow: 0 0 0 9999px #0009; cursor: move; touch-action: none; }
+#source-crop-box span { position: absolute; width: 16px; height: 16px; background: #ffbd70; border: 2px solid #17171d; }
+#source-crop-box [data-handle="tl"] { top: 0; left: 0; cursor: nwse-resize; }
+#source-crop-box [data-handle="tr"] { top: 0; right: 0; cursor: nesw-resize; }
+#source-crop-box [data-handle="bl"] { bottom: 0; left: 0; cursor: nesw-resize; }
+#source-crop-box [data-handle="br"] { bottom: 0; right: 0; cursor: nwse-resize; }
+.source-crop-fields { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 10px; margin: 12px 0; }
+#source-crop-dialog > label { display: block; margin: 12px 0; }
+#source-crop-seek { width: 100%; }
+#welcome-dialog { width: min(460px, calc(100% - 36px)); max-height: 90vh; overflow: auto; }
+.welcome-brand { display: flex; align-items: center; gap: 10px; color: var(--accent); font-weight: 700; }
+.welcome-brand img { width: 40px; height: 40px; }
+#welcome-heading { margin: 14px 0 8px; font-size: 25px; }
+.welcome-steps { display: grid; gap: 10px; padding: 0; margin: 18px 0; list-style: none; counter-reset: welcome; }
+.welcome-steps li { counter-increment: welcome; display: grid; grid-template-columns: 28px 1fr; gap: 4px 10px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; }
+.welcome-steps li::before { content: counter(welcome); grid-row: span 2; color: var(--accent); font-weight: 700; }
+.welcome-steps li span { color: var(--muted); font-size: 13px; }

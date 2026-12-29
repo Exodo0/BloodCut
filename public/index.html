@@ -22,6 +22,7 @@
     <button id="undo" class="button">↶ Deshacer</button>
     <button id="redo" class="button">↷ Rehacer</button>
     <button id="shortcuts-open" type="button" title="Configurar atajos de teclado">Atajos</button>
+    <button id="welcome-open" type="button" title="Abrir la guía de bienvenida">Guía</button>
     <button id="track-mixer-open" type="button" title="Mezclar audio de las pistas">Mezclador</button>
     <button id="track-order-open" type="button" title="Cambiar el orden de las capas">Orden de pistas</button>
     <button id="export" class="button primary">Exportar</button>
@@ -205,6 +206,7 @@
           <option value="vivid">Vívido</option><option value="bright">Luminoso</option><option value="soft">Suave</option>
         </select></label>
         <label>Ajuste al lienzo<select id="clip-fit"><option value="contain">Mostrar completo</option><option value="cover">Rellenar y recortar</option></select></label>
+        <button type="button" id="source-crop-open">Recortar origen</button>
         <details id="canvas-background-fields" class="effect-group">
           <summary>Fondo del lienzo</summary>
           <label>Fondo<select id="canvas-bg-mode"><option value="none">Sin fondo adicional</option><option value="color">Color sólido</option><option value="blur">Video desenfocado</option></select></label>
@@ -877,6 +879,39 @@
   <p id="speed-ramp-duration" class="muted" role="status"></p>
   <p id="speed-ramp-status" class="muted" role="status"></p>
   <div class="dialog-actions"><button id="speed-ramp-close" type="button">Cancelar</button><button id="speed-ramp-save" type="button" class="primary">Aplicar velocidad</button></div>
+</dialog>
+<dialog id="source-crop-dialog" aria-labelledby="source-crop-heading">
+  <h2 id="source-crop-heading" class="panel-title">Recortar origen</h2>
+  <p class="muted">Mueve el área o arrastra sus esquinas. El archivo original se conserva.</p>
+  <label>Proporción<select id="source-crop-aspect">
+    <option value="custom">Libre</option><option value="1">1:1</option><option value="0.5625">9:16</option>
+    <option value="1.7777777777777777">16:9</option><option value="0.8">4:5</option><option value="1.3333333333333333">4:3</option>
+  </select></label>
+  <div id="source-crop-stage">
+    <div id="source-crop-media"></div>
+    <div id="source-crop-box"><span data-handle="tl"></span><span data-handle="tr"></span><span data-handle="bl"></span><span data-handle="br"></span></div>
+  </div>
+  <label>Fotograma del clip <input id="source-crop-seek" type="range" min="0" max="1000" value="0"></label>
+  <div class="source-crop-fields">
+    <label>Izquierda (%)<input id="source-crop-x" type="number" min="0" max="98" step=".1"></label>
+    <label>Arriba (%)<input id="source-crop-y" type="number" min="0" max="98" step=".1"></label>
+    <label>Ancho (%)<input id="source-crop-width" type="number" min="2" max="100" step=".1"></label>
+    <label>Alto (%)<input id="source-crop-height" type="number" min="2" max="100" step=".1"></label>
+  </div>
+  <p id="source-crop-status" class="muted" role="status"></p>
+  <div class="dialog-actions"><button id="source-crop-reset" type="button">Restablecer</button><button id="source-crop-close" type="button">Cancelar</button><button id="source-crop-save" type="button" class="primary">Aplicar recorte</button></div>
+</dialog>
+<dialog id="welcome-dialog" aria-labelledby="welcome-heading">
+  <div class="welcome-brand"><img src="/assets/bloodcut-icon.svg" alt=""><span>BloodCut</span></div>
+  <h2 id="welcome-heading">Bienvenido a BloodCut</h2>
+  <p class="muted">Tu espacio local para montar, ajustar y exportar video.</p>
+  <ol class="welcome-steps">
+    <li><strong>Importa tus medios</strong><span>Agrega videos, imágenes o audio a la biblioteca.</span></li>
+    <li><strong>Construye el montaje</strong><span>Inserta clips en la línea de tiempo y ajusta cortes, texto y efectos.</span></li>
+    <li><strong>Exporta tu video</strong><span>Elige un formato o prepara varias salidas en la cola.</span></li>
+  </ol>
+  <p class="muted">Puedes volver a esta guía desde la barra superior. Codex también puede controlar el editor mediante MCP.</p>
+  <div class="dialog-actions"><button id="welcome-close" type="button">Empezar a editar</button><button id="welcome-import" type="button" class="primary">Importar medios</button></div>
 </dialog>
 </body>
 </html>

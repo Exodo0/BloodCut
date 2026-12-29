@@ -2,7 +2,7 @@ import {clipDefaults,duration} from './editing.js';
 import {resetClipMotionWindow} from './clip-motion.js';
 
 export const attributeGroups={
-  transform:{label:'Transformación y recorte',kind:'video',fields:['fit','cropX','cropY','cropFrames','flipX','flipY','rotation','keyframes']},
+  transform:{label:'Transformación y recorte',kind:'video',fields:['fit','sourceCrop','cropX','cropY','cropFrames','flipX','flipY','rotation','keyframes']},
   color:{label:'Color',kind:'video',fields:['look','brightness','contrast','saturation','colorCurves','hsl']},
   opacity:{label:'Opacidad',kind:'video',fields:['opacityPct','opacityKeyframes']},
   motion:{label:'Animación de entrada y salida',kind:'video',fields:['clipMotion']},

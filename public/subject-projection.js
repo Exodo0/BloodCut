@@ -3,6 +3,7 @@ import {timeToSource,sourceToTime} from './retiming.js';
 import {transitionMotion} from './transitions.js';
 import {sampleTransform} from './visual-transform.js';
 import {clipMotionAt} from './clip-motion.js';
+import {sourceCropPixels} from './source-crop.js';
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 function subjectAt(frames,ms) {
   const a=frames.filter(k=>k.sourceMs<=ms).at(-1)||frames[0],b=frames.find(k=>k.sourceMs>ms)||a;
@@ -11,11 +12,12 @@ function subjectAt(frames,ms) {
 }
 export function subjectPosition(source,medium,canvas,elapsed) {
   const ms=source.inMs+timeToSource(source,elapsed),p=subjectAt(source.trackingFrames,ms);
-  const aspect=medium.width/medium.height,target=canvas.width/canvas.height,cover=source.fit==='cover';
+  const roi=sourceCropPixels(source.sourceCrop,medium.width,medium.height);
+  const aspect=roi.width/roi.height,target=canvas.width/canvas.height,cover=source.fit==='cover';
   const w=cover?Math.max(1,aspect/target):Math.min(1,aspect/target),h=cover?Math.max(1,target/aspect):Math.min(1,target/aspect);
   const crop=cropAt(source,elapsed),cx=cover?crop.x/100:.5,cy=cover?crop.y/100:.5;
-  let x=((1-w)*cx+p.x/1000*w-.5)*(source.flipX?-1:1)*canvas.width;
-  let y=((1-h)*cy+p.y/1000*h-.5)*(source.flipY?-1:1)*canvas.height;
+  let x=((1-w)*cx+(p.x/1000*medium.width-roi.x)/roi.width*w-.5)*(source.flipX?-1:1)*canvas.width;
+  let y=((1-h)*cy+(p.y/1000*medium.height-roi.y)/roi.height*h-.5)*(source.flipY?-1:1)*canvas.height;
   const tr=sampleTransform(source.keyframes,elapsed,source.rotation||0),motion=transitionMotion(source,elapsed);
   const animation=clipMotionAt(source.clipMotion,elapsed,duration(source));
   const angle=(tr.rotation+motion.rotation)*Math.PI/180,rx=x*Math.cos(angle)-y*Math.sin(angle),ry=x*Math.sin(angle)+y*Math.cos(angle);

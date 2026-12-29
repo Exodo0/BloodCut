@@ -1,11 +1,12 @@
 # Cobertura y próximas fases
 
-BloodCut busca cubrir la edición cotidiana de video corto con una interfaz y gráficos propios. La versión 0.59 no ofrece paridad completa con CapCut. La revisión toma como referencia las funciones descritas en las guías oficiales de [CapCut para PC](https://www.capcut.com/resource/how-to-use-capcut-on-pc) y del [editor de escritorio](https://www.capcut.com/tools/desktop-video-editor). Las funciones de CapCut pueden variar por plataforma y región.
+BloodCut busca cubrir la edición cotidiana de video corto con una interfaz y gráficos propios. La versión 0.60 no ofrece paridad completa con CapCut. La revisión toma como referencia las funciones descritas en las guías oficiales de [CapCut para PC](https://www.capcut.com/resource/how-to-use-capcut-on-pc) y del [editor de escritorio](https://www.capcut.com/tools/desktop-video-editor). Las funciones de CapCut pueden variar por plataforma y región.
 
-## Disponible en 0.59
+## Disponible en 0.60
 
 | Área | Alcance |
 | --- | --- |
+| Recorte | Recorte no destructivo del origen con área arrastrable, proporciones y medidas precisas. Se aplica antes del ajuste al lienzo, se conserva al copiar atributos y se puede editar desde MCP. |
 | Biblioteca | Carpetas anidadas, nombres editables, etiquetas, favoritos, búsqueda, filtros, orden y edición de varios medios. Retirada reversible de medios sin uso con protección de referencias de efectos. La organización se conserva en los paquetes portátiles y se puede gestionar por MCP. Comprobación de huellas y reenlace de medios desconectados con conservación de cortes. Los medios antiguos sin huella requieren confirmación y coincidencia técnica. |
 | Recuperación | Versiones automáticas locales con verificación de integridad, puntos protegidos, restauración reversible y recuperación al iniciar desde un archivo principal dañado. Gestión desde la interfaz y MCP. El historial referencia los medios de la biblioteca. |
 | Lotes | Cola local persistente de hasta 12 salidas con instantáneas independientes del montaje. Procesamiento secuencial, pausa de nuevas salidas, cancelación, reintento y descarga desde la interfaz y MCP. Las salidas interrumpidas requieren revisión al reiniciar. |
