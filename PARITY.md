@@ -1,8 +1,8 @@
 # Cobertura y próximas fases
 
-BloodCut busca cubrir la edición cotidiana de video corto con una interfaz y gráficos propios. La versión 0.33 no ofrece paridad completa con CapCut. La revisión toma como referencia las funciones descritas en las guías oficiales de [CapCut para PC](https://www.capcut.com/resource/how-to-use-capcut-on-pc) y del [editor de escritorio](https://www.capcut.com/tools/desktop-video-editor). Las funciones de CapCut pueden variar por plataforma y región.
+BloodCut busca cubrir la edición cotidiana de video corto con una interfaz y gráficos propios. La versión 0.34 no ofrece paridad completa con CapCut. La revisión toma como referencia las funciones descritas en las guías oficiales de [CapCut para PC](https://www.capcut.com/resource/how-to-use-capcut-on-pc) y del [editor de escritorio](https://www.capcut.com/tools/desktop-video-editor). Las funciones de CapCut pueden variar por plataforma y región.
 
-## Disponible en 0.33
+## Disponible en 0.34
 
 | Área | Alcance |
 | --- | --- |
@@ -20,8 +20,8 @@ BloodCut busca cubrir la edición cotidiana de video corto con una interfaz y gr
 
 1. **Pulir el montaje.** Validar la edición de origen con proyectos largos, video de frecuencia variable y pruebas de deshacer y rehacer. Los cortes automáticos entre pistas magnéticas evitan atravesar fundidos y requieren espacio para conservar las distancias del grupo.
 2. **Composición avanzada.** Ampliar los efectos de capa y verificar la correspondencia del visor y la exportación con imágenes de referencia.
-3. **Rendimiento.** Medir fluidez y consumo con proyectos largos y material real 1080p y 4K antes de elegir aceleración por hardware. La medición sintética actual cubre procesamiento de imágenes, sin medir decodificación ni reproducción completa. Evaluar la caché de composición y mejorar la recuperación del seguimiento tras oclusiones.
+3. **Rendimiento.** Medir fluidez y consumo con proyectos largos y material real 1080p y 4K antes de elegir aceleración por hardware. Las mediciones sintéticas cubren procesamiento, decodificación e índices. El panel también muestra métricas de reproducción. Evaluar la caché de composición.
 4. **Herramientas opcionales.** Incorporar transcripción local con revisión de subtítulos cuando se retome esa función. Mejorar los bordes de segmentación y la coherencia temporal. Evaluar herramientas de belleza con modelos y licencias compatibles con la distribución.
 5. **Distribución.** Ampliar gráficos y plantillas originales, probar instalación en equipos limpios y mejorar diagnósticos de dependencias y recuperación de proyectos.
 
-El reencuadre por movimiento general puede elegir un movimiento distinto del sujeto. El seguimiento guiado compara textura y puede fallar con oclusiones o poca textura. Las máscaras poligonales usan segmentos rectos. La segmentación puede fallar en bordes finos y requiere procesamiento local previo. No hay herramientas de belleza, generación de video ni catálogo de plantillas en la nube.
+El reencuadre por movimiento general puede elegir un movimiento distinto del sujeto. El seguimiento guiado compara textura, adapta su apariencia y busca de nuevo tras una oclusión. Sujetos similares, cambios de escena o poca textura pueden requerir referencias adicionales. Las máscaras poligonales usan segmentos rectos. La segmentación puede fallar en bordes finos y requiere procesamiento local previo. No hay herramientas de belleza, generación de video ni catálogo de plantillas en la nube.

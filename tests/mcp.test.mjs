@@ -174,6 +174,16 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     assert.ok(!patched.result.isError,JSON.stringify(patched));
     const patchedState=JSON.parse(patched.result.content[0].text),patchedVideo=patchedState.clips.find(c=>c.id==='patched');
     assert.ok(patchedVideo.muted&&patchedState.clips.some(c=>c.id!=='patched'&&c.linkId===patchedVideo.linkId));
+    const tracking=await rpc('tools/call',{name:'subject_track',arguments:{clipId:'av',mode:'track',
+      anchors:[{sourceMs:0,x:100,y:100,width:300,height:300}]}});
+    assert.ok(!tracking.result.isError,JSON.stringify(tracking));
+    const trackingId=JSON.parse(tracking.result.content[0].text).id;let tracked;
+    for(let i=0;i<200;i++){
+      const r=await rpc('tools/call',{name:'job_status',arguments:{id:trackingId}});
+      tracked=JSON.parse(r.result.content[0].text);if(tracked.status!=='running')break;await sleep(50);
+    }
+    assert.equal(tracked.status,'complete',tracked.error);
+    assert.ok(Number.isInteger(tracked.quality.occluded)&&Number.isInteger(tracked.quality.reacquired));
   } finally {
     reader?.close();mcp?.kill();server.kill();
     await new Promise(r=>server.exitCode!==null?r():server.once('close',r));

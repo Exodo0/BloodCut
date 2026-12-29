@@ -1038,7 +1038,10 @@ async function trackReframe(clipId,anchors,mode='reframe') {
       keys.unshift({...keys[0],timeMs:0});keys.push({...keys.at(-1),timeMs:duration(clip)});
       keys=[...new Map(keys.map(k=>[k.timeMs,k])).values()].sort((a,b)=>a.timeMs-b.timeMs);
       if(keys.length>100)keys=Array.from({length:100},(_,i)=>keys[Math.round(i*(keys.length-1)/99)]);
-      const quality={lowConfidence:result.filter(b=>b.confidence<.6).length,frames:result.length};
+      let longestOcclusion=0,occlusion=0;
+      for(const b of result){occlusion=b.status==='occluded'?occlusion+1:0;longestOcclusion=Math.max(longestOcclusion,occlusion);}
+      const quality={lowConfidence:result.filter(b=>b.confidence<.6).length,frames:result.length,
+        occluded:result.filter(b=>b.status==='occluded').length,reacquired:result.filter(b=>b.status==='reacquired').length,longestOcclusion};
       let trackingFrames=result.map((b,i)=>({...b,sourceMs:Math.min(clip.outMs-1,clip.inMs+Math.round(i*1000/fps))}));
       trackingFrames=[...new Map(trackingFrames.map(b=>[b.sourceMs,b])).values()];
       if(trackingFrames.length>100)trackingFrames=Array.from({length:100},(_,i)=>trackingFrames[Math.round(i*(trackingFrames.length-1)/99)]);

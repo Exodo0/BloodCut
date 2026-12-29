@@ -1,6 +1,6 @@
 # BloodCut
 
-Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.33 mejora la búsqueda de intervalos y reutiliza fotogramas procesados al explorar el visor.
+Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.34 incorpora recuperación del seguimiento tras oclusiones y revisión de tramos de baja confianza.
 
 ## Funciones
 
@@ -19,6 +19,7 @@ Editor de video local para Windows x64, con interfaz de escritorio WebView2, mot
 - Quitar el fondo de imágenes y videos con un modelo local. El resultado conserva transparencia y audio, y se puede restaurar el origen.
 - Invertir video y audio, congelar un fotograma y añadir marcadores. Reencuadrar siguiendo el movimiento de la imagen mediante análisis local.
 - Elegir un sujeto con referencias visuales, corregir su trayectoria y reencuadrar o vincular gráficos mediante seguimiento local.
+- Revisar tramos de baja confianza desde el diálogo de seguimiento y añadir referencias en esos puntos. La búsqueda global exige dos coincidencias consecutivas y descarta coincidencias ambiguas.
 - Grabar voz en off desde el micrófono, normalizar sonoridad y atenuar música según la voz de otro clip.
 - Separar el audio de un video en una pista independiente, conservando su posición, recorte, velocidad, mezcla y volumen animado.
 - Vincular clips alineados de pistas distintas. Los clips vinculados se mueven, recortan, dividen, duplican y eliminan juntos.

@@ -1218,7 +1218,9 @@ async function startProcessing(route,options,label) {
         $('processing-status').textContent=label+' · '+Math.round(j.progress*100)+'%';
         if(j.status!=='running') {
           clearInterval(stabilizationPoll);stabilizationJob=null;await refresh();
-          $('processing-status').textContent=j.status==='complete'?(j.quality?.lowConfidence?'Aplicado · '+j.quality.lowConfidence+' fotogramas con baja confianza. Añade referencias para corregir.':'Procesamiento aplicado'):j.error||'Procesamiento cancelado';
+          $('processing-status').textContent=j.status==='complete'?(j.quality?
+            'Aplicado · '+(j.quality.reacquired||0)+' recuperados · '+(j.quality.occluded||0)+' con oclusión'+
+            (j.quality.lowConfidence?' · Añade referencias donde falle el seguimiento.':''):'Procesamiento aplicado'):j.error||'Procesamiento cancelado';
         }
       } catch(e){clearInterval(stabilizationPoll);stabilizationJob=null;render();$('processing-status').textContent=e.message;}
     },700);

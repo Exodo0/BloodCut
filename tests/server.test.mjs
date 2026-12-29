@@ -1628,6 +1628,32 @@ test('Seguimiento guiado local usa el sujeto elegido y guarda referencias reutil
   }finally{await cleanup(s,dir);}
 });
 
+test('El seguimiento local informa oclusiones y recuperaciones en el proyecto', {timeout:120000,skip:!fsSync.existsSync(engine)},async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-occlusion-'));let s;
+  try {
+    const file=path.join(dir,'occlusion.mp4'),left="if(lt(T,1),20+30*T,190+20*(T-1.5))";
+    const lum="if((lt(T,0.8)+gte(T,1.5))*between(X,"+left+","+left+"+40)*between(Y,45,85),80+mod(floor((X-("+left+"))/3)*17+floor((Y-45)/3)*31,160),30)";
+    await exec(process.env.FFMPEG||'ffmpeg',['-v','error','-f','lavfi','-i',
+      "nullsrc=s=320x180:r=24:d=3,geq=lum='"+lum+"':cb=128:cr=128",'-c:v','libx264','-crf','12','-pix_fmt','yuv420p',file]);
+    s=await startServer(dir);
+    const imported=await fetch(s.url+'/api/import?name=occlusion.mp4',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(file)});
+    const m=await imported.json();assert.equal(imported.status,200);
+    const added=await request(s,'/api/command',{type:'addClip',clip:{id:'c',mediaId:m.id,trackId:'video-1',startMs:0,inMs:0,outMs:3000}});
+    assert.equal(added.status,200);
+    const start=await request(s,'/api/track-subject',{clipId:'c',mode:'track',anchors:[{sourceMs:0,x:63,y:250,width:125,height:222}]});
+    assert.equal(start.status,200);let job;
+    for(let i=0;i<1200;i++){job=(await request(s,'/api/jobs/'+start.value.id)).value;if(job.status!=='running')break;await delay(100);}
+    assert.equal(job.status,'complete',job.error);
+    assert.ok(job.quality.occluded>=1,JSON.stringify(job.quality));
+    assert.ok(job.quality.reacquired>=1,JSON.stringify(job.quality));
+    const state=(await request(s,'/api/state')).value,clip=state.clips[0];
+    assert.ok(clip.trackingFrames.some(f=>f.status==='occluded'));
+    assert.ok(clip.trackingFrames.some(f=>f.status==='reacquired'));
+    const end=clip.trackingFrames.at(-1);assert.ok(Math.abs((end.x+end.width/2)*320/1000-238)<15,JSON.stringify(end));
+    const reopened=await request(s,'/api/command',{type:'openProject',project:state});assert.equal(reopened.status,200);
+  }finally{await cleanup(s,dir);}
+});
+
 test('Proxies locales conservan duración, usan video ligero y nunca sustituyen el original', {timeout:120000,skip:!fsSync.existsSync(engine)},async()=>{
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-proxy-'));let s;
   try {

@@ -404,6 +404,7 @@
 <dialog id="subject-dialog" aria-labelledby="subject-heading">
   <h2 id="subject-heading" class="panel-title">Seguimiento de sujeto</h2>
   <p class="muted">Dibuja un rectángulo alrededor del sujeto. Puedes añadir referencias en otros momentos para corregir el seguimiento.</p>
+  <label id="subject-review-panel" hidden>Revisar baja confianza<select id="subject-review"></select></label>
   <label>Resultado<select id="subject-mode"><option value="reframe">Reencuadrar video</option><option value="track">Guardar trayectoria para gráficos</option></select></label>
   <div id="subject-stage" class="subject-stage"><video id="subject-video" muted playsinline></video><div id="subject-box" aria-hidden="true"></div></div>
   <label>Tiempo del clip<input id="subject-time" type="range" min="0" max="1" value="0" step="1"></label>

@@ -1,10 +1,10 @@
 import {duration} from './editing.js';
 import {sourceToTime,timeToSource} from './retiming.js';
-import {validTrackingAnchors} from './subject-tracking.js';
+import {validTrackingAnchors,trackingReviewRanges} from './subject-tracking.js';
 
 export function setupSubjectEditor({getClip,getMedia,prepare,run}) {
   const $=id=>document.getElementById(id),dialog=$('subject-dialog'),stage=$('subject-stage'),video=$('subject-video'),boxEl=$('subject-box');
-  let clip=null,anchors=[],box=null,dirty=false,drag=null;
+  let clip=null,anchors=[],box=null,dirty=false,drag=null,review=[];
   const clamp=(n,a,b)=>Math.max(a,Math.min(b,Math.round(n)));
   const time=()=>+ $('subject-time').value;
   const sourceTime=()=>clamp(clip.inMs+timeToSource(clip,time()),clip.inMs,clip.outMs-1);
@@ -45,9 +45,27 @@ export function setupSubjectEditor({getClip,getMedia,prepare,run}) {
     const ratio=m.width/m.height;stage.style.aspectRatio=m.width+' / '+m.height;stage.style.width='min(100%, '+(48*ratio)+'vh)';
     $('subject-time').max=Math.max(1,duration(clip)-1);$('subject-time').value=initial?clamp(sourceToTime(clip,initial.sourceMs-clip.inMs),0,duration(clip)-1):0;
     $('subject-mode').value=clip.trackingMode||'reframe';
+    review=trackingReviewRanges(clip.trackingFrames,clip.inMs,clip.outMs);
+    const reviewSelect=$('subject-review');reviewSelect.replaceChildren();
+    $('subject-review-panel').hidden=!review.length;
+    const prompt=document.createElement('option');prompt.value='';prompt.textContent='Elige un tramo';reviewSelect.append(prompt);
+    for(const [i,r] of review.entries()) {
+      const option=document.createElement('option');option.value=String(i);
+      const seconds=ms=>(sourceToTime(clip,ms-clip.inMs)/1000).toFixed(2)+' s';
+      option.textContent=seconds(r.startMs)+' – '+seconds(r.endMs);reviewSelect.append(option);
+    }
     video.src='/api/media/'+encodeURIComponent(clip.stabilizedId||clip.mediaId);dirty=false;showBox();drawList();dialog.showModal();seek();
   };
   video.onloadedmetadata=seek;
+  $('subject-review').onchange=()=>{
+    const value=$('subject-review').value,r=value!==''?review[Number(value)]:null;
+    if(!clip||!r)return;
+    const f=r.frame,x=clamp(f.x,0,970),y=clamp(f.y,0,970);
+    box={x,y,width:clamp(f.width,30,1000-x),height:clamp(f.height,30,1000-y)};
+    $('subject-time').value=clamp(sourceToTime(clip,f.sourceMs-clip.inMs),0,duration(clip)-1);
+    dirty=true;showBox();seek();
+    $('subject-status').textContent='Ajusta el rectángulo y guarda una referencia en este punto.';
+  };
   $('subject-time').oninput=()=>{
     const a=anchors.find(a=>Math.abs(a.sourceMs-sourceTime())<=30);
     if(a){box={x:a.x,y:a.y,width:a.width,height:a.height};showBox();}
@@ -78,6 +96,6 @@ export function setupSubjectEditor({getClip,getMedia,prepare,run}) {
   };
   $('subject-add').onclick=add;
   $('subject-close').onclick=()=>dialog.close();
-  dialog.addEventListener('close',()=>{video.pause();video.removeAttribute('src');video.load();clip=null;drag=null;});
+  dialog.addEventListener('close',()=>{video.pause();video.removeAttribute('src');video.load();clip=null;drag=null;review=[];});
   $('subject-run').onclick=async()=>{if((dirty||!anchors.length)&&!add())return;if(await run(anchors,$('subject-mode').value))dialog.close();};
 }

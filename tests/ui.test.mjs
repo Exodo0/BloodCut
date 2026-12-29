@@ -403,6 +403,15 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:120000,skip:
       assert.equal(await evaluate("(()=>{const v=document.querySelector('#preview-layers video'),c=document.createElement('canvas');c.width=v.videoWidth;c.height=v.videoHeight;const x=c.getContext('2d');x.drawImage(v,0,0);const p=x.getImageData(0,0,c.width,c.height).data;let lo=255,hi=0;for(let i=3;i<p.length;i+=4){lo=Math.min(lo,p[i]);hi=Math.max(hi,p[i]);}return hi>lo;})()"),true,'El visor conserva el alfa del video');
       await evaluate("document.getElementById('background-clear').click();true");
       await waitFor(()=>evaluate("document.getElementById('background-clear').hidden"));
+      await evaluate("(async()=>{const {token}=await (await fetch('/api/session')).json(),headers={'x-bloodcut-token':token,'content-type':'application/json'},p=await (await fetch('/api/state',{headers})).json(),c=p.clips.find(c=>p.media.find(m=>m.id===c.mediaId)?.name==='recorte.mp4');c.trackingFrames=[{sourceMs:c.inMs,x:100,y:200,width:200,height:200,confidence:1,status:'anchor'},{sourceMs:c.inMs+100,x:120,y:200,width:200,height:200,confidence:0,status:'occluded'}];const r=await fetch('/api/command',{method:'POST',headers,body:JSON.stringify({type:'openProject',project:p})});if(!r.ok)throw Error(await r.text());return true})()");
+      const oldOrigin=await evaluate("performance.timeOrigin");
+      await send('Page.reload');
+      await waitFor(()=>evaluate("performance.timeOrigin>"+oldOrigin+" && document.getElementById('status')?.textContent==='BloodCut listo'"));
+      await evaluate("Array.from(document.querySelectorAll('#tracks .clip')).find(e=>e.textContent.includes('recorte.mp4')).click();document.getElementById('subject-open').click();true");
+      await waitFor(()=>evaluate("document.getElementById('subject-dialog').open && !document.getElementById('subject-review-panel').hidden"));
+      await evaluate("document.getElementById('subject-review').value='0';document.getElementById('subject-review').dispatchEvent(new Event('change'));true");
+      assert.equal(await evaluate("Number(document.getElementById('subject-x').value)"),120);
+      await evaluate("document.getElementById('subject-close').click();true");
     }
     const previewBench=await evaluate("import('/preview-benchmark.js').then(m=>m.benchmarkProcessedFrames())");
     assert.deepEqual(previewBench.map(r=>[r.width,r.height,r.identical,r.hits,r.misses]),[[1920,1080,true,8,1],[3840,2160,true,8,1]]);
