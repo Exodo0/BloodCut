@@ -286,6 +286,8 @@ dialog {
 dialog::backdrop { background: #0009; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .clip-wave { position: absolute; bottom: 1px; left: 0; width: 100%; height: 45%; pointer-events: none; }
+.clip-filmstrip { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .65; pointer-events: none; }
+.clip:has(.clip-filmstrip) .clip-name { background: #20181ee0; padding: 4px 8px; border-radius: 3px; }
 .clip-name { position: relative; overflow: hidden; text-overflow: ellipsis; z-index: 1; }
 .clip:has(.clip-wave) { align-items: flex-start; }
 .trim-handle {

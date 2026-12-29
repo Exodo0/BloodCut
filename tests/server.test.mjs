@@ -2224,3 +2224,30 @@ test('La animación de clips se exporta y conserva su fase al dividir', {timeout
     assert.deepEqual(p.clips.find(c=>c.id==='right').clipMotion.window,{offsetMs:250,totalMs:1000});
   }finally{await cleanup(s,dir);}
 });
+
+test('Las miniaturas de línea de tiempo muestran el tiempo solicitado y reutilizan caché', {timeout:120000},async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-film-'));let s;
+  try {
+    const ff=process.env.FFMPEG||'ffmpeg',source=path.join(dir,'colors.mp4');
+    await exec(ff,['-v','error','-f','lavfi','-i','color=red:s=320x180:r=24:d=0.5','-f','lavfi','-i','color=blue:s=320x180:r=24:d=0.5',
+      '-filter_complex_threads','1','-filter_complex','[0:v][1:v]concat=n=2:v=1:a=0','-c:v','libx264','-pix_fmt','yuv420p',source]);
+    s=await startServer(dir);
+    const imp=await fetch(s.url+'/api/import?name=colors.mp4',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(source)});
+    assert.equal(imp.status,200);const m=await imp.json();
+    const url=at=>s.url+'/api/film-frame/'+m.id+'?at='+at;
+    const frames=await Promise.all([100,100,800].map(async at=>{
+      const r=await fetch(url(at));assert.equal(r.status,200);assert.match(r.headers.get('content-type'),/image\/jpeg/);
+      return Buffer.from(await r.arrayBuffer());
+    }));
+    assert.deepEqual(frames[0],frames[1]);assert.notDeepEqual(frames[0],frames[2]);
+    const files=await fs.readdir(path.join(dir,'film-frames'));assert.equal(files.length,2);
+    const color=async(frame,name)=>{
+      const file=path.join(dir,name+'.jpg');await fs.writeFile(file,frame);
+      return (await exec(ff,['-v','error','-i',file,'-vf','scale=2:2,format=rgb24','-frames:v','1','-f','rawvideo','pipe:1'],{encoding:'buffer'})).stdout;
+    };
+    const red=await color(frames[0],'red'),blue=await color(frames[2],'blue');
+    assert.ok(red[0]>180&&red[2]<60);assert.ok(blue[2]>180&&blue[0]<60);
+    assert.equal((await fetch(url(-1))).status,400);
+    assert.equal((await fetch(url(1000))).status,400);
+  }finally{await cleanup(s,dir);}
+});

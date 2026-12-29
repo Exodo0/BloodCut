@@ -52,6 +52,7 @@ import {opacityAt,sliceOpacity,validOpacityKeys} from './public/opacity.js';
 import {clipKinds,copyAttributes,pasteAttributes,validClipboard} from './public/clip-attributes.js';
 import {titleTimingRange,validMotionRange,captionOffsets} from './public/text-timeline.js';
 import {timelineExtent,validWorkRange,fitWorkRange} from './public/timeline-range.js';
+import {createFilmFrameCache} from './film-frame.mjs';
 const exec = promisify(execFile);
 let graphFileOption;
 function filterGraphFileOption() {
@@ -64,6 +65,7 @@ function filterGraphFileOption() {
 }
 const root = path.dirname(fileURLToPath(import.meta.url));
 const data = path.resolve(process.env.BLOODCUT_DATA || path.join(root,'.bloodcut'));
+const filmFrame=createFilmFrameCache(path.join(data,'film-frames'));
 const mediaDir = path.join(data,'media');
 const projectFile = path.join(data,'project.json');
 const port = Number(process.env.BLOODCUT_PORT || 4317);
@@ -1957,7 +1959,7 @@ const server=http.createServer(async(req,res)=>{
     const u=new URL(req.url,'http://127.0.0.1:'+port), p=u.pathname;
     if(p==='/api/session'&&req.method==='GET') return json(res,200,{token});
     const bundleDownload=p==='/api/project/bundle'&&req.method==='GET'&&u.searchParams.get('key')===token;
-    if(p.startsWith('/api/') && req.headers['x-bloodcut-token']!==token && !bundleDownload && !p.startsWith('/api/media/') && !p.startsWith('/api/proxy-media/') && !p.startsWith('/api/thumbnail/') && !p.startsWith('/api/export/')) return json(res,403,{error:'Acceso denegado'});
+    if(p.startsWith('/api/') && req.headers['x-bloodcut-token']!==token && !bundleDownload && !p.startsWith('/api/media/') && !p.startsWith('/api/proxy-media/') && !p.startsWith('/api/thumbnail/') && !p.startsWith('/api/film-frame/') && !p.startsWith('/api/export/')) return json(res,403,{error:'Acceso denegado'});
     if(p==='/api/state'&&req.method==='GET') return json(res,200,project);
     if(p==='/api/clipboard'&&req.method==='POST') {const b=await body(req);return json(res,200,await serial(()=>captureClips(b)));}
     if(p==='/api/stickers'&&req.method==='GET') return json(res,200,stickers);
@@ -2001,6 +2003,13 @@ const server=http.createServer(async(req,res)=>{
       return json(res,200,await relinkMedia(req,u.searchParams.get('id'),u.searchParams.get('name')||'',u.searchParams.get('unverified')==='1',Number(revision)));
     }
     if(p.startsWith('/api/media/')&&req.method==='GET') {const m=project.media.find(x=>x.id===p.split('/').pop());if(!m||m.offline||!fs.existsSync(m.path))return json(res,404,{error:'Medio sin conexión'});return serveFile(req,res,m.path);}
+    if(p.startsWith('/api/film-frame/')&&req.method==='GET') {
+      const m=project.media.find(x=>x.id===p.split('/').pop());
+      if(!m?.hasVideo||m.offline||!fs.existsSync(m.path))return json(res,404,{error:'Medio sin conexión'});
+      const file=await filmFrame(m,u.searchParams.get('at'));
+      const st=fs.statSync(file);res.writeHead(200,{'Content-Type':'image/jpeg','Content-Length':st.size,'Cache-Control':'no-cache'});
+      return fs.createReadStream(file).pipe(res);
+    }
     if(p.startsWith('/api/thumbnail/')&&req.method==='GET') {
       const m=project.media.find(x=>x.id===p.split('/').pop());if(!m?.hasVideo||m.offline||!fs.existsSync(m.path))return json(res,404,{error:'Miniatura no disponible'});
       const dir=path.join(data,'thumbnails');await fsp.mkdir(dir,{recursive:true});

@@ -48,12 +48,14 @@ import {TimelineIndex,IntervalIndex} from './timeline-index.js';
 import {transitionMotion,shapePreview} from './transitions.js';
 import {clipMotionAt} from './clip-motion.js';
 import {setupClipMotionEditor} from './clip-motion-editor.js';
+import {createFilmstripRenderer} from './filmstrip.js';
 import {setupShortcuts} from './shortcuts.js';
 import {magneticGroupTarget} from './magnetic.js';
 import {adjustmentCss,visualCompare} from './adjustments.js';
 import {setupAdjustmentEditor} from './adjustment-editor.js';
 import {canvasBlurSigma,canvasBlurScale,defaultCanvasBackground} from './canvas-background.js';
 const $ = id => document.getElementById(id);
+const filmstrips=createFilmstripRenderer();
 const fillClipMotion=setupClipMotionEditor({getClip:()=>project?.clips.find(c=>c.id===selected),
   save:(clipId,settings)=>command('setClipSettings',{clipId,settings})});
 const titleType=setupTypographyFields('title'),captionType=setupTypographyFields('caption');
@@ -383,6 +385,7 @@ function renderTextTracks(container,items,kind,scale) {
   });
 }
 function renderTracks() {
+  filmstrips.reset();
   const container = $('tracks'); container.replaceChildren();
   const scale = Math.max(10000,total() * 1.08);
   const ruler=$('ruler');ruler.replaceChildren();
@@ -480,6 +483,10 @@ function renderTracks() {
     for (const c of trackClips.get(t.id)||[]) {
       const clip = el('div','clip' + (selection.has(c.id) ? ' selected' : ''));
       const medium=media(c.mediaId);
+      if(t.kind==='video'&&medium?.hasVideo&&!medium.offline) {
+        const strip=el('canvas','clip-filmstrip');strip.setAttribute('aria-hidden','true');clip.append(strip);
+        filmstrips.observe(strip,c,medium);
+      }
       if(medium?.hasAudio&&!medium.offline&&!c.muted&&!t.muted) {
         const canvas=el('canvas','clip-wave');canvas.width=512;canvas.height=30;clip.append(canvas);
         if(!waveforms.has(medium.id))waveforms.set(medium.id,api('/api/waveform/'+medium.id).catch(()=>null));
@@ -488,7 +495,7 @@ function renderTracks() {
           const ctx=canvas.getContext('2d'),peak=Math.max(.001,...bins);
           ctx.clearRect(0,0,512,30);ctx.fillStyle='#ffffff70';
           for(let i=0;i<512;i++) {
-            const at=c.inMs+(c.outMs-c.inMs)*i/512;
+            const at=c.inMs+(c.speedCurve?timeToSource(c,duration(c)*i/512):(c.outMs-c.inMs)*i/512);
             const value=bins[Math.min(bins.length-1,Math.floor(at/medium.durationMs*bins.length))]||0;
             const h=Math.max(1,value/peak*28);ctx.fillRect(i,(30-h)/2,1,h);
           }
@@ -1304,8 +1311,15 @@ $('range-form').onsubmit=async e=>{
   if(!validWorkRange(range,timelineExtent(project))){$('range-status').textContent='El rango debe estar dentro del montaje y tener una duración positiva.';return;}
   if(await command('setWorkRange',{range}))$('range-dialog').close();else $('range-status').textContent=$('status').textContent;
 };
+let filmstripLayoutTimer;
+const refreshFilmstripLayout=()=>{
+  clearTimeout(filmstripLayoutTimer);
+  filmstripLayoutTimer=setTimeout(()=>{if(project)renderTracks();},180);
+};
+window.addEventListener('resize',refreshFilmstripLayout);
 $('timeline-zoom').oninput = e => {
   $('timeline-content').style.width=(+e.target.value*100)+'%';
+  refreshFilmstripLayout();
 };
 $('duplicate').onclick = async () => {
   if(selectedText){const {kind,id}=selectedText,newId=uid();if(await command('duplicateText',{kind,id,newId}))selectText(kind,newId);return;}

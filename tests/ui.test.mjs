@@ -296,6 +296,8 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:120000,skip:
       await evaluate("document.getElementById('undo').click();true");
       await waitFor(()=>evaluate("document.querySelectorAll('#tracks .clip').length === 1"));
       await evaluate("document.querySelector('#tracks .clip').click();true");
+      await evaluate("document.querySelector('#tracks .clip-filmstrip').scrollIntoView({block:'center'});true");
+      await waitFor(()=>evaluate("(()=>{const c=document.querySelector('#tracks .clip-filmstrip');return !!c&&c.getContext('2d').getImageData(0,0,c.width,c.height).data.some((v,i)=>i%4===3&&v>0)})()"));
       await waitFor(()=>evaluate("!document.getElementById('clip-motion-form').hidden"));
       await evaluate("document.getElementById('motion-enter-type').value='left';document.getElementById('motion-exit-type').value='fade';document.getElementById('clip-motion-form').requestSubmit();true");
       await waitFor(()=>evaluate("(async()=>{const {token}=await (await fetch('/api/session')).json(),p=await (await fetch('/api/state',{headers:{'x-bloodcut-token':token}})).json();return p.clips.some(c=>c.clipMotion?.enter.type==='left'&&c.clipMotion?.exit.type==='fade')})()"));
