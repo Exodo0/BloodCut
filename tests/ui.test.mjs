@@ -20,13 +20,14 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:60000,skip:!
   let browser,ws;
   try{
     await waitFor(async()=> (await fetch('http://127.0.0.1:'+p+'/api/session')).ok);
-    browser=spawn(edge,['--headless=new','--disable-gpu','--no-first-run','--no-default-browser-check','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--user-data-dir='+path.join(dir,'edge'),'--remote-debugging-port='+debug,'about:blank'],{stdio:'ignore',windowsHide:true});
+    browser=spawn(edge,['--headless=new','--disable-gpu','--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows','--no-first-run','--no-default-browser-check','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--user-data-dir='+path.join(dir,'edge'),'--remote-debugging-port='+debug,'about:blank'],{stdio:'ignore',windowsHide:true});
     const tab=await waitFor(async()=> (await (await fetch('http://127.0.0.1:'+debug+'/json/list')).json()).find(t=>t.type==='page'));
     ws=new WebSocket(tab.webSocketDebuggerUrl);
     await new Promise((r,j)=>{ws.addEventListener('open',r,{once:true});ws.addEventListener('error',j,{once:true});});
     let seq=0;const pending=new Map();
     ws.addEventListener('message',e=>{const m=JSON.parse(e.data);if(pending.has(m.id)){const q=pending.get(m.id);pending.delete(m.id);m.error?q.reject(Error(m.error.message)):q.resolve(m.result);}});
     const send=(method,params={})=>new Promise((resolve,reject)=>{const id=++seq;pending.set(id,{resolve,reject});ws.send(JSON.stringify({id,method,params}));});
+    await send('Emulation.setFocusEmulationEnabled',{enabled:true});
     const evaluate=async expression=>{const r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.text);return r.result.value;};
     await send('Page.navigate',{url:'http://127.0.0.1:'+p});
     await waitFor(()=>evaluate("document.getElementById('status')?.textContent === 'BloodCut listo'"));
@@ -179,6 +180,35 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:60000,skip:!
       await sleep(1200);
       await evaluate("document.getElementById('record-voice').click();true");
       await waitFor(()=>evaluate("document.getElementById('media-list').textContent.includes('Voz-')"));
+      await waitFor(()=>evaluate("document.getElementById('status').textContent === 'Voz en off añadida' && !document.getElementById('record-voice').disabled"));
+      await evaluate("document.querySelector('#tracks button[title=\"Desbloquear pista\"]')?.click();true");
+      await waitFor(()=>evaluate("document.querySelector('#tracks button[title=\"Desbloquear pista\"]') === null"));
+      const still=path.join(dir,'fondo.png');
+      await exec(process.env.FFMPEG||'ffmpeg',['-v','error','-i',clip,'-frames:v','1','-threads','1',still]);
+      const doc2=await send('DOM.getDocument'),input2=await send('DOM.querySelector',{nodeId:doc2.root.nodeId,selector:'#files'});
+      await send('DOM.setFileInputFiles',{nodeId:input2.nodeId,files:[still]});
+      await waitFor(()=>evaluate("Array.from(document.querySelectorAll('#media-list .media-item')).some(e=>e.textContent.includes('fondo.png'))"));
+      await evaluate("Array.from(document.querySelectorAll('#media-list .media-item')).find(e=>e.textContent.includes('fondo.png')).querySelector('button').click();true");
+      await waitFor(()=>evaluate("!document.getElementById('background-panel').hidden && !document.getElementById('background-start').disabled"));
+      await evaluate("document.getElementById('background-start').click();true");
+      await waitFor(()=>evaluate("!document.getElementById('background-clear').hidden"));
+      await evaluate("document.getElementById('background-clear').click();true");
+      await waitFor(()=>evaluate("document.getElementById('background-clear').hidden"));
+      const short=path.join(dir,'recorte.mp4');
+      await exec(process.env.FFMPEG||'ffmpeg',['-v','error','-loop','1','-framerate','4','-i',still,'-vf',
+        'scale=160:120,drawbox=x=50:y=15:w=60:h=90:color=white:t=fill','-t','0.5','-c:v','libx264','-pix_fmt','yuv420p',short]);
+      const doc3=await send('DOM.getDocument'),input3=await send('DOM.querySelector',{nodeId:doc3.root.nodeId,selector:'#files'});
+      await send('DOM.setFileInputFiles',{nodeId:input3.nodeId,files:[short]});
+      await waitFor(()=>evaluate("Array.from(document.querySelectorAll('#media-list .media-item')).some(e=>e.textContent.includes('recorte.mp4'))"));
+      await evaluate("Array.from(document.querySelectorAll('#media-list .media-item')).find(e=>e.textContent.includes('recorte.mp4')).querySelector('button').click();true");
+      await waitFor(()=>evaluate("!document.getElementById('background-start').disabled && !!document.querySelector('#preview-layers video')?.currentSrc"));
+      const originalUrl=await evaluate("document.querySelector('#preview-layers video').currentSrc");
+      await evaluate("document.getElementById('background-start').click();true");
+      await waitFor(()=>evaluate("!document.getElementById('background-clear').hidden"));
+      await waitFor(()=>evaluate("!!document.querySelector('#preview-layers video')?.currentSrc && document.querySelector('#preview-layers video').currentSrc !== "+JSON.stringify(originalUrl)+" && document.querySelector('#preview-layers video').readyState >= 2"));
+      assert.equal(await evaluate("(()=>{const v=document.querySelector('#preview-layers video'),c=document.createElement('canvas');c.width=v.videoWidth;c.height=v.videoHeight;const x=c.getContext('2d');x.drawImage(v,0,0);const p=x.getImageData(0,0,c.width,c.height).data;let lo=255,hi=0;for(let i=3;i<p.length;i+=4){lo=Math.min(lo,p[i]);hi=Math.max(hi,p[i]);}return hi>lo;})()"),true,'El visor conserva el alfa del video');
+      await evaluate("document.getElementById('background-clear').click();true");
+      await waitFor(()=>evaluate("document.getElementById('background-clear').hidden"));
     }
   }finally{
     ws?.close();browser?.kill();server.kill();

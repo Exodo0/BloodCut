@@ -102,6 +102,10 @@ const tools=[
   ['clip_duplicate','Duplicar un clip al final de su posición actual',schema({clipId:str,startMs:num,...rev},['clipId'])],
   ['clip_freeze','Insertar un fotograma congelado y desplazar la pista',schema({clipId:str,atMs:num,durationMs:num,...rev},['clipId','atMs','durationMs'])],
   ['clip_stabilize','Analizar y estabilizar un video localmente',schema({clipId:str,strength:{type:'string',enum:['low','medium','high']}},['clipId'])],
+  ['background_remove','Quitar el fondo de una imagen o video localmente. Devuelve un trabajo consultable con job_status.',schema({clipId:str},['clipId'])],
+  ['background_clear','Restaurar el medio original tras quitar el fondo',schema({clipId:str,...rev},['clipId'])],
+  ['job_status','Consultar el progreso de un trabajo local',schema({id:str},['id'])],
+  ['job_cancel','Cancelar un trabajo local',schema({id:str},['id'])],
   ['clip_reverse','Invertir un clip de video y su audio',schema({clipId:str},['clipId'])],
   ['audio_normalize','Medir sonoridad y ajustar la ganancia del clip',schema({clipId:str,target:{type:'integer',enum:[-14,-16,-23]}},['clipId','target'])],
   ['audio_duck','Atenuar música según la voz de otro clip',schema({clipId:str,voiceId:str,depth:{type:'integer',enum:[12,18,24]}},['clipId','voiceId','depth'])],
@@ -155,6 +159,10 @@ async function call(name,a={}) {
   if(name==='media_import')return importFile(a.file);
   if(name==='export_start')return api('/api/export','POST',a);
   if(name==='clip_stabilize')return api('/api/stabilize','POST',a);
+  if(name==='background_remove')return api('/api/remove-background','POST',a);
+  if(name==='background_clear')return api('/api/command','POST',{type:'clearBackground',...a});
+  if(name==='job_status')return api('/api/jobs/'+encodeURIComponent(a.id));
+  if(name==='job_cancel')return api('/api/cancel/'+encodeURIComponent(a.id),'POST');
   if(name==='clip_reverse')return api('/api/reverse','POST',a);
   if(name==='audio_normalize')return api('/api/normalize','POST',a);
   if(name==='audio_duck')return api('/api/duck','POST',a);
@@ -172,8 +180,8 @@ async function dispatch(m) {
   if(m.method==='ping')return {};
   if(m.method==='tools/list')return {tools:tools.map(([name,description,inputSchema])=>({
     name,description,inputSchema,
-    annotations:{readOnlyHint:['project_inspect','export_status','sticker_list','proxy_list'].includes(name),
-      destructiveHint:['clip_delete','clip_group_delete','clip_ripple_delete','media_insert','caption_delete','title_delete','project_undo','export_cancel','proxy_cancel'].includes(name),
+    annotations:{readOnlyHint:['project_inspect','export_status','job_status','sticker_list','proxy_list'].includes(name),
+      destructiveHint:['clip_delete','clip_group_delete','clip_ripple_delete','media_insert','caption_delete','title_delete','project_undo','export_cancel','proxy_cancel','job_cancel'].includes(name),
       openWorldHint:false}
   }))};
   if(m.method==='tools/call'){try{const result=await call(m.params?.name,m.params?.arguments);return {content:[{type:'text',text:JSON.stringify(result)}]};}catch(e){return {isError:true,content:[{type:'text',text:e.message}]};}}

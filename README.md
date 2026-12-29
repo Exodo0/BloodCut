@@ -1,6 +1,6 @@
 # BloodCut
 
-Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.14 incorpora viñeta y grano animables por capa.
+Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.15 incorpora eliminación local de fondo con U²-Net.
 
 ## Funciones
 
@@ -12,6 +12,7 @@ Editor de video local para Windows x64, con interfaz de escritorio WebView2, mot
 - Usar interpolación lineal o suave, rotar, reflejar y posicionar el recorte. Crear máscaras rectangulares, elípticas o poligonales con suavizado. Ajustar brillo, contraste, saturación y curvas RGB editables.
 - Combinar capas con modos de mezcla normal, multiplicar, trama, superponer, oscurecer, aclarar y diferencia.
 - Estabilizar video localmente con tres intensidades. El análisis crea una copia procesada reutilizable y permite cancelar o quitar el efecto.
+- Quitar el fondo de imágenes y videos con un modelo local. El resultado conserva transparencia y audio, y se puede restaurar el origen.
 - Invertir video y audio, congelar un fotograma y añadir marcadores. Reencuadrar siguiendo el movimiento de la imagen mediante análisis local.
 - Elegir un sujeto con referencias visuales, corregir su trayectoria y reencuadrar o vincular gráficos mediante seguimiento local.
 - Grabar voz en off desde el micrófono, normalizar sonoridad y atenuar música según la voz de otro clip.
@@ -46,6 +47,8 @@ En **Máscara**, elige **Bézier animable** y abre el editor. Selecciona un punt
 
 En **Efectos de capa animables**, ajusta las intensidades y añade un fotograma en el tiempo deseado. Al mover el tiempo y cambiar la intensidad se crea otra clave. Codex puede editar `layerEffects` y `layerEffectKeys` con `clip_settings`. El visor aproxima la textura del grano de la exportación.
 
+Selecciona una imagen o un clip de video y pulsa **Quitar fondo con IA**. El procesamiento usa CPU local y puede tardar bastante en videos largos. El resultado se guarda en la biblioteca y **Restaurar original** recupera el tramo de origen. Se procesan hasta 4096 píxeles en el lado largo y 60 fps. La segmentación puede presentar errores en cabello, transparencias y movimiento. Codex dispone de `background_remove`, `job_status`, `job_cancel` y `background_clear`.
+
 Usa Ctrl o Mayús al pulsar un clip para añadirlo o quitarlo de la selección. Ctrl+A selecciona los clips de pistas desbloqueadas y Escape limpia la selección. Arrastra un clip seleccionado para mover el grupo conservando las distancias. El desplazamiento entre pistas requiere tipos compatibles.
 
 Abre el visor de origen con el botón circular de un medio. Marca el tramo y elige la pista de destino. Insertar desplaza los clips posteriores de esa pista, mientras que sobrescribir reemplaza el intervalo elegido. El inspector permite deslizar el contenido de un clip dentro de los límites del medio.
@@ -56,7 +59,7 @@ En **Reproducción y proxies** puedes elegir el original, preferir proxies o dej
 
 ## Requisitos
 
-Windows 10/11 x64, Node.js 20 o posterior, Microsoft Edge WebView2 Runtime, FFmpeg y ffprobe en PATH. FFmpeg debe incluir libx264, AAC, libmp3lame y los filtros drawtext, geq, atempo y lut3d. La estabilización requiere los filtros vidstabdetect y vidstabtransform de libvidstab. El motor requiere el redistribuible de Visual C++ x64. Consulta [la guía del motor](blood/README.md).
+Windows 10/11 x64, Node.js 20 o posterior, Microsoft Edge WebView2 Runtime, FFmpeg y ffprobe en PATH. FFmpeg debe incluir libx264, AAC, libmp3lame y los filtros drawtext, geq, atempo y lut3d. La eliminación de fondo requiere libvpx-vp9 y libopus. La estabilización requiere los filtros vidstabdetect y vidstabtransform de libvidstab. El motor requiere el redistribuible de Visual C++ x64. Consulta [la guía del motor](blood/README.md).
 
 ## Iniciar
 
@@ -84,6 +87,7 @@ El adaptador inicia el servicio si aún no está activo. Las herramientas permit
 ## Desarrollo
 
 ```powershell
+npm ci
 npm test
 .\desktop\build.ps1
 .\package-release.ps1

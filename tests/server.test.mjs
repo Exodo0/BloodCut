@@ -886,6 +886,66 @@ test('Viñeta y grano animados modifican la exportación y el grano cambia entre
   }finally{await cleanup(s,dir);}
 });
 
+test('Eliminación local de fondo conserva alfa, audio y permite restaurar imágenes y videos', {timeout:180000,skip:!fsSync.existsSync(engine)},async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-background-'));let s;
+  try {
+    const ffmpeg=process.env.FFMPEG||'ffmpeg',image=path.join(dir,'subject.png'),video=path.join(dir,'subject.mp4');
+    await exec(ffmpeg,['-v','error','-f','lavfi','-i','color=gray:s=160x120,drawbox=x=50:y=15:w=60:h=90:color=red:t=fill',
+      '-frames:v','1','-threads','1',image]);
+    await exec(ffmpeg,['-v','error','-loop','1','-framerate','4','-i',image,'-f','lavfi','-i','sine=frequency=440:duration=1',
+      '-t','1','-c:v','libx264','-pix_fmt','yuv420p','-c:a','aac',video]);
+    s=await startServer(dir);
+    const upload=async file=>{const r=await fetch(s.url+'/api/import?name='+path.basename(file),{method:'POST',
+      headers:{'x-bloodcut-token':s.token},body:await fs.readFile(file)});assert.equal(r.status,200);return r.json();};
+    const [im,vid]=[await upload(image),await upload(video)];
+    const cmd=async c=>{const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
+    const wait=async id=>{let job;for(let i=0;i<1500;i++){job=(await request(s,'/api/jobs/'+id)).value;if(job.status!=='running')break;await delay(100);}
+      assert.equal(job.status,'complete',job.error);return job;};
+    await cmd({type:'addClip',clip:{id:'image',mediaId:im.id,trackId:'video-1',startMs:0,inMs:0,outMs:1000}});
+    await cmd({type:'addClip',clip:{id:'video',mediaId:vid.id,trackId:'video-1',startMs:1000,inMs:250,outMs:750}});
+    for(const clipId of ['image','video']) {
+      const start=await request(s,'/api/remove-background',{clipId});assert.equal(start.status,200,JSON.stringify(start.value));
+      await wait(start.value.id);
+    }
+    let state=(await request(s,'/api/state')).value;
+    const imageClip=state.clips.find(c=>c.id==='image'),videoClip=state.clips.find(c=>c.id==='video');
+    const imageMedia=state.media.find(m=>m.id===imageClip.mediaId),videoMedia=state.media.find(m=>m.id===videoClip.mediaId);
+    assert.ok(imageMedia.hasAlpha&&videoMedia.hasAlpha&&videoMedia.hasAudio);
+    assert.equal(videoClip.inMs,0);assert.equal(videoClip.outMs,500);
+    state=await cmd({type:'openProject',project:state});
+    assert.equal(state.media.find(m=>m.id===videoMedia.id).hasAlpha,true,'La transparencia se detecta al reabrir');
+    const alpha=(await exec(ffmpeg,['-v','error','-c:v','libvpx-vp9','-i',videoMedia.path,'-frames:v','1','-vf','alphaextract',
+      '-f','rawvideo','-pix_fmt','gray','pipe:1'],{encoding:'buffer'})).stdout;
+    assert.ok(Math.max(...alpha.subarray(0,1000))>Math.min(...alpha.subarray(0,1000))||new Set(alpha).size>4,'El modelo produce una máscara variable');
+    await cmd({type:'setCanvas',canvas:'square'});
+    const render=await request(s,'/api/export',{resolution:720,fps:24,quality:'small'});assert.equal(render.status,200);
+    const exported=await wait(render.value.id),out=path.join(dir,'composite.mp4');
+    await fs.writeFile(out,Buffer.from(await (await fetch(s.url+exported.download)).arrayBuffer()));
+    const streams=JSON.parse((await exec(process.env.FFPROBE||'ffprobe',['-v','error','-show_streams','-of','json',out])).stdout).streams;
+    assert.ok(streams.some(x=>x.codec_type==='audio'),'La exportación conserva el audio');
+    let best={sum:Infinity,x:0,y:0};
+    for(let y=5;y<115;y+=5)for(let x=5;x<155;x+=5) {
+      let sum=0;for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++)sum+=alpha[(y+dy)*160+x+dx];
+      if(sum<best.sum)best={sum,x,y};
+    }
+    assert.ok(best.sum<25*45,'La máscara de prueba contiene una zona transparente');
+    const x=Math.round(best.x*4.5/2)*2,y=Math.round((90+best.y*4.5)/2)*2;
+    const pixel=(await exec(ffmpeg,['-v','error','-ss','1','-i',out,'-frames:v','1','-vf','crop=2:2:'+x+':'+y+',format=rgb24',
+      '-f','rawvideo','pipe:1'],{encoding:'buffer'})).stdout;
+    assert.ok([...pixel].every(v=>v<55),'La exportación compone el alfa del video');
+    const restored=await cmd({type:'clearBackground',clipId:'video'});
+    assert.equal(restored.clips.find(c=>c.id==='video').mediaId,vid.id);
+    assert.equal(restored.clips.find(c=>c.id==='video').inMs,250);
+    assert.equal(restored.clips.find(c=>c.id==='video').outMs,750);
+    assert.equal((await cmd({type:'clearBackground',clipId:'image'})).clips.find(c=>c.id==='image').mediaId,im.id);
+    await cmd({type:'trim',clipId:'video',inMs:0,outMs:1000});
+    const cancelled=await request(s,'/api/remove-background',{clipId:'video'});
+    const cancel=await request(s,'/api/cancel/'+cancelled.value.id,{});
+    assert.equal(cancel.value.status,'cancelled');
+    assert.equal((await request(s,'/api/state')).value.clips.find(c=>c.id==='video').mediaId,vid.id);
+  }finally{await cleanup(s,dir);}
+});
+
 test('Seguimiento guiado local usa el sujeto elegido y guarda referencias reutilizables', {timeout:120000,skip:!fsSync.existsSync(engine)},async()=>{
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-subject-'));let s;
   try {

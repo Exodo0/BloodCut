@@ -54,5 +54,5 @@ export function setupLayerEffectEditor({getClip,getPosition,seekTo,preview,save}
   $('layer-reset').onclick=()=>{draft={layerEffects:defaultLayerEffects(),layerEffectKeys:[]};render();publish();};
   $('layer-close').onclick=()=>dialog.close();
   $('layer-save').onclick=async()=>{if(await save(clipId,draft))dialog.close();};
-  dialog.addEventListener('close',()=>{preview(null,null);clipId=null;draft=null;});
+  dialog.addEventListener('close',()=>{if(dialog.open)return;preview(null,null);clipId=null;draft=null;});
 }

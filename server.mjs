@@ -24,6 +24,7 @@ import {sliceLayerEffectKeys,validLayerEffectKeys,effectPasses,effectExpression}
 import {validTrackingAnchors,validTrackingFrames} from './public/subject-tracking.js';
 import {subjectOverlayFrames} from './public/subject-projection.js';
 import {createProxyCache} from './proxy-cache.mjs';
+import {renderBackground} from './background-removal.mjs';
 import {rippleAfterRemoval} from './public/ripple.js';
 import {magneticPlace,magneticTrim,packTracks} from './public/magnetic.js';
 const exec = promisify(execFile);
@@ -320,6 +321,16 @@ async function command(c) {
       if(outMs<=inMs)throw Error('Rango original inválido');
       const restored={...clip,mediaId:original.mediaId,inMs,outMs,stabilizedId:original.stabilizedId||null};
       delete restored.reverseSource;
+      return save({...project,revision:project.revision+1,clips:project.clips.map(x=>x.id===clip.id?restored:x)});
+    }
+    if(c.type==='clearBackground') {
+      const clip=project.clips.find(x=>x.id===c.clipId),original=clip?.backgroundSource;
+      const source=project.media.find(m=>m.id===original?.mediaId);
+      if(!original||!source)throw Error('El clip no tiene un fondo restaurable');
+      const inMs=clip.inMs+original.offsetMs,outMs=clip.outMs+original.offsetMs;
+      if(!Number.isSafeInteger(inMs)||inMs<0||outMs>source.durationMs||outMs>original.outMs)throw Error('Rango original inválido');
+      if(clip.reverseSource||clip.stabilizedId)throw Error('Quita primero la inversión o estabilización');
+      const restored={...clip,...(original.tracking||{}),mediaId:source.id,inMs,outMs};delete restored.backgroundSource;
       return save({...project,revision:project.revision+1,clips:project.clips.map(x=>x.id===clip.id?restored:x)});
     }
     if(c.type==='freeze') {
@@ -714,7 +725,7 @@ async function normalizeAudio(clipId,target) {
 }
 async function reverseClip(clipId) {
   const clip=project.clips.find(c=>c.id===clipId),source=project.media.find(m=>m.id===clip?.mediaId);
-  if(!clip||!source?.hasVideo||source.hasImage||clip.reverseSource||
+  if(!clip||!source?.hasVideo||source.hasImage||source.hasAlpha||clip.reverseSource||
     project.tracks.find(t=>t.id===clip.trackId)?.kind!=='video')throw Error('Selecciona un video sin invertir');
   const effective=project.media.find(m=>m.id===clip.stabilizedId&&m.derivedFrom===source.id)||source;
   const id=randomUUID(),mediaId=randomUUID(),job={id,kind:'reverse',status:'running',progress:0};
@@ -772,7 +783,7 @@ async function reverseClip(clipId) {
 async function stabilize(clipId,strength='medium') {
   const clip=project.clips.find(c=>c.id===clipId),source=project.media.find(m=>m.id===clip?.mediaId);
   const smoothing={low:10,medium:30,high:60}[strength];
-  if(!clip||!source?.hasVideo||source.hasImage||source.derivedFrom||!['low','medium','high'].includes(strength)||
+  if(!clip||!source?.hasVideo||source.hasImage||source.hasAlpha||source.derivedFrom||!['low','medium','high'].includes(strength)||
     project.tracks.find(t=>t.id===clip.trackId)?.kind!=='video')throw Error('Selecciona un clip de video y una intensidad válida');
   const id=randomUUID(),job={id,kind:'stabilize',status:'running',progress:0};jobs.set(id,job);
   const cached=project.media.find(m=>m.derivedFrom===source.id&&m.stabilizationStrength===strength);
@@ -812,6 +823,45 @@ async function stabilize(clipId,strength='medium') {
       if(job.status!=='cancelled'){job.status='failed';job.error=e.message;}
       if(!cached)await fsp.rm(output,{force:true}).catch(()=>{});
     } finally {if(!cached)await fsp.rm(transforms,{force:true}).catch(()=>{});}
+  })();
+  return {id,status:job.status,kind:job.kind};
+}
+async function removeBackground(clipId) {
+  const clip=project.clips.find(c=>c.id===clipId),source=project.media.find(m=>m.id===clip?.mediaId);
+  if(!clip||!source?.hasVideo||source.hasAlpha||clip.backgroundSource||clip.stabilizedId||clip.reverseSource||
+    project.tracks.find(t=>t.id===clip.trackId)?.kind!=='video'||project.tracks.find(t=>t.id===clip.trackId)?.locked||(!source.hasImage&&clip.outMs-clip.inMs<300))
+    throw Error('Selecciona un clip sin transparencia de al menos 0,3 s o una imagen. Quita antes los medios derivados activos.');
+  const id=randomUUID(),job={id,kind:'background',status:'running',progress:0};jobs.set(id,job);
+  const mediaId=randomUUID(),output=path.join(mediaDir,mediaId+(source.hasImage?'.png':'.webm'));
+  (async()=>{
+    try {
+      const inMs=source.hasImage?0:clip.inMs,outMs=source.hasImage?source.durationMs:clip.outMs;
+      let derived=project.media.find(m=>m.backgroundRemoval?.sourceId===source.id&&m.backgroundRemoval.inMs===inMs&&m.backgroundRemoval.outMs===outMs);
+      if(!derived) {
+        const result=await renderBackground({source,clip,output,job});
+        derived={id:mediaId,name:source.name+' · Sin fondo',path:output,...await probe(output),hasAlpha:true,
+          derivedFrom:source.id,backgroundRemoval:{sourceId:source.id,inMs,outMs,frames:result.frames}};
+      }
+      await serial(async()=>{
+        if(job.status==='cancelled')throw Error('Cancelado');
+        const current=project.clips.find(c=>c.id===clipId&&c.mediaId===source.id&&c.inMs===clip.inMs&&c.outMs===clip.outMs&&!c.stabilizedId&&!c.reverseSource&&!c.backgroundSource);
+        if(!current)throw Error('El clip cambió durante el procesamiento');
+        const offsetMs=source.hasImage?0:clip.inMs;
+        const restoredTracking={trackingMode:current.trackingMode??null,trackingAnchors:current.trackingAnchors??null,
+          trackingFrames:current.trackingFrames??null,trackingQuality:current.trackingQuality??null};
+        const changed={...current,mediaId:derived.id,inMs:current.inMs-offsetMs,outMs:current.outMs-offsetMs,
+          backgroundSource:{mediaId:source.id,offsetMs,outMs,tracking:restoredTracking},
+          trackingMode:null,trackingAnchors:null,trackingFrames:null,trackingQuality:null};
+        job.committing=true;
+        await save({...project,revision:project.revision+1,
+          media:project.media.some(m=>m.id===derived.id)?project.media:[...project.media,derived],
+          clips:project.clips.map(c=>c.id===clipId?changed:c)});
+      });
+      job.status='complete';job.progress=1;job.clipId=clipId;job.committing=false;
+    }catch(e) {
+      if(job.status!=='cancelled'){job.status='failed';job.error=e.message;}
+      await fsp.rm(output,{force:true}).catch(()=>{});
+    }
   })();
   return {id,status:job.status,kind:job.kind};
 }
@@ -893,7 +943,9 @@ async function exportVideo(options={}) {
     const start=clip.startMs/1000, end=(clip.startMs+len)/1000;totalDuration=Math.max(totalDuration,end);
     if(track?.hidden)continue;
     if(m.hasImage)args.push('-loop','1','-framerate','30');
-    args.push('-ss',String(clip.inMs/1000),'-t',String((clip.outMs-clip.inMs)/1000),'-i',m.path);
+    args.push('-ss',String(clip.inMs/1000),'-t',String((clip.outMs-clip.inMs)/1000));
+    if(m.backgroundRemoval&&!m.hasImage)args.push('-c:v','libvpx-vp9');
+    args.push('-i',m.path);
     const fadeIn=settings.fadeInMs/1000,fadeOut=settings.fadeOutMs/1000;
     if(!audioOnly&&m.hasVideo && track?.kind==='video') {
       let vf='['+n+':v]setpts='+ (clip.speedCurve?"'"+ptsExpression(clip)+"'":'(PTS-STARTPTS)/'+speed(clip))+(m.hasImage?',format=rgba':'');
@@ -903,7 +955,7 @@ async function exportVideo(options={}) {
         const y=clip.cropFrames?.length?curve(clip.cropFrames,'y',0,50):String(settings.cropY);
         vf+=',scale='+width+':'+height+':force_original_aspect_ratio=increase,crop='+width+':'+height+":x='(iw-ow)*("+x+")/100':y='(ih-oh)*("+y+")/100'";
       }
-      else vf+=',scale='+width+':'+height+':force_original_aspect_ratio=decrease,pad='+width+':'+height+':(ow-iw)/2:(oh-ih)/2'+(m.hasImage||settings.keyColor!=='none'?':color=black@0':'');
+      else vf+=',scale='+width+':'+height+':force_original_aspect_ratio=decrease,pad='+width+':'+height+':(ow-iw)/2:(oh-ih)/2'+(m.hasImage||m.hasAlpha||settings.keyColor!=='none'?':color=black@0':'');
       vf+=',setsar=1';
       if(settings.flipX)vf+=',hflip';
       if(settings.flipY)vf+=',vflip';
@@ -1120,13 +1172,14 @@ const server=http.createServer(async(req,res)=>{
     }
     if(p==='/api/export'&&req.method==='POST') return json(res,200,await exportVideo(await body(req)));
     if(p==='/api/stabilize'&&req.method==='POST') {const b=await body(req);return json(res,200,await stabilize(b.clipId,b.strength));}
+    if(p==='/api/remove-background'&&req.method==='POST') {const b=await body(req);return json(res,200,await removeBackground(b.clipId));}
     if(p==='/api/reverse'&&req.method==='POST') {const b=await body(req);return json(res,200,await reverseClip(b.clipId));}
     if(p==='/api/normalize'&&req.method==='POST') {const b=await body(req);return json(res,200,await normalizeAudio(b.clipId,b.target));}
     if(p==='/api/duck'&&req.method==='POST') {const b=await body(req);return json(res,200,await duckAudio(b.clipId,b.voiceId,b.depth));}
     if(p==='/api/reframe'&&req.method==='POST') {const b=await body(req);return json(res,200,await autoReframe(b.clipId));}
     if(p==='/api/track-subject'&&req.method==='POST') {const b=await body(req);return json(res,200,await trackReframe(b.clipId,b.anchors,b.mode));}
     if(p.startsWith('/api/jobs/')&&req.method==='GET') {const j=jobs.get(p.split('/').pop());return json(res,j?200:404,publicJob(j)||{});}
-    if(p.startsWith('/api/cancel/')&&req.method==='POST') {const j=jobs.get(p.split('/').pop());if(!j)return json(res,404,{});if(['running','queued'].includes(j.status)){j.status='cancelled';j.child?.kill();j.worker?.terminate();}return json(res,200,publicJob(j));}
+    if(p.startsWith('/api/cancel/')&&req.method==='POST') {const j=jobs.get(p.split('/').pop());if(!j)return json(res,404,{});if(!j.committing&&['running','queued'].includes(j.status)){j.status='cancelled';j.child?.kill();for(const child of j.children||[])child.kill();j.worker?.terminate();}return json(res,200,publicJob(j));}
     if(p.startsWith('/api/export/')&&req.method==='GET') {const j=jobs.get(p.split('/').pop());if(j?.status!=='complete')return json(res,404,{});return serveFile(req,res,j.output);}
     const base=p.startsWith('/assets/')?path.join(root,'assets'):path.join(root,'public');const rel=p.startsWith('/assets/')?p.slice(8):p==='/'?'index.html':p.slice(1);
     const f=path.resolve(base,decodeURIComponent(rel));if(!f.startsWith(base+path.sep)||!fs.existsSync(f)||!fs.statSync(f).isFile())return json(res,404,{error:'No encontrado'});return serveFile(req,res,f);

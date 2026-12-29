@@ -392,6 +392,11 @@ function renderInspector() {
   $('effects-form').hidden = !c;
   $('transition-form').hidden = !c || project.tracks.find(t=>t.id===c.trackId)?.kind!=='video';
   $('stabilize-panel').hidden=!c||!media(c.mediaId)?.hasVideo||media(c.mediaId)?.hasImage||project.tracks.find(t=>t.id===c.trackId)?.kind!=='video';
+  $('background-panel').hidden=!c||!media(c.mediaId)?.hasVideo||trackIndex.get(c.trackId)?.kind!=='video';
+  $('background-start').hidden=!!c?.backgroundSource;
+  $('background-start').disabled=!!stabilizationJob||!!trackIndex.get(c?.trackId)?.locked||!!media(c?.mediaId)?.hasAlpha||!!c?.stabilizedId||!!c?.reverseSource;
+  $('background-clear').hidden=!c?.backgroundSource;
+  $('background-clear').disabled=!!stabilizationJob||!!c?.reverseSource||!!c?.stabilizedId;
   $('reframe-panel').hidden=$('stabilize-panel').hidden;
   $('reframe-start').disabled=!!stabilizationJob;$('reframe-clear').hidden=!c?.cropFrames?.length&&!c?.trackingFrames?.length;
   $('subject-open').disabled=!!stabilizationJob;
@@ -406,8 +411,8 @@ function renderInspector() {
   $('freeze-form').hidden=$('stabilize-panel').hidden;
   $('slip-form').hidden=!c;$('slip-offset').value='0';
   $('stabilize-clear').hidden=!c?.stabilizedId;
-  $('stabilize-start').disabled=!!stabilizationJob||!!c?.reverseSource;
-  $('reverse-start').hidden=!!c?.reverseSource;$('reverse-start').disabled=!!stabilizationJob;
+  $('stabilize-start').disabled=!!stabilizationJob||!!c?.reverseSource||!!media(c?.mediaId)?.hasAlpha;
+  $('reverse-start').hidden=!!c?.reverseSource;$('reverse-start').disabled=!!stabilizationJob||!!media(c?.mediaId)?.hasAlpha;
   $('reverse-clear').hidden=!c?.reverseSource;
   $('stabilize-cancel').hidden=!stabilizationJob;
   $('split').disabled = !c; $('delete').disabled = !c;
@@ -825,6 +830,8 @@ $('subject-refresh').onclick=()=>{
 };
 $('subject-detach').onclick=()=>selected&&command('detachSubject',{clipId:selected});
 $('stabilize-start').onclick=()=>startProcessing('/api/stabilize',{strength:$('stabilize-strength').value},'Estabilización');
+$('background-start').onclick=()=>startProcessing('/api/remove-background',{},'Eliminación de fondo');
+$('background-clear').onclick=()=>selected&&command('clearBackground',{clipId:selected});
 $('reverse-start').onclick=()=>startProcessing('/api/reverse',{},'Inversión');
 $('normalize-start').onclick=()=>startProcessing('/api/normalize',{target:+$('normalize-target').value},'Sonoridad');
 $('reframe-start').onclick=()=>startProcessing('/api/reframe',{},'Reencuadre');

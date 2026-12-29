@@ -161,6 +161,12 @@
         </details>
         <button type="submit">Aplicar efectos</button>
       </form>
+      <section id="background-panel" class="inspector-fields" hidden style="margin-top:12px">
+        <h3 class="panel-title">Eliminar fondo</h3>
+        <p class="muted">Procesa el clip localmente. Los bordes pueden requerir ajustes de máscara.</p>
+        <button type="button" id="background-start">Quitar fondo con IA</button>
+        <button type="button" id="background-clear" hidden>Restaurar original</button>
+      </section>
       <section id="normalize-panel" class="inspector-fields" hidden style="margin-top:12px">
         <h3 class="panel-title">Sonoridad</h3>
         <label>Objetivo<select id="normalize-target"><option value="-16">Voz · −16 LUFS</option><option value="-14">Contenido web · −14 LUFS</option><option value="-23">Emisión · −23 LUFS</option></select></label>

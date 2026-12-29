@@ -13,8 +13,9 @@ test('Instalación Windows en una carpeta nueva',{skip:process.platform!=='win32
   try {
     const dest=path.join(temp,'BloodCut');
     await exec('powershell.exe',['-NoProfile','-File',path.join(root,'install.ps1'),'-InstallRoot',dest,'-NoShortcut']);
-    for(const file of ['desktop/bin/BloodCut.exe','desktop/bin/WebView2Loader.dll','blood/bloodcut-engine.exe','mcp.mjs','public/index.html','assets/bloodcut.ico','THIRD-PARTY-NOTICES.md'])
+    for(const file of ['desktop/bin/BloodCut.exe','desktop/bin/WebView2Loader.dll','blood/bloodcut-engine.exe','mcp.mjs','public/index.html','assets/bloodcut.ico','THIRD-PARTY-NOTICES.md','assets/models/u2netp.onnx','background-worker.mjs','node_modules/onnxruntime-node/bin/napi-v6/win32/x64/onnxruntime_binding.node'])
       assert.ok((await fs.stat(path.join(dest,file))).isFile(),file);
+    await exec(process.execPath,['--input-type=module','-e',"import * as ort from 'onnxruntime-node'; console.log(ort.env.versions.node)"],{cwd:dest});
     await assert.rejects(exec('powershell.exe',['-NoProfile','-File',path.join(root,'install.ps1'),'-InstallRoot',dest,'-NoShortcut']));
   } finally {await fs.rm(temp,{recursive:true,force:true,maxRetries:10,retryDelay:200});}
 });

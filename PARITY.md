@@ -1,8 +1,8 @@
 # Cobertura y próximas fases
 
-BloodCut busca cubrir la edición cotidiana de video corto con una interfaz y gráficos propios. La versión 0.14 no ofrece paridad completa con CapCut. La revisión toma como referencia las funciones descritas en las guías oficiales de [CapCut para PC](https://www.capcut.com/resource/how-to-use-capcut-on-pc) y del [editor de escritorio](https://www.capcut.com/tools/desktop-video-editor). Las funciones de CapCut pueden variar por plataforma y región.
+BloodCut busca cubrir la edición cotidiana de video corto con una interfaz y gráficos propios. La versión 0.15 no ofrece paridad completa con CapCut. La revisión toma como referencia las funciones descritas en las guías oficiales de [CapCut para PC](https://www.capcut.com/resource/how-to-use-capcut-on-pc) y del [editor de escritorio](https://www.capcut.com/tools/desktop-video-editor). Las funciones de CapCut pueden variar por plataforma y región.
 
-## Disponible en 0.14
+## Disponible en 0.15
 
 | Área | Alcance |
 | --- | --- |
@@ -10,6 +10,7 @@ BloodCut busca cubrir la edición cotidiana de video corto con una interfaz y gr
 | Composición | Escala y posición animadas, interpolación suave, rotación, espejo, recorte, máscaras rectangulares, elípticas, poligonales y Bézier animables, suavizado, clave verde o azul, siete modos de mezcla, desenfoque, nitidez, viñeta y grano animables. |
 | Tiempo | Velocidad fija y curvas, inversión de video y audio, congelación y transiciones de disolución, barrido, deslizamiento, zoom, iris, aperturas centrales, giro y paso a negro o blanco. |
 | Imagen | Brillo, contraste, saturación, estilos básicos, curvas RGB, HSL selectivo en ocho gamas, estabilización local, reencuadre por movimiento y seguimiento guiado con referencias. Gráficos vinculados a la trayectoria. |
+| Fondo | Segmentación local U²-Net para imágenes y videos, resultado transparente reversible con audio, progreso y cancelación. |
 | Audio | Voz en off, volumen animado, ganancia, fundidos, normalización y atenuación de música según la voz. |
 | Texto y gráficos | Títulos animados, subtítulos manuales y SRT, siete gráficos originales transformables. |
 | Salida | MP4, MOV, WAV y MP3. Video hasta 4K y 60 fps. Proyecto local y operaciones MCP para Codex. |
@@ -20,7 +21,7 @@ BloodCut busca cubrir la edición cotidiana de video corto con una interfaz y gr
 1. **Pulir el montaje.** Mejorar la edición de rodaje con controles de entrada y salida en el visor. Validar con proyectos largos y pruebas de deshacer y rehacer. El movimiento de grupos entre pistas magnéticas requiere un borde común.
 2. **Composición avanzada.** Ampliar los efectos de capa y verificar la correspondencia del visor y la exportación con imágenes de referencia.
 3. **Rendimiento.** Medir fluidez y consumo con proyectos largos y material real 1080p y 4K antes de elegir aceleración por hardware. Evaluar una caché de fotogramas renderizados. Mejorar la recuperación del seguimiento tras oclusiones.
-4. **Herramientas opcionales.** Incorporar transcripción local con revisión de subtítulos cuando se retome esa función. Evaluar eliminación de fondo y herramientas de IA con modelos y licencias compatibles con la distribución.
+4. **Herramientas opcionales.** Incorporar transcripción local con revisión de subtítulos cuando se retome esa función. Mejorar los bordes de segmentación y la coherencia temporal. Evaluar herramientas de belleza con modelos y licencias compatibles con la distribución.
 5. **Distribución.** Ampliar gráficos y plantillas originales, probar instalación en equipos limpios y mejorar diagnósticos de dependencias y recuperación de proyectos.
 
-El reencuadre por movimiento general puede elegir un movimiento distinto del sujeto. El seguimiento guiado compara textura y puede fallar con oclusiones o poca textura. Las máscaras poligonales usan segmentos rectos. No hay eliminación automática de fondo, herramientas de belleza, generación de video ni catálogo de plantillas en la nube.
+El reencuadre por movimiento general puede elegir un movimiento distinto del sujeto. El seguimiento guiado compara textura y puede fallar con oclusiones o poca textura. Las máscaras poligonales usan segmentos rectos. La segmentación puede fallar en bordes finos y requiere procesamiento local previo. No hay herramientas de belleza, generación de video ni catálogo de plantillas en la nube.

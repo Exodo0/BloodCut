@@ -39,6 +39,7 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     for(const name of ['clip_settings','transition_dissolve','title_add','canvas_set','export_start','sticker_list','sticker_add','clip_reframe','audio_duck','clip_reverse','clip_group_move','clip_group_delete','clip_slip','media_insert','subject_track','subject_attach','subject_detach'])assert.ok(list.result.tools.some(t=>t.name===name));
     assert.ok(list.result.tools.find(t=>t.name==='transition_dissolve').inputSchema.properties.transitionType.enum.includes('iris'));
     assert.ok(list.result.tools.find(t=>t.name==='clip_settings').inputSchema.properties.settings.properties.layerEffectKeys);
+    for(const name of ['background_remove','background_clear','job_status','job_cancel'])assert.ok(list.result.tools.some(t=>t.name===name));
     assert.equal(list.result.tools.find(t=>t.name==='project_inspect').annotations.readOnlyHint,true);
     assert.equal(list.result.tools.find(t=>t.name==='clip_delete').annotations.destructiveHint,true);
     const added=await rpc('tools/call',{name:'caption_add',arguments:{startMs:0,endMs:1000,text:'Hola MCP'}});
