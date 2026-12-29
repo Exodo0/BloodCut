@@ -1,6 +1,6 @@
 # BloodCut
 
-Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.53 permite levantar o extraer rangos del montaje.
+Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.54 incorpora censura animada por zona.
 
 ## Funciones
 
@@ -34,6 +34,7 @@ Editor de video local para Windows x64, con interfaz de escritorio WebView2, mot
 - Separar el audio de un video en una pista independiente, conservando su posición, recorte, velocidad, mezcla y volumen animado.
 - Vincular clips alineados de pistas distintas. Los clips vinculados se mueven, recortan, dividen, duplican y eliminan juntos.
 - Aplicar color, curvas RGB y desenfoque a varias pistas mediante capas de ajuste con intervalo editable.
+- Cubrir o desenfocar zonas rectangulares y elípticas del lienzo con bordes y fotogramas clave editables. Copiar una trayectoria de seguimiento existente.
 - Rellenar el lienzo con un color sólido o una copia desenfocada del medio de origen.
 - Elegir entre ocho formatos de lienzo o definir dimensiones personalizadas. Exportar con el tamaño exacto del lienzo.
 - Ajustar cinco bandas de ecualización, panorama y compresión por clip. El inspector ofrece preajustes y escucha previa.
@@ -94,6 +95,8 @@ Selecciona un video y pulsa **Separar audio del video**. BloodCut silencia el so
 Para vincular otros clips, selecciónalos con Ctrl o Mayús y pulsa **Vincular**. Deben estar alineados, tener la misma duración y pertenecer a pistas distintas. Al cambiar la velocidad se sincronizan las fuentes con el mismo tramo y la misma curva de velocidad. Para fuentes con distinta correspondencia, desvincula primero. MCP ofrece `clip_link` y `clip_unlink`.
 
 Pulsa **＋ Capa de ajuste** para crear una capa sobre las pistas de video. Elige su intervalo, estilo, brillo, contraste, saturación, desenfoque o curvas. Pulsa su bloque para editarla o eliminarla y arrástralo para moverlo. La capa afecta al video situado debajo de su pista. MCP ofrece `adjustment_add`, `adjustment_update` y `adjustment_delete`. Las pistas con ajustes deben tener el magnetismo desactivado.
+
+**Censurar una zona.** Pulsa **＋ Censura** y elige negro o desenfoque. Arrastra la zona en el visor, ajusta sus esquinas o introduce sus medidas en el inspector. Añade claves en el cursor para animarla. Si un clip tiene seguimiento, puedes copiar su trayectoria al lienzo y editarla de forma independiente. Revisa la cobertura en todo el plano y en la exportación. El seguimiento puede desviarse y el borde suave deja pasar parte de la imagen. Para ocultar información sensible, usa una cobertura negra suficientemente amplia y sin suavizado. La capa afecta al video situado debajo de su pista. MCP admite el campo `censor` en `adjustment_add` y `adjustment_update`.
 
 Selecciona un clip de video y abre **Fondo del lienzo** en el inspector. Elige color sólido o video desenfocado y pulsa **Aplicar efectos**. El fondo permanece fijo al lienzo y el desenfoque usa el medio de origen. Codex puede enviar `canvasBackground` mediante `clip_settings`, con `mode`, `color` y `blur`.
 

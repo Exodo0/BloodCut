@@ -2,6 +2,7 @@ import {duration,cropAt} from './editing.js';
 import {timeToSource,sourceToTime} from './retiming.js';
 import {transitionMotion} from './transitions.js';
 import {sampleTransform} from './visual-transform.js';
+import {clipMotionAt} from './clip-motion.js';
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 function subjectAt(frames,ms) {
   const a=frames.filter(k=>k.sourceMs<=ms).at(-1)||frames[0],b=frames.find(k=>k.sourceMs>ms)||a;
@@ -16,8 +17,10 @@ export function subjectPosition(source,medium,canvas,elapsed) {
   let x=((1-w)*cx+p.x/1000*w-.5)*(source.flipX?-1:1)*canvas.width;
   let y=((1-h)*cy+p.y/1000*h-.5)*(source.flipY?-1:1)*canvas.height;
   const tr=sampleTransform(source.keyframes,elapsed,source.rotation||0),motion=transitionMotion(source,elapsed);
+  const animation=clipMotionAt(source.clipMotion,elapsed,duration(source));
   const angle=(tr.rotation+motion.rotation)*Math.PI/180,rx=x*Math.cos(angle)-y*Math.sin(angle),ry=x*Math.sin(angle)+y*Math.cos(angle);
-  return {x:rx/canvas.width*tr.scale*motion.scale+tr.x+motion.x,y:ry/canvas.height*tr.scale*motion.scale+tr.y+motion.y};
+  return {x:rx/canvas.width*tr.scale*motion.scale*animation.scale+tr.x+motion.x+animation.x,
+    y:ry/canvas.height*tr.scale*motion.scale*animation.scale+tr.y+motion.y+animation.y};
 }
 export function subjectOverlayFrames(source,overlay,medium,canvas,offsetX=0,offsetY=0) {
   const len=duration(overlay),shift=overlay.startMs-source.startMs;

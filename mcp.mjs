@@ -53,10 +53,18 @@ const audioMix=schema({eq:{type:'array',minItems:5,maxItems:5,items:{type:'integ
     ratio:{type:'integer',minimum:1,maximum:12},attackMs:{type:'integer',minimum:1,maximum:100},releaseMs:{type:'integer',minimum:20,maximum:1000}},
     ['thresholdDb','ratio','attackMs','releaseMs'])},['eq','pan','compressor']);
 const colorCurvePoints={type:'array',minItems:2,maxItems:8,items:{type:'object',properties:{x:{type:'integer',minimum:0,maximum:255},y:{type:'integer',minimum:0,maximum:255}},required:['x','y'],additionalProperties:false}};
+const percent={type:'number',minimum:0,maximum:100};
+const censorKey=schema({timeMs:num,x:percent,y:percent,width:{type:'number',minimum:1,maximum:100},
+  height:{type:'number',minimum:1,maximum:100},feather:percent,
+  easing:{type:'string',enum:['linear','easeIn','easeOut','easeInOut']},easeFrom:{type:'number',minimum:0,maximum:1},
+  easeTo:{type:'number',minimum:0,maximum:1}},['timeMs','x','y','width','height','feather']);
+const censor={anyOf:[{type:'null'},schema({mode:{type:'string',enum:['solid','blur']},
+  shape:{type:'string',enum:['rectangle','ellipse']},strength:{type:'integer',minimum:1,maximum:100},
+  keys:{type:'array',minItems:1,maxItems:40,items:censorKey}},['mode','shape','strength','keys'])]};
 const adjustmentFields={name:str,trackId:str,enabled:{type:'boolean'},startMs:num,endMs:num,
   look:{type:'string',enum:['normal','mono','vivid','bright','soft']},brightness:{type:'integer',minimum:-100,maximum:100},
   contrast:{type:'integer',minimum:0,maximum:200},saturation:{type:'integer',minimum:0,maximum:200},blur:{type:'integer',minimum:0,maximum:100},
-  colorCurves:{anyOf:[{type:'null'},schema({master:colorCurvePoints,r:colorCurvePoints,g:colorCurvePoints,b:colorCurvePoints},['master','r','g','b'])]}};
+  censor,colorCurves:{anyOf:[{type:'null'},schema({master:colorCurvePoints,r:colorCurvePoints,g:colorCurvePoints,b:colorCurvePoints},['master','r','g','b'])]}};
 const typographyFields={font:{type:'string',enum:['sans','serif','mono']},weight:{type:'string',enum:['regular','bold']},
   align:{type:'string',enum:['left','center','right']},outline:{type:'integer',minimum:0,maximum:12},outlineColor:str,
   shadow:{type:'integer',minimum:0,maximum:20},shadowColor:str,boxOpacity:{type:'integer',minimum:0,maximum:100},spacing:{type:'integer',minimum:0,maximum:24}};
@@ -68,7 +76,7 @@ const titleMotionFields={animation:{type:'string',enum:['none','fade','rise','sl
   motion:{anyOf:[{type:'null'},schema({enter:titlePhase,exit:titlePhase},['enter','exit'])]}};
 const tools=[
   ['project_inspect','Consultar el proyecto activo',schema()],
-  ['adjustment_add','Añadir una capa de ajuste sobre las pistas inferiores',schema({settings:schema(adjustmentFields,['startMs','endMs']),id:str,...rev},['settings'])],
+  ['adjustment_add','Añadir una capa de ajuste o censura regional animada sobre las pistas inferiores',schema({settings:schema(adjustmentFields,['startMs','endMs']),id:str,...rev},['settings'])],
   ['adjustment_update','Editar una capa de ajuste',schema({id:str,settings:schema(adjustmentFields),...rev},['id','settings'])],
   ['adjustment_delete','Eliminar una capa de ajuste',schema({id:str,...rev},['id'])],
   ['proxy_list','Consultar proxies locales del proyecto',schema({profile:{type:'integer',enum:[540,720]}})],

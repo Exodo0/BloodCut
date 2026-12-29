@@ -52,8 +52,9 @@ import {createFilmstripRenderer} from './filmstrip.js';
 import {maxZoomLevel,timelineContentWidth,timelineZoomFactor,rulerTicks,parseTimelineTime} from './timeline-view.js';
 import {setupShortcuts} from './shortcuts.js';
 import {magneticGroupTarget} from './magnetic.js';
-import {adjustmentCss,visualCompare} from './adjustments.js';
+import {adjustmentCss,censorOverlayStyle,visualCompare} from './adjustments.js';
 import {setupAdjustmentEditor} from './adjustment-editor.js';
+import {setupCensorEditor} from './censor-editor.js';
 import {canvasBlurSigma,canvasBlurScale,defaultCanvasBackground} from './canvas-background.js';
 const $ = id => document.getElementById(id);
 const filmstrips=createFilmstripRenderer(()=>timelineViewport());
@@ -73,7 +74,7 @@ const el = (tag, cls, text) => {
 let token = '', project = null, selected = null, position = 0, playing = false;
 let hslPreview=null;
 let layerPreview=null;
-let adjustmentDraft=null,openAdjustment=null;
+let adjustmentDraft=null,openAdjustment=null,censorEditor=null;
 const adjustmentOverlays=new Map();
 let audioMixPreview=null;
 let visualEditor=null,visualDraft=null,visualTitleId=null;
@@ -581,7 +582,7 @@ function renderTracks() {
       block.style.setProperty('--clip-width',(a.endMs-a.startMs)/scale*100+'%');
       block.title='Capa de ajuste · '+a.name+(a.enabled?'':' · Desactivada');
       block.tabIndex=t.locked?-1:0;block.draggable=!t.locked;
-      const edit=()=>{if(!t.locked){seek(a.startMs);openAdjustment?.(a);}};
+      const edit=()=>{if(!t.locked){seek(a.startMs);if(a.censor)censorEditor?.open(a);else {censorEditor?.close();openAdjustment?.(a);}}};
       block.onclick=edit;block.onkeydown=e=>{if(e.key==='Enter')edit();};
       block.ondragstart=e=>{
         const offset=Math.round((e.clientX-block.getBoundingClientRect().left)/lane.clientWidth*scale);
@@ -912,7 +913,9 @@ function syncMedia() {
     let overlay=adjustmentOverlays.get(a.id);
     if(!overlay){overlay=el('div','preview-adjustment');$('preview-layers').append(overlay);adjustmentOverlays.set(a.id,overlay);}
     overlay.style.zIndex=String(z.get(a.id));
-    overlay.style.backdropFilter=adjustmentCss(a,$('preview-layers').clientWidth,$('preview-layers').clientHeight);
+    const w=$('preview-layers').clientWidth,h=$('preview-layers').clientHeight;
+    if(a.censor)Object.assign(overlay.style,censorOverlayStyle(a,position-a.startMs,w,h));
+    else Object.assign(overlay.style,{backdropFilter:adjustmentCss(a,w,h),maskImage:'none',maskComposite:'add',backgroundColor:'transparent'});
   }
   for(const [id,overlay] of adjustmentOverlays)if(!wantedAdjustments.has(id)){overlay.remove();adjustmentOverlays.delete(id);}
   previewCache.update(upcoming.slice(0,3).map(c=>({id:c.id,url:proxyController.url(c.stabilizedId||c.mediaId),time:c.inMs/1000})));
@@ -987,6 +990,7 @@ function syncMedia() {
   const scale = Math.max(10000,total()*1.08);
   document.querySelectorAll('.playhead').forEach(h => h.style.setProperty('--playhead',position/scale*100+'%'));
   visualEditor?.update();
+  censorEditor?.sync();
 }
 function seek(ms) {position = Math.max(0,Math.min(total(),ms)); syncMedia();revealTimelineTime(position);}
 function stop() {if(recording)finishVoice();playing=false; cancelAnimationFrame(frame); $('play').textContent='▶';
@@ -1148,6 +1152,11 @@ setupMaskBoundsEditor({getClip:()=>project?.clips.find(c=>c.id===selected),getPo
 const openCurves=setupColorCurves({getClip:()=>project?.clips.find(c=>c.id===selected),save:curves=>command('setClipSettings',{clipId:selected,settings:{colorCurves:curves}})});
 openAdjustment=setupAdjustmentEditor({getProject:()=>project,getPosition:()=>position,command,openCurves,
   preview:draft=>{adjustmentDraft=draft;if(project)syncMedia();}});
+censorEditor=setupCensorEditor({getProject:()=>project,getPosition:()=>position,
+  getSelected:()=>project?.clips.find(c=>c.id===selected&&project.tracks.find(t=>t.id===c.trackId)?.kind==='video'),
+  getCanvas:()=>resolveCanvas(project),seekTo:ms=>{stop();seek(ms);},command,
+  preview:draft=>{adjustmentDraft=draft;if(project)syncMedia();}});
+$('add-adjustment').addEventListener('click',()=>censorEditor.close(),{capture:true});
 setupLayerEffectEditor({getClip:()=>{const c=project?.clips.find(c=>c.id===selected);return c&&{...c,timelineDuration:duration(c)};},
   getPosition:()=>position,seekTo:ms=>{stop();seek(ms);},preview:(id,settings)=>{layerPreview=id?{id,settings}:null;syncMedia();},
   save:(id,settings)=>command('setClipSettings',{clipId:id,settings})});

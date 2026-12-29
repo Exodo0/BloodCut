@@ -87,6 +87,9 @@
       </details>
       <div class="preview-stage">
         <div class="preview-frame" style="position:relative">
+          <div id="censor-box" hidden tabindex="0" role="group" aria-label="Zona de censura. Usa las flechas para moverla.">
+            <span data-corner="tl"></span><span data-corner="tr"></span><span data-corner="bl"></span><span data-corner="br"></span>
+          </div>
           <div id="visual-overlay" hidden>
             <div id="visual-box" tabindex="0" role="group" aria-label="Transformar capa seleccionada">
               <button type="button" data-action="resize" class="visual-handle tl" aria-label="Redimensionar"></button>
@@ -111,6 +114,32 @@
     </section>
     <aside class="inspector-panel">
       <h2 class="panel-title">Inspector</h2>
+      <form id="censor-panel" class="inspector-fields" hidden>
+        <h3 class="panel-title">Censura por zona</h3>
+        <label>Nombre<input id="censor-name" maxlength="80" required></label>
+        <label>Efecto<select id="censor-mode"><option value="solid">Cubrir en negro</option><option value="blur">Desenfocar</option></select></label>
+        <label>Forma<select id="censor-shape"><option value="rectangle">Rectángulo</option><option value="ellipse">Elipse</option></select></label>
+        <label>Intensidad del desenfoque<input id="censor-strength" type="range" min="1" max="100"></label>
+        <label>Inicio (s)<input id="censor-start" type="number" min="0" step=".001" required></label>
+        <label>Final (s)<input id="censor-end" type="number" min=".001" step=".001" required></label>
+        <label>Fotograma clave<select id="censor-key"></select></label>
+        <label>Interpolación<select id="censor-easing"><option value="linear">Lineal</option><option value="easeIn">Acelerar</option><option value="easeOut">Desacelerar</option><option value="easeInOut">Suave</option></select></label>
+        <label>Centro X (%)<input id="censor-x" type="number" min="0" max="100" step="any"></label>
+        <label>Centro Y (%)<input id="censor-y" type="number" min="0" max="100" step="any"></label>
+        <label>Ancho (%)<input id="censor-width" type="number" min="1" max="100" step="any"></label>
+        <label>Alto (%)<input id="censor-height" type="number" min="1" max="100" step="any"></label>
+        <label>Borde suave (%)<input id="censor-feather" type="number" min="0" max="100" step="any"></label>
+        <button type="button" id="censor-add-key">Añadir clave en el cursor</button>
+        <button type="button" id="censor-remove-key">Quitar clave</button>
+        <label>Seguimiento existente<select id="censor-source"></select></label>
+        <button type="button" id="censor-copy-track">Copiar seguimiento</button>
+        <p class="muted">La copia es independiente. Revisa la cobertura durante todo el plano.</p>
+        <label class="check-label"><input id="censor-enabled" type="checkbox"> Activar censura</label>
+        <p id="censor-status" role="status" class="muted"></p>
+        <button type="submit" class="primary">Guardar censura</button>
+        <button type="button" id="censor-delete">Eliminar censura</button>
+        <button type="button" id="censor-cancel">Cancelar</button>
+      </form>
       <div id="selection" class="empty">Selecciona un clip de la línea de tiempo.</div>
       <form id="trim-form" class="inspector-fields" hidden>
         <label>Inicio en origen (s)<input id="in-ms" type="number" min="0" step=".001" required></label>
@@ -379,6 +408,7 @@
       <button id="add-video-track">＋ Vídeo</button>
       <button id="add-audio-track">＋ Audio</button>
         <button id="add-adjustment">＋ Capa de ajuste</button>
+        <button id="add-censor">＋ Censura</button>
       <span class="muted">Selecciona un clip o arrástralo en su pista</span>
       <label class="check-label"><input id="snap" type="checkbox" checked> Ajustar</label>
       <div class="zoom-control">

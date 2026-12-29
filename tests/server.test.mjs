@@ -56,6 +56,62 @@ async function cleanup(s, dir) {
   await fs.rm(dir, {recursive: true, force: true, maxRetries: 5, retryDelay: 100});
 }
 
+test('La censura animada se exporta en su zona y conserva el movimiento al extraer', {timeout:120000},async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-censor-'));let s;
+  try {
+    const ff=process.env.FFMPEG||'ffmpeg',source=path.join(dir,'white.mp4');
+    await exec(ff,['-v','error','-f','lavfi','-i','color=white:s=320x180:r=24:d=1','-c:v','libx264','-pix_fmt','yuv420p',source]);
+    s=await startServer(dir);
+    const cmd=async c=>{const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
+    await cmd({type:'setCanvas',canvas:'custom',canvasSize:{width:320,height:180}});
+    const imp=await fetch(s.url+'/api/import?name=white.mp4',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(source)});
+    assert.equal(imp.status,200);const m=await imp.json();
+    await cmd({type:'addClip',clip:{id:'c',mediaId:m.id,trackId:'video-1',startMs:0,inMs:0,outMs:1000}});
+    const censor={mode:'solid',shape:'rectangle',strength:85,keys:[
+      {timeMs:0,x:25,y:50,width:20,height:40,feather:0,easing:'linear'},
+      {timeMs:1000,x:75,y:50,width:20,height:40,feather:0,easing:'linear'}]};
+    await cmd({type:'addAdjustment',id:'mask',settings:{startMs:0,endMs:1000,name:'Censura',censor}});
+    const bad=await request(s,'/api/command',{type:'updateAdjustment',id:'mask',settings:{censor:{...censor,shape:'bad'}}});
+    assert.equal(bad.status,400);
+    const render=await request(s,'/api/export',{resolution:'canvas',fps:24,quality:'small'});assert.equal(render.status,200);
+    let job;for(let i=0;i<1000;i++){job=(await request(s,'/api/jobs/'+render.value.id)).value;if(job.status!=='running')break;await delay(100);}
+    assert.equal(job.status,'complete',job.error);
+    const out=path.join(dir,'out.mp4');await fs.writeFile(out,Buffer.from(await (await fetch(s.url+job.download)).arrayBuffer()));
+    const pixel=async(t,x)=>(await exec(ff,['-v','error','-ss',String(t),'-i',out,'-frames:v','1','-vf','crop=2:2:'+x+':90,format=rgb24','-f','rawvideo','pipe:1'],{encoding:'buffer'})).stdout[0];
+    assert.ok(await pixel(.04,85)<40,'La zona inicial cubre el lado izquierdo');
+    assert.ok(await pixel(.04,240)>200,'El exterior permanece visible');
+    assert.ok(await pixel(.92,235)<40,'La zona final sigue el movimiento');
+    assert.ok(await pixel(.92,80)>200,'La zona anterior queda libre');
+    const revision=(await request(s,'/api/state')).value.revision;
+    const cut=await cmd({type:'removeTimelineRange',mode:'extract',range:{startMs:250,endMs:750},expectedRevision:revision});
+    const parts=cut.adjustments.filter(a=>a.censor).sort((a,b)=>a.startMs-b.startMs);
+    assert.equal(parts.length,2);
+    assert.ok(Math.abs(parts[0].censor.keys.at(-1).x-37.5)<.01);
+    assert.ok(Math.abs(parts[1].censor.keys[0].x-62.5)<.01);
+    await cmd({type:'undo'});
+    const striped=path.join(dir,'stripes.mp4');
+    await exec(ff,['-v','error','-f','lavfi','-i',"nullsrc=s=320x180:r=24:d=1,geq=lum='if(lt(mod(X,8),4),16,235)':cb=128:cr=128",
+      '-c:v','libx264','-pix_fmt','yuv420p',striped]);
+    const imp2=await fetch(s.url+'/api/import?name=stripes.mp4',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(striped)});
+    assert.equal(imp2.status,200);const m2=await imp2.json();
+    await cmd({type:'delete',clipId:'c'});
+    await cmd({type:'addClip',clip:{id:'c2',mediaId:m2.id,trackId:'video-1',startMs:0,inMs:0,outMs:1000}});
+    await cmd({type:'updateAdjustment',id:'mask',settings:{censor:{...censor,mode:'blur',shape:'ellipse',strength:100,
+      keys:[{...censor.keys[0],x:50,width:40,height:60,feather:20}]}}});
+    const blur=await request(s,'/api/export',{resolution:'canvas',fps:24,quality:'high'});assert.equal(blur.status,200);
+    for(let i=0;i<1000;i++){job=(await request(s,'/api/jobs/'+blur.value.id)).value;if(job.status!=='running')break;await delay(100);}
+    assert.equal(job.status,'complete',job.error);
+    await fs.writeFile(out,Buffer.from(await (await fetch(s.url+job.download)).arrayBuffer()));
+    const variation=async x=>{
+      const data=(await exec(ff,['-v','error','-ss','0.5','-i',out,'-frames:v','1','-vf','crop=16:2:'+x+':90,format=gray',
+        '-f','rawvideo','pipe:1'],{encoding:'buffer'})).stdout;
+      return Math.max(...data)-Math.min(...data);
+    };
+    assert.ok(await variation(0)>150,'Las franjas exteriores permanecen nítidas');
+    assert.ok(await variation(152)<60,'El interior de la elipse está desenfocado');
+  }finally{await cleanup(s,dir);}
+});
+
 test('Los medios desconectados viajan con el proyecto y se reenlazan por huella', {timeout:120000}, async()=>{
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-relink-'));let a,b;
   try {
