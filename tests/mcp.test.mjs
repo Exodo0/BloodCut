@@ -35,6 +35,7 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     assert.equal(init.result.serverInfo.name,'BloodCut');
     mcp.stdin.write(JSON.stringify({jsonrpc:'2.0',method:'notifications/initialized'})+'\n');
     const list=await rpc('tools/list');assert.ok(list.result.tools.some(t=>t.name==='clip_split'));
+    for(const name of ['recovery_list','recovery_checkpoint','recovery_restore','recovery_delete'])assert.ok(list.result.tools.some(t=>t.name===name));
     const encoderTool=list.result.tools.find(t=>t.name==='export_encoders');assert.ok(encoderTool);
     const encoders=await rpc('tools/call',{name:'export_encoders',arguments:{}});
     assert.equal(JSON.parse(encoders.result.content[0].text).h264,'libx264');
@@ -214,6 +215,12 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     await rpc('tools/call',{name:'project_undo',arguments:{}});
     const layoutState=await rpc('tools/call',{name:'project_inspect',arguments:{}});
     const layoutRevision=JSON.parse(layoutState.result.content[0].text).revision;
+    const checkpoint=await rpc('tools/call',{name:'recovery_checkpoint',arguments:{label:'Punto MCP',expectedRevision:layoutRevision}});
+    assert.ok(!checkpoint.result.isError,JSON.stringify(checkpoint));
+    const recoveryList=await rpc('tools/call',{name:'recovery_list',arguments:{}});
+    const point=JSON.parse(recoveryList.result.content[0].text).snapshots.find(m=>m.label==='Punto MCP');assert.ok(point?.pinned);
+    const deletedPoint=await rpc('tools/call',{name:'recovery_delete',arguments:{id:point.id,expectedRevision:layoutRevision}});
+    assert.ok(!deletedPoint.result.isError,JSON.stringify(deletedPoint));
     const layout=await rpc('tools/call',{name:'layout_apply',arguments:{layout:'columns',clipIds:['av',clip.id],replace:true,expectedRevision:layoutRevision}});
     assert.ok(!layout.result.isError,JSON.stringify(layout));
     await rpc('tools/call',{name:'project_undo',arguments:{}});

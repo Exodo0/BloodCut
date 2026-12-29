@@ -77,6 +77,10 @@ const titleMotionFields={animation:{type:'string',enum:['none','fade','rise','sl
   motion:{anyOf:[{type:'null'},schema({enter:titlePhase,exit:titlePhase},['enter','exit'])]}};
 const tools=[
   ['project_inspect','Consultar el proyecto activo',schema()],
+  ['recovery_list','Listar puntos locales de recuperación',schema()],
+  ['recovery_checkpoint','Crear un punto de recuperación protegido',schema({label:str,...rev},['label','expectedRevision'])],
+  ['recovery_restore','Restaurar un punto de recuperación',schema({id:str,...rev},['id','expectedRevision'])],
+  ['recovery_delete','Eliminar un punto de recuperación',schema({id:str,...rev},['id','expectedRevision'])],
   ['adjustment_add','Añadir una capa de ajuste o censura regional animada sobre las pistas inferiores',schema({settings:schema(adjustmentFields,['startMs','endMs']),id:str,...rev},['settings'])],
   ['adjustment_update','Editar una capa de ajuste',schema({id:str,settings:schema(adjustmentFields),...rev},['id','settings'])],
   ['adjustment_delete','Eliminar una capa de ajuste',schema({id:str,...rev},['id'])],
@@ -262,6 +266,11 @@ async function relinkFile(a) {
 async function call(name,a={}) {
   const t=tools.find(x=>x[0]===name);if(!t)throw Error('Herramienta desconocida');validate(t,a);
   if(name==='project_inspect')return api('/api/state');
+  if(name==='recovery_list')return api('/api/recovery');
+  if(['recovery_checkpoint','recovery_restore','recovery_delete'].includes(name)) {
+    const type={recovery_checkpoint:'recoveryCheckpoint',recovery_restore:'restoreRecovery',recovery_delete:'deleteRecovery'}[name];
+    return api('/api/command','POST',{type,...a});
+  }
   if(name==='proxy_list')return api('/api/proxies?profile='+(a.profile||540));
   if(name==='proxy_generate')return api('/api/proxies','POST',a);
   if(name==='proxy_cancel')return api('/api/proxies/cancel','POST',{});
@@ -315,8 +324,8 @@ async function dispatch(m) {
   if(m.method==='ping')return {};
   if(m.method==='tools/list')return {tools:tools.map(([name,description,inputSchema])=>({
     name,description,inputSchema,
-    annotations:{readOnlyHint:['project_inspect','export_status','job_status','sticker_list','proxy_list','text_style_list'].includes(name),
-      destructiveHint:['clip_delete','clip_group_delete','clip_ripple_delete','media_insert','media_bin_delete','media_remove','caption_delete','title_delete','text_style_delete','timeline_range_remove','project_undo','export_cancel','proxy_cancel','job_cancel'].includes(name),
+    annotations:{readOnlyHint:['project_inspect','recovery_list','export_status','job_status','sticker_list','proxy_list','text_style_list','export_encoders'].includes(name),
+      destructiveHint:['recovery_restore','recovery_delete','clip_delete','clip_group_delete','clip_ripple_delete','media_insert','media_bin_delete','media_remove','caption_delete','title_delete','text_style_delete','timeline_range_remove','project_undo','export_cancel','proxy_cancel','job_cancel'].includes(name),
       openWorldHint:false}
   }))};
   if(m.method==='tools/call'){try{const result=await call(m.params?.name,m.params?.arguments);return {content:[{type:'text',text:JSON.stringify(result)}]};}catch(e){return {isError:true,content:[{type:'text',text:e.message}]};}}

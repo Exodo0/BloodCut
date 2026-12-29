@@ -14,6 +14,7 @@ import {titleMotion} from './title-motion.js';
 import {setupTitleMotionEditor} from './title-motion-editor.js';
 import {gifRates,estimatedMegabytes} from './export-settings.js';
 import {setupExportPresets} from './export-presets-editor.js';
+import {setupProjectRecovery} from './project-recovery-editor.js';
 import {typographyCss,titlePalette,titleCssColor,defaultTypography} from './typography.js';
 import {setupTypographyFields} from './typography-editor.js';
 import {sampleTransform,visualBounds,insideVisualBounds} from './visual-transform.js';
@@ -1672,6 +1673,9 @@ trackMixer=setupTrackMixer({getProject:()=>project,preview:()=>syncMedia(),
   commit:tracks=>command('setTrackAudio',{tracks}),isPlaying:()=>playing,togglePlay:()=>$('play').click(),stop});
 setupTrackOrderEditor({getProject:()=>project,commit:(trackIds,expectedRevision)=>command('setTrackOrder',{trackIds,expectedRevision})});
 mediaLibrary=setupMediaLibrary({getProject:()=>project,refresh:()=>{if(project)renderMedia();},commit:command,status});
+const recoveryEditor=setupProjectRecovery({getProject:()=>project,api,command,afterRestore:()=>{
+  stop();censorEditor?.close();timelineClipboard=null;mediaLibrary?.reset();selectOnly(null);position=0;render();status('Versión restaurada');
+}});
 setupShortcuts({run:action=>{
   if(!project)return;
   if(action==='range-mark-in'||action==='range-mark-out'){markWorkRange(action==='range-mark-in'?'in':'out');return;}
@@ -1684,7 +1688,7 @@ setupShortcuts({run:action=>{
   $(action==='redo-alt'?'redo':action)?.click();
 }});
 try {
-  token=(await api('/api/session')).token; await refresh();proxyController.start();status('BloodCut listo');
+  token=(await api('/api/session')).token; await refresh();proxyController.start();status('BloodCut listo');recoveryEditor.notify();
   setInterval(async () => {
     if (playing || document.activeElement?.matches('input,textarea,select')) return;
     try {const next=await api('/api/state');if (next.revision!==project.revision) {project=next;render();status('Proyecto actualizado desde otra conexión');}} catch {}

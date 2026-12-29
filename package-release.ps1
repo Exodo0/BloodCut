@@ -11,6 +11,7 @@ New-Item -ItemType Directory -Path $folder -Force | Out-Null
 foreach ($name in @('public','assets','blood','desktop','tests','benchmarks','server.mjs','film-frame.mjs','project-bundle.mjs','media-relink.mjs','scene-detection.mjs','beat-detection.mjs','beat-worker.mjs','tracking-worker.mjs','mask-worker.mjs','background-worker.mjs','background-removal.mjs','proxy-cache.mjs','mcp.mjs','package.json','package-lock.json','start-bloodcut.ps1','stop-bloodcut.ps1','install.ps1','package-release.ps1','README.md','PARITY.md','LICENSE','THIRD-PARTY-NOTICES.md')) {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination $folder -Recurse
 }
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'project-recovery.mjs') -Destination $folder
 $modules = Join-Path $folder 'node_modules'
 New-Item -ItemType Directory -Path $modules | Out-Null
 foreach ($item in Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'node_modules')) {

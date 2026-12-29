@@ -18,6 +18,7 @@
     <button id="new-project">Nuevo</button>
     <button id="open-project">Abrir</button>
     <button id="save-project" title="Guardar proyecto con todos sus medios">Guardar</button>
+    <button id="recovery-open" type="button" title="Consultar versiones locales del proyecto">Historial</button>
     <button id="undo" class="button">↶ Deshacer</button>
     <button id="redo" class="button">↷ Rehacer</button>
     <button id="shortcuts-open" type="button" title="Configurar atajos de teclado">Atajos</button>
@@ -733,6 +734,17 @@
   </div>
   <p id="curve-status" class="muted" role="status"></p>
   <div class="dialog-actions"><button type="button" id="curve-close">Cancelar</button><button type="button" id="curve-save" class="primary">Guardar curvas</button></div>
+</dialog>
+<dialog id="recovery-dialog" aria-labelledby="recovery-heading">
+  <h2 id="recovery-heading" class="panel-title">Historial de proyectos</h2>
+  <p class="muted">Recupera una versión local o crea un punto protegido. Los medios deben seguir en la biblioteca local.</p>
+  <label>Proyectos<select id="recovery-scope"><option value="current">Proyecto actual</option><option value="all">Todos los proyectos</option></select></label>
+  <label>Versiones<select id="recovery-list" size="8"></select></label>
+  <p id="recovery-details" class="muted"></p>
+  <label>Nombre del punto protegido<input id="recovery-name" maxlength="80" value="Punto de revisión"></label>
+  <button id="recovery-create" type="button">Crear punto protegido</button>
+  <p id="recovery-status" class="muted" role="status"></p>
+  <div class="dialog-actions"><button id="recovery-delete" type="button">Eliminar punto</button><button id="recovery-close" type="button">Cerrar</button><button id="recovery-restore" type="button" class="primary">Restaurar versión</button></div>
 </dialog>
 <dialog id="canvas-dialog" aria-labelledby="canvas-heading">
   <h2 id="canvas-heading" class="panel-title">Dimensiones del lienzo</h2>

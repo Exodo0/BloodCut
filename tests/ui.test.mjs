@@ -34,6 +34,16 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:120000,skip:
     await send('Page.navigate',{url:'http://127.0.0.1:'+p});
     await waitFor(()=>evaluate("document.getElementById('status')?.textContent === 'BloodCut listo'"));
     assert.equal(await evaluate("document.title.includes('BloodCut')"),true);
+    await evaluate("document.getElementById('recovery-open').click();document.getElementById('recovery-name').value='Revisión UI';document.getElementById('recovery-create').click();true");
+    await waitFor(()=>evaluate("document.getElementById('recovery-status').textContent.includes('creado')"));
+    assert.equal(await evaluate("document.getElementById('recovery-list').selectedOptions[0].textContent.includes('Revisión UI')"),true);
+    await evaluate("window.savedConfirm=window.confirm;window.confirm=()=>true;window.pointId=document.getElementById('recovery-list').value;document.getElementById('recovery-restore').click();true");
+    await waitFor(()=>evaluate("!document.getElementById('recovery-dialog').open"));
+    await evaluate("document.getElementById('recovery-open').click();true");
+    await waitFor(()=>evaluate("!!document.querySelector('#recovery-list option[value=\"'+window.pointId+'\"]')"));
+    await evaluate("document.getElementById('recovery-list').value=window.pointId;document.getElementById('recovery-list').dispatchEvent(new Event('change'));document.getElementById('recovery-delete').click();true");
+    await waitFor(()=>evaluate("document.getElementById('recovery-status').textContent.includes('eliminado')"));
+    await evaluate("window.confirm=window.savedConfirm;document.getElementById('recovery-close').click();true");
     assert.equal(await evaluate("document.getElementById('layout-open').disabled && document.getElementById('layout-preset').options.length===4"),true);
     await evaluate("document.getElementById('export').click();document.getElementById('export-preset').value='social';document.getElementById('export-preset').dispatchEvent(new Event('change'));true");
     assert.equal(await evaluate("document.getElementById('export-video-rate').value==='12000' && document.getElementById('export-codec').value==='h264'"),true);

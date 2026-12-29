@@ -1,6 +1,6 @@
 # BloodCut
 
-Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.56 incorpora códecs y preajustes de exportación.
+Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.57 incorpora historial local y recuperación de proyectos.
 
 ## Funciones
 
@@ -50,6 +50,7 @@ Editor de video local para Windows x64, con interfaz de escritorio WebView2, mot
 - Elegir H.264, HEVC o AV1 según los codificadores instalados en FFmpeg. Configurar tasas de video y audio, frecuencias fraccionarias y preajustes de exportación.
 - Definir un rango de entrada y salida para exportar una parte del montaje en video o audio.
 - Guardar y abrir paquetes `.bloodcut` con el proyecto y todos los medios de la biblioteca, incluidos los derivados. También se pueden abrir proyectos JSON antiguos si sus medios siguen en la biblioteca local.
+- Consultar versiones automáticas, crear puntos protegidos y restaurar proyectos anteriores desde **Historial**.
 - Crear proxies de video y audio a 540p o 720p para el visor. El modo automático los prepara al usar medios de alta resolución o frecuencia. La exportación siempre usa los medios originales.
 - Reutilizar fotogramas procesados con clave de color o HSL al volver a un punto del visor en pausa. La caché en memoria tiene un límite de 48 MiB y se puede vaciar desde «Reproducción y proxies».
 - Medir el procesamiento del visor con imágenes sintéticas 1080p y 4K desde el mismo panel. `npm run benchmark:timeline` compara búsquedas en una línea de tiempo sintética de 100 001 clips.
@@ -77,6 +78,8 @@ La transcripción automática local queda para una fase posterior. El reencuadre
 **Estilos de texto.** Abre **Estilos de subtítulos** o **Estilos de texto** dentro de Títulos. Elige un estilo, marca los textos y aplica. En **Mis estilos** puedes guardar la apariencia de un texto existente, renombrarla o eliminarla. El estilo conserva tipografía y apariencia, mientras el texto, los tiempos y la animación se mantienen. Los estilos propios viajan con el proyecto. MCP ofrece `text_style_list`, `text_style_save`, `text_style_rename`, `text_style_delete` y `text_style_apply`.
 
 **Exportar video.** Elige un preajuste o configura el formato, códec, resolución, frecuencia y tasas. Los preajustes conservan la relación de aspecto del lienzo. Una tasa de video de 0 usa la calidad seleccionada. Con una tasa explícita se muestra un tamaño aproximado. Puedes guardar preajustes propios en este equipo. FFmpeg debe incluir el codificador elegido. AV1 se ofrece en MP4 y puede tardar más en exportar. MCP permite consultar `export_encoders` y enviar `codec`, `videoKbps` y `audioKbps` con `export_start`.
+
+**Recuperar versiones.** Abre **Historial** para restaurar una versión o crear un punto protegido con nombre. El filtro permite consultar el proyecto actual o todos los proyectos locales. La restauración conserva el estado anterior en el historial. Se retienen hasta 40 versiones automáticas por proyecto, 120 en total y aproximadamente 256 MB de versiones automáticas. Los 20 puntos protegidos posibles se conservan hasta eliminarlos. Si el archivo principal está dañado, BloodCut intenta recuperar la versión válida más reciente y conserva una copia del archivo dañado. El historial guarda datos del montaje y referencias a los medios locales. Para trasladar o respaldar los medios, guarda un paquete `.bloodcut`. MCP ofrece `recovery_list`, `recovery_checkpoint`, `recovery_restore` y `recovery_delete`.
 
 **Animación del clip.** Selecciona un clip de video y abre **Animación del clip** en el inspector. Configura entrada y salida con fundido, desplazamiento o zoom, duración y curva independientes. La animación se conserva al dividir y recortar dentro del intervalo original. Cambiar la velocidad reinicia su intervalo. El fondo adicional del lienzo permanece fijo. Codex puede usar `clip_settings` con `clipMotion`, por ejemplo `{"enter":{"type":"left","durationMs":500,"easing":"easeInOut"},"exit":{"type":"fade","durationMs":400,"easing":"linear"}}`.
 

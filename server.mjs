@@ -54,6 +54,7 @@ import {clipKinds,copyAttributes,pasteAttributes,validClipboard} from './public/
 import {titleTimingRange,validMotionRange,captionOffsets} from './public/text-timeline.js';
 import {timelineExtent,validWorkRange,fitWorkRange} from './public/timeline-range.js';
 import {createFilmFrameCache} from './film-frame.mjs';
+import {createProjectRecovery,validProjectId,readableProject} from './project-recovery.mjs';
 import {videoRates,gifRates,frameRateExpression,validEncoding,availableVideoEncoders,videoEncoderArgs} from './public/export-settings.js';
 const exec = promisify(execFile);
 let encoderCache;
@@ -77,9 +78,10 @@ const data = path.resolve(process.env.BLOODCUT_DATA || path.join(root,'.bloodcut
 const filmFrame=createFilmFrameCache(path.join(data,'film-frames'));
 const mediaDir = path.join(data,'media');
 const projectFile = path.join(data,'project.json');
+const recovery=createProjectRecovery(path.join(data,'recovery'));
 const port = Number(process.env.BLOODCUT_PORT || 4317);
 const token = randomBytes(32).toString('hex');
-const initial = () => ({version:1,revision:0,media:[],tracks:[{id:'video-1',kind:'video',name:'Video 1'},{id:'audio-1',kind:'audio',name:'Audio 1'}],clips:[],captions:[],titles:[],markers:[],adjustments:[]});
+const initial = () => ({version:1,projectId:randomUUID(),revision:0,media:[],tracks:[{id:'video-1',kind:'video',name:'Video 1'},{id:'audio-1',kind:'audio',name:'Audio 1'}],clips:[],captions:[],titles:[],markers:[],adjustments:[]});
 function validTitle(t) {
   return t&&typeof t.text==='string'&&t.text.trim().length>0&&t.text.length<=500&&
     Number.isSafeInteger(t.startMs)&&Number.isSafeInteger(t.endMs)&&t.startMs>=0&&t.endMs>t.startMs&&
@@ -93,8 +95,23 @@ function retimeText(item,kind,startMs,endMs) {
   return {...item,startMs,endMs,...((item.motion||kind==='title'&&item.animation&&item.animation!=='none')?{motionRange:titleTimingRange(item,startMs,endMs)}:{})};
 }
 await fsp.mkdir(mediaDir,{recursive:true});
-let project;
-try { project = JSON.parse(await fsp.readFile(projectFile,'utf8')); } catch(e) { if(e.code!=='ENOENT') throw e; project=initial(); }
+let project,startupRecovered=null;
+try {
+  project=JSON.parse(await fsp.readFile(projectFile,'utf8'));
+  if(!readableProject(project))throw Error('Proyecto local inválido');
+} catch(e) {
+  const backup=await recovery.latest();
+  if(backup) {
+    if(e.code!=='ENOENT')await fsp.copyFile(projectFile,projectFile+'.corrupt-'+randomUUID());
+    project=backup.project;startupRecovered=backup.meta;
+    await fsp.writeFile(projectFile+'.tmp',JSON.stringify(project,null,2));await fsp.rename(projectFile+'.tmp',projectFile);
+  } else if(e.code==='ENOENT')project=initial();
+  else throw e;
+}
+if(!validProjectId(project.projectId)||!fs.existsSync(projectFile)) {
+  if(!validProjectId(project.projectId))project.projectId=randomUUID();
+  await fsp.writeFile(projectFile+'.tmp',JSON.stringify(project,null,2));await fsp.rename(projectFile+'.tmp',projectFile);
+}
 project.media=project.media.map(m=>({...m,offline:!!m.offline||!fs.existsSync(m.path)}));
 const history=[], future=[];
 const clipboards=new Map();
@@ -173,6 +190,7 @@ function refreshSubjectLinks(next,previous) {
   return {...next,clips};
 }
 async function save(next, remember=true, replaceProject=false) {
+  if(!validProjectId(next.projectId))next={...next,projectId:replaceProject?randomUUID():project.projectId};
   if(next.workRange)next={...next,workRange:fitWorkRange(next.workRange,timelineExtent(next))};
   validateClipLinks(next);
   validateAdjustments(next);
@@ -186,6 +204,8 @@ async function save(next, remember=true, replaceProject=false) {
       if(JSON.stringify(before)!==JSON.stringify(after)||JSON.stringify(oldAdjust)!==JSON.stringify(newAdjust))throw Error('La pista está bloqueada: '+track.name);
     }
   }
+  if(project.revision>0||project.media.length||project.clips.length||project.captions.length||project.titles?.length||project.adjustments?.length)
+    await recovery.save(project,{label:replaceProject?'Antes de cambiar el proyecto':'Edición automática'});
   const temp=projectFile+'.tmp';
   await fsp.writeFile(temp,JSON.stringify(next,null,2)); await fsp.rename(temp,projectFile);
   if(remember) {history.push(project); if(history.length>100) history.shift(); future.length=0;}
@@ -401,11 +421,27 @@ async function trimProject(input,c) {
   return next;
 }
 async function command(c) {
+  if(c?.type==='restoreRecovery') {
+    if(!Number.isSafeInteger(c.expectedRevision))throw Error('Se requiere la revisión del proyecto');
+    const restored=await recovery.read(c.id);
+    return command({type:'openProject',project:restored,expectedRevision:c.expectedRevision});
+  }
   return serial(async()=>{
     if(!c || typeof c.type!=='string') throw Error('Comando inválido');
     if(c.expectedRevision!=null && c.expectedRevision!==project.revision) throw Error('Conflicto de revisión. Recarga el proyecto.');
-    if(c.type==='undo') {if(!history.length) throw Error('No hay cambios para deshacer'); const prev=history.pop(); future.push(project); return save({...prev,revision:project.revision+1},false,true);}
-    if(c.type==='redo') {if(!future.length) throw Error('No hay cambios para rehacer'); const next=future.pop(); history.push(project); return save({...next,revision:project.revision+1},false,true);}
+    if(c.type==='recoveryCheckpoint') {
+      if(!Number.isSafeInteger(c.expectedRevision)||typeof c.label!=='string'||!c.label.trim()||c.label.trim().length>80)throw Error('Nombre o revisión inválidos');
+      await recovery.save(project,{label:c.label.trim(),pinned:true});return project;
+    }
+    if(c.type==='deleteRecovery') {
+      if(!Number.isSafeInteger(c.expectedRevision))throw Error('Se requiere la revisión del proyecto');
+      if(!(await recovery.list()).some(m=>m.id===c.id))throw Error('Punto de recuperación no encontrado');
+      await recovery.remove(c.id);return project;
+    }
+    if(c.type==='undo') {if(!history.length) throw Error('No hay cambios para deshacer'); const prev=history.at(-1),current=project;
+      const saved=await save({...prev,revision:project.revision+1},false,true);history.pop();future.push(current);return saved;}
+    if(c.type==='redo') {if(!future.length) throw Error('No hay cambios para rehacer'); const next=future.at(-1),current=project;
+      const saved=await save({...next,revision:project.revision+1},false,true);future.pop();history.push(current);return saved;}
     if(c.type==='setWorkRange') {
       if(c.range!=null&&!validWorkRange(c.range,timelineExtent(project)))throw Error('Rango de trabajo inválido');
       return save({...project,revision:project.revision+1,workRange:c.range?{startMs:c.range.startMs,endMs:c.range.endMs}:null});
@@ -677,7 +713,7 @@ async function command(c) {
         (p.titles!=null&&(!Array.isArray(p.titles)||p.titles.some(t=>typeof t.id!=='string'||!validTitle(t))))||
         (p.markers!=null&&(!Array.isArray(p.markers)||p.markers.some(m=>!m||typeof m.id!=='string'||!Number.isSafeInteger(m.timeMs)||m.timeMs<0||typeof m.label!=='string'||m.label.length>80)))||
         p.captions.some(x=>!x||typeof x.text!=='string'||!validTypography(x.typography)||!validTitleMotion(x.motion)||!validMotionRange(x.motionRange,x)||!Number.isSafeInteger(x.startMs)||!Number.isSafeInteger(x.endMs)||x.startMs<0||x.endMs<=x.startMs))throw Error('Estructura de proyecto inválida');
-      const opened=await save({...p,media,revision:project.revision+1},true,true);clipboards.clear();return opened;
+      const opened=await save({...p,projectId:validProjectId(p.projectId)?p.projectId:randomUUID(),media,revision:project.revision+1},true,true);clipboards.clear();return opened;
     }
     if(c.type==='addTrack') {
       if(!['video','audio'].includes(c.kind)) throw Error('Tipo de pista inválido');
@@ -1976,6 +2012,7 @@ const server=http.createServer(async(req,res)=>{
     const bundleDownload=p==='/api/project/bundle'&&req.method==='GET'&&u.searchParams.get('key')===token;
     if(p.startsWith('/api/') && req.headers['x-bloodcut-token']!==token && !bundleDownload && !p.startsWith('/api/media/') && !p.startsWith('/api/proxy-media/') && !p.startsWith('/api/thumbnail/') && !p.startsWith('/api/film-frame/') && !p.startsWith('/api/export/')) return json(res,403,{error:'Acceso denegado'});
     if(p==='/api/state'&&req.method==='GET') return json(res,200,project);
+    if(p==='/api/recovery'&&req.method==='GET') return json(res,200,{snapshots:await recovery.list(),startupRecovered});
     if(p==='/api/clipboard'&&req.method==='POST') {const b=await body(req);return json(res,200,await serial(()=>captureClips(b)));}
     if(p==='/api/stickers'&&req.method==='GET') return json(res,200,stickers);
     if(p==='/api/text-styles'&&req.method==='GET')return json(res,200,[...builtinTextStyles,...(project.textStyles||[])]);

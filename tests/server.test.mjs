@@ -56,6 +56,41 @@ async function cleanup(s, dir) {
   await fs.rm(dir, {recursive: true, force: true, maxRetries: 5, retryDelay: 100});
 }
 
+test('El historial protege versiones, restaura proyectos y recupera un archivo dañado', {timeout:120000},async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-recovery-'));let s;
+  try {
+    const source=path.join(dir,'source.mp4');
+    await exec(process.env.FFMPEG||'ffmpeg',['-v','error','-f','lavfi','-i','color=red:s=160x90:r=24:d=1','-c:v','libx264','-pix_fmt','yuv420p',source]);
+    s=await startServer(dir);
+    const state=async()=> (await request(s,'/api/state')).value;
+    const cmd=async c=>{const r=await request(s,'/api/command',{expectedRevision:(await state()).revision,...c});assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
+    const imp=await fetch(s.url+'/api/import?name=source.mp4',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(source)});
+    assert.equal(imp.status,200);const m=await imp.json();
+    const original=await cmd({type:'addClip',clip:{id:'c',mediaId:m.id,trackId:'video-1',startMs:0,inMs:0,outMs:1000}});
+    assert.match(original.projectId,/^[a-f0-9-]{36}$/);
+    await cmd({type:'recoveryCheckpoint',label:'Montaje aprobado'});
+    const list=async()=> (await request(s,'/api/recovery')).value;
+    const pinned=(await list()).snapshots.find(m=>m.pinned&&m.label==='Montaje aprobado');assert.ok(pinned);
+    await cmd({type:'delete',clipId:'c'});
+    const empty=await cmd({type:'newProject'});assert.notEqual(empty.projectId,original.projectId);
+    const restored=await cmd({type:'restoreRecovery',id:pinned.id});
+    assert.equal(restored.projectId,original.projectId);assert.equal(restored.clips[0].id,'c');
+    const undone=await cmd({type:'undo'});assert.equal(undone.projectId,empty.projectId);
+    assert.equal((await request(s,'/api/command',{type:'restoreRecovery',id:pinned.id,expectedRevision:0})).status,400);
+    const file=path.join(dir,'recovery',pinned.id+'.project.json');
+    await fs.writeFile(file,'corrupto');
+    assert.equal((await request(s,'/api/command',{type:'restoreRecovery',id:pinned.id,expectedRevision:undone.revision})).status,400);
+    await cmd({type:'deleteRecovery',id:pinned.id});
+    const before=await list(),latest=before.snapshots[0];assert.ok(latest);
+    s.child.kill();await new Promise(r=>s.child.exitCode!==null?r():s.child.once('close',r));s=null;
+    await fs.writeFile(path.join(dir,'project.json'),'{ invalid');
+    s=await startServer(dir);
+    const recovered=await list();assert.equal(recovered.startupRecovered.id,latest.id);
+    assert.equal((await state()).projectId,latest.projectId);
+    assert.ok((await fs.readdir(dir)).some(f=>f.startsWith('project.json.corrupt-')));
+  }finally{await cleanup(s,dir);}
+});
+
 test('La exportación respeta códec, frecuencia y opciones de audio disponibles', {timeout:120000},async()=>{
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-encoding-'));let s;
   try {
