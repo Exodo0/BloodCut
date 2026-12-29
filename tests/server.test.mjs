@@ -94,6 +94,56 @@ test('Los paquetes portátiles conservan medios y edición en otra instalación'
     await fs.rm(rootDir,{recursive:true,force:true,maxRetries:5,retryDelay:100});
   }
 });
+
+test('Los clips vinculados se mueven, recortan y dividen juntos de forma atómica', {timeout:120000},async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-links-'));let s;
+  try {
+    const source=path.join(dir,'source.mp4');
+    await exec(process.env.FFMPEG||'ffmpeg',['-v','error','-f','lavfi','-i','color=blue:s=160x90:r=24:d=2','-f','lavfi','-i','sine=frequency=440:duration=2','-c:v','libx264','-pix_fmt','yuv420p','-c:a','aac','-shortest',source]);
+    s=await startServer(dir);
+    const imp=await fetch(s.url+'/api/import?name=source.mp4',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(source)});
+    assert.equal(imp.status,200);const m=await imp.json();
+    const cmd=async c=>{const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
+    await cmd({type:'addClip',clip:{id:'v',mediaId:m.id,trackId:'video-1',startMs:0,inMs:0,outMs:1500}});
+    let p=await cmd({type:'detachAudio',clipId:'v',audioClipId:'a',link:true});
+    assert.ok(p.clips[0].linkId);assert.equal(p.clips[0].linkId,p.clips[1].linkId);
+    const audioTrack=p.clips[1].trackId;
+    p=await cmd({type:'move',clipId:'v',trackId:'video-1',startMs:500});
+    assert.ok(p.clips.every(c=>c.startMs===500));
+    p=await cmd({type:'addTrack',kind:'video'});const videoTrack=p.tracks.at(-1).id;
+    p=await cmd({type:'move',clipId:'v',trackId:videoTrack,startMs:500});
+    assert.equal(p.clips.find(c=>c.id==='v').trackId,videoTrack);
+    assert.equal(p.clips.find(c=>c.id==='a').trackId,audioTrack);
+    p=await cmd({type:'move',clipId:'v',trackId:'video-1',startMs:500});
+    p=await cmd({type:'duplicate',clipId:'v',newId:'v-copy',startMs:2000});
+    assert.equal(p.clips.length,4);
+    assert.notEqual(p.clips.find(c=>c.id==='v-copy').linkId,p.clips.find(c=>c.id==='v').linkId);
+    p=await cmd({type:'delete',clipId:'v-copy'});assert.equal(p.clips.length,2);
+    p=await cmd({type:'setClipSettings',clipId:'v',settings:{speedPct:200}});
+    assert.ok(p.clips.every(c=>c.speedPct===200));
+    p=await cmd({type:'setClipSettings',clipId:'v',settings:{speedPct:100}});
+    p=await cmd({type:'trim',clipId:'v',inMs:200,outMs:1300,startMs:700});
+    assert.ok(p.clips.every(c=>c.startMs===700&&c.inMs===200&&c.outMs===1300));
+    await cmd({type:'setTrack',trackId:audioTrack,muted:false,hidden:false,locked:true});
+    assert.equal((await request(s,'/api/command',{type:'split',clipId:'v',atMs:1200,newId:'vr'})).status,400);
+    await cmd({type:'setTrack',trackId:audioTrack,muted:false,hidden:false,locked:false});
+    p=await cmd({type:'split',clipId:'v',atMs:1200,newId:'vr'});
+    assert.equal(p.clips.length,4);
+    const left=p.clips.filter(c=>c.startMs===700),right=p.clips.filter(c=>c.startMs===1200);
+    assert.equal(left.length,2);assert.equal(right.length,2);
+    assert.equal(left[0].linkId,left[1].linkId);assert.equal(right[0].linkId,right[1].linkId);
+    assert.notEqual(left[0].linkId,right[0].linkId);
+    p=await cmd({type:'unlinkClips',clipIds:['vr']});
+    assert.ok(p.clips.filter(c=>c.startMs===1200).every(c=>!c.linkId));
+    p=await cmd({type:'move',clipId:'vr',trackId:'video-1',startMs:1500});
+    assert.equal(p.clips.find(c=>c.id==='vr').startMs,1500);
+    assert.equal(p.clips.filter(c=>c.startMs===1200).length,1);
+    p=await cmd({type:'delete',clipId:'v'});assert.equal(p.clips.length,2);
+    p=await cmd({type:'undo'});assert.equal(p.clips.length,4);
+    const independent=p.clips.filter(c=>!c.linkId);
+    assert.equal((await request(s,'/api/command',{type:'linkClips',clipIds:independent.map(c=>c.id)})).status,400);
+  }finally{await cleanup(s,dir);}
+});
 test('API requires authentication, validates captions and rejects stale revisions', async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bloodcut-api-')); let s;
   try {

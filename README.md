@@ -1,6 +1,6 @@
 # BloodCut
 
-Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.21 incorpora proyectos portátiles con sus medios.
+Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.22 incorpora clips vinculados para edición sincronizada.
 
 ## Funciones
 
@@ -17,6 +17,7 @@ Editor de video local para Windows x64, con interfaz de escritorio WebView2, mot
 - Elegir un sujeto con referencias visuales, corregir su trayectoria y reencuadrar o vincular gráficos mediante seguimiento local.
 - Grabar voz en off desde el micrófono, normalizar sonoridad y atenuar música según la voz de otro clip.
 - Separar el audio de un video en una pista independiente, conservando su posición, recorte, velocidad, mezcla y volumen animado.
+- Vincular clips alineados de pistas distintas. Los clips vinculados se mueven, recortan, dividen, duplican y eliminan juntos.
 - Ajustar cinco bandas de ecualización, panorama y compresión por clip. El inspector ofrece preajustes y escucha previa.
 - Crear títulos animados con posición, tamaño, color y fondo. Añadir gráficos originales editables. Crear y editar subtítulos, importar y exportar SRT.
 - Personalizar títulos y subtítulos con Plex Sans, Serif o Mono, peso, alineación, contorno, sombra, fondo y espacio entre líneas. Los títulos admiten colores personalizados.
@@ -37,7 +38,9 @@ La transcripción automática local queda para una fase posterior. El reencuadre
 
 ## Flujo de edición
 
-Selecciona un video y pulsa **Separar audio del video**. BloodCut silencia el sonido del clip de video y coloca una copia editable de su audio en una pista libre. Si hace falta, crea una pista nueva. La separación usa el medio original y se puede deshacer. Después, ambos clips se mueven de forma independiente. Codex puede realizar la operación con `audio_detach`.
+Selecciona un video y pulsa **Separar audio del video**. BloodCut silencia el sonido del clip de video y coloca una copia editable de su audio en una pista libre. Si hace falta, crea una pista nueva. La separación se puede deshacer. Ambos clips quedan vinculados. Pulsa **Desvincular** para editarlos por separado. Codex puede realizar la operación con `audio_detach` y la opción `link: true`.
+
+Para vincular otros clips, selecciónalos con Ctrl o Mayús y pulsa **Vincular**. Deben estar alineados, tener la misma duración y pertenecer a pistas distintas. Al cambiar la velocidad se sincronizan las fuentes con el mismo tramo y la misma curva de velocidad. Para fuentes con distinta correspondencia, desvincula primero. MCP ofrece `clip_link` y `clip_unlink`.
 
 Activa **Transformar en visor** para seleccionar una capa visible y arrastrarla. Las esquinas cambian su tamaño y el control circular gira el clip. Con **Fotograma clave** activado, la posición, escala y giro se guardan en el cursor. Sin esa opción se ajusta toda la trayectoria. Las flechas mueven la capa enfocada y Mayús aumenta el desplazamiento. El inspector admite giros entre −3600° y 3600°.
 

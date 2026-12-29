@@ -88,6 +88,12 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:60000,skip:!
       await evaluate("document.getElementById('seek').value='0';document.getElementById('seek').dispatchEvent(new Event('input'));true");
       await evaluate("document.querySelector('#tracks .clip').click();document.getElementById('audio-detach').click();true");
       await waitFor(()=>evaluate("document.querySelectorAll('#tracks .clip').length===2 && document.querySelector('#tracks').textContent.includes('Audio · sample.mp4')"));
+      assert.equal(await evaluate("document.querySelectorAll('#tracks .clip.selected').length"),2);
+      await evaluate("document.getElementById('unlink-clips').click();true");
+      await waitFor(()=>evaluate("document.getElementById('status').textContent==='Clips desvinculados'"));
+      assert.equal(await evaluate("document.querySelectorAll('#tracks .clip.selected').length"),1);
+      await evaluate("document.getElementById('undo').click();true");
+      await waitFor(()=>evaluate("Array.from(document.querySelectorAll('#tracks .clip-name')).every(e=>e.textContent.startsWith('↔ '))"));
       const detachedRevision=await evaluate("document.getElementById('revision').textContent");
       await evaluate("document.getElementById('undo').click();true");
       await waitFor(()=>evaluate("document.getElementById('revision').textContent !== "+JSON.stringify(detachedRevision)+" && document.querySelectorAll('#tracks .clip').length===1"));

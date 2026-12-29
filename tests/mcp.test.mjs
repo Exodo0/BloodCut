@@ -41,7 +41,7 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     assert.ok(list.result.tools.find(t=>t.name==='transition_dissolve').inputSchema.properties.transitionType.enum.includes('iris'));
     assert.ok(list.result.tools.find(t=>t.name==='clip_settings').inputSchema.properties.settings.properties.layerEffectKeys);
     assert.ok(list.result.tools.find(t=>t.name==='clip_settings').inputSchema.properties.settings.properties.audioMix);
-    for(const name of ['background_remove','background_clear','job_status','job_cancel','audio_detach'])assert.ok(list.result.tools.some(t=>t.name===name));
+    for(const name of ['background_remove','background_clear','job_status','job_cancel','audio_detach','clip_link','clip_unlink'])assert.ok(list.result.tools.some(t=>t.name===name));
     assert.equal(list.result.tools.find(t=>t.name==='project_inspect').annotations.readOnlyHint,true);
     assert.equal(list.result.tools.find(t=>t.name==='clip_delete').annotations.destructiveHint,true);
     const added=await rpc('tools/call',{name:'caption_add',arguments:{startMs:0,endMs:1000,text:'Hola MCP'}});
@@ -103,6 +103,13 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     const separated=JSON.parse(detached.result.content[0].text);
     assert.equal(separated.clips.find(c=>c.id==='av').muted,true);
     assert.ok(separated.clips.some(c=>c.id==='av-audio'));
+    const linked=await rpc('tools/call',{name:'clip_link',arguments:{clipIds:['av','av-audio']}});
+    assert.ok(!linked.result.isError,JSON.stringify(linked));
+    const linkedState=JSON.parse(linked.result.content[0].text);
+    assert.equal(linkedState.clips.find(c=>c.id==='av').linkId,linkedState.clips.find(c=>c.id==='av-audio').linkId);
+    const unlinked=await rpc('tools/call',{name:'clip_unlink',arguments:{clipIds:['av']}});
+    assert.ok(!unlinked.result.isError,JSON.stringify(unlinked));
+    assert.ok(!JSON.parse(unlinked.result.content[0].text).clips.find(c=>c.id==='av-audio').linkId);
   } finally {
     reader?.close();mcp?.kill();server.kill();
     await new Promise(r=>server.exitCode!==null?r():server.once('close',r));

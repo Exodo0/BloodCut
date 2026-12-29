@@ -126,6 +126,7 @@ function refreshSubjectLinks(next,previous) {
   return {...next,clips};
 }
 async function save(next, remember=true, replaceProject=false) {
+  validateClipLinks(next);
   if(!replaceProject)next=refreshSubjectLinks(next,project);
   if(!replaceProject) {
     for(const track of project.tracks.filter(t=>t.locked)) {
@@ -139,6 +140,24 @@ async function save(next, remember=true, replaceProject=false) {
   await fsp.writeFile(temp,JSON.stringify(next,null,2)); await fsp.rename(temp,projectFile);
   if(remember) {history.push(project); if(history.length>100) history.shift(); future.length=0;}
   project=next; return project;
+}
+function linkedClips(input,ids) {
+  const selected=new Set(ids),links=new Set(input.clips.filter(c=>selected.has(c.id)&&c.linkId).map(c=>c.linkId));
+  return input.clips.filter(c=>selected.has(c.id)||links.has(c.linkId));
+}
+function validateClipLinks(input) {
+  const groups=new Map();
+  for(const c of input.clips)if(c.linkId!=null) {
+    if(typeof c.linkId!=='string'||!c.linkId)throw Error('Vínculo inválido');
+    if(!groups.has(c.linkId))groups.set(c.linkId,[]);
+    groups.get(c.linkId).push(c);
+  }
+  for(const group of groups.values()) {
+    const first=group[0],end=first.startMs+duration(first);
+    if(group.length<2||new Set(group.map(c=>c.trackId)).size!==group.length||
+      group.some(c=>c.startMs!==first.startMs||Math.abs(c.startMs+duration(c)-end)>2))
+      throw Error('La edición desalinearía clips vinculados. Desvincúlalos primero.');
+  }
 }
 const enginePath = process.env.BLOODCUT_ENGINE || path.join(root,'blood','bloodcut-engine.exe');
 function runEngine(command,inputProject=project) {
@@ -157,6 +176,7 @@ async function splitProject(input,clip,atMs,newId) {
   if(sourceCut<=0||sourceCut>=clip.outMs-clip.inMs)throw Error('División fuera del origen');
   const next=await runEngine({type:'split',clipId:clip.id,atMs:clip.startMs+sourceCut,newId},input);
   const left=next.clips.find(x=>x.id===clip.id),right=next.clips.find(x=>x.id===newId);
+  delete left.linkId;delete right.linkId;
   right.startMs=atMs;
   if(clip.speedCurve){left.speedCurve=sliceCurve(clip,0,sourceCut);right.speedCurve=sliceCurve(clip,sourceCut,clip.outMs-clip.inMs);}
   left.fadeInMs=Math.min(clip.fadeInMs||0,duration(left));left.fadeOutMs=0;left.audioTailMs=0;
@@ -168,12 +188,87 @@ async function splitProject(input,clip,atMs,newId) {
   if(clip.layerEffectKeys?.length){left.layerEffectKeys=sliceLayerEffectKeys(clip,0,cut);right.layerEffectKeys=sliceLayerEffectKeys(clip,cut,len);}
   return next;
 }
+async function trimProject(input,c) {
+  const original=input.clips.find(x=>x.id===c.clipId),medium=input.media.find(m=>m.id===original?.mediaId);
+  if(!original||!medium||![c.inMs,c.outMs].every(n=>Number.isSafeInteger(n)&&n>=0)||
+    c.outMs<=c.inMs||c.outMs>medium.durationMs||(c.startMs!=null&&(!Number.isSafeInteger(c.startMs)||c.startMs<0)))
+    throw Error('Recorte inválido');
+  const next=await runEngine({type:'trim',clipId:c.clipId,inMs:c.inMs,outMs:c.outMs},input);
+  const trimmed=next.clips.find(x=>x.id===c.clipId);
+  if(original.speedCurve)trimmed.speedCurve=sliceCurve(original,c.inMs-original.inMs,c.outMs-original.inMs);
+  const len=duration(trimmed),a=sourceToTime(original,c.inMs-original.inMs),b=sourceToTime(original,c.outMs-original.inMs);
+  if(c.startMs!=null)trimmed.startMs=c.startMs;
+  if(original.keyframes?.length)trimmed.keyframes=[...new Map(sliceFrames(original.keyframes,a,b,original.rotation).map(k=>{
+    const timeMs=Math.max(0,Math.min(len,Math.round(k.timeMs)));return [timeMs,{...k,timeMs}];
+  })).values()];
+  for(const key of ['volumeKeyframes','duckKeyframes'])if(original[key]?.length)trimmed[key]=sliceVolume(original,a,b,key);
+  if(original.cropFrames?.length)trimmed.cropFrames=sliceCrop(original,a,b);
+  if(original.maskKeyframes?.length)trimmed.maskKeyframes=sliceMaskKeys(original,Math.round(a),Math.round(b));
+  if(original.layerEffectKeys?.length)trimmed.layerEffectKeys=sliceLayerEffectKeys(original,Math.round(a),Math.round(b));
+  trimmed.fadeInMs=Math.min(original.fadeInMs||0,len);
+  trimmed.fadeOutMs=Math.min(original.fadeOutMs||0,len-trimmed.fadeInMs);
+  trimmed.audioTailMs=Math.min(original.audioTailMs||0,len-trimmed.fadeInMs);
+  return next;
+}
 async function command(c) {
   return serial(async()=>{
     if(!c || typeof c.type!=='string') throw Error('Comando inválido');
     if(c.expectedRevision!=null && c.expectedRevision!==project.revision) throw Error('Conflicto de revisión. Recarga el proyecto.');
     if(c.type==='undo') {if(!history.length) throw Error('No hay cambios para deshacer'); const prev=history.pop(); future.push(project); return save({...prev,revision:project.revision+1},false,true);}
     if(c.type==='redo') {if(!future.length) throw Error('No hay cambios para rehacer'); const next=future.pop(); history.push(project); return save({...next,revision:project.revision+1},false,true);}
+    if(c.type==='linkClips'||c.type==='unlinkClips') {
+      if(!Array.isArray(c.clipIds)||!c.clipIds.length||c.clipIds.length>200||
+        new Set(c.clipIds).size!==c.clipIds.length||c.clipIds.some(id=>!project.clips.some(x=>x.id===id)))
+        throw Error('Selección inválida');
+      const ids=new Set((c.type==='unlinkClips'?linkedClips(project,c.clipIds):project.clips.filter(x=>c.clipIds.includes(x.id))).map(x=>x.id));
+      if(c.type==='linkClips') {
+        const group=project.clips.filter(x=>ids.has(x.id));
+        if(group.length<2||group.some(x=>x.linkId)||new Set(group.map(x=>x.trackId)).size!==group.length||
+          group.some(x=>x.startMs!==group[0].startMs||Math.abs(duration(x)-duration(group[0]))>2))
+          throw Error('Selecciona clips alineados de pistas distintas y sin vínculos');
+      }
+      const linkId=c.type==='linkClips'?randomUUID():null;
+      return save({...project,revision:project.revision+1,clips:project.clips.map(x=>{
+        if(!ids.has(x.id))return x;
+        const copy={...x};if(linkId)copy.linkId=linkId;else delete copy.linkId;return copy;
+      })});
+    }
+    if(['move','delete','rippleDelete'].includes(c.type)) {
+      const group=linkedClips(project,[c.clipId]);
+      if(group.length>1) {
+        const clipIds=group.map(x=>x.id);
+        c=c.type==='move'?{...c,type:'moveGroup',clipIds,anchorId:c.clipId}:
+          {...c,type:'deleteGroup',clipIds,ripple:c.type==='rippleDelete'};
+      }
+    }
+    if(c.type==='split') {
+      const group=linkedClips(project,[c.clipId]);
+      if(group.length>1) {
+        if(group.some(x=>project.tracks.find(t=>t.id===x.trackId)?.locked))throw Error('La pista está bloqueada');
+        const rightLink=randomUUID();let next=project;
+        for(const clip of group) {
+          const id=clip.id===c.clipId?c.newId:randomUUID();
+          next=await splitProject(next,clip,c.atMs,id);
+          next.clips=next.clips.map(x=>x.id===clip.id?{...x,linkId:clip.linkId}:x.id===id?{...x,linkId:rightLink}:x);
+        }
+        return save({...next,revision:project.revision+1});
+      }
+    }
+    if(c.type==='trim') {
+      const group=linkedClips(project,[c.clipId]),anchor=project.clips.find(x=>x.id===c.clipId);
+      if(group.length>1&&group.some(x=>project.tracks.find(t=>t.id===x.trackId)?.locked))throw Error('La pista está bloqueada');
+      let next=await trimProject(project,c);
+      if(group.length>1) {
+        const trimmed=next.clips.find(x=>x.id===anchor.id),start=trimmed.startMs,end=start+duration(trimmed);
+        for(const clip of group.filter(x=>x.id!==anchor.id)) {
+          const inMs=clip.inMs+Math.round(timeToSource(clip,start-clip.startMs));
+          const outMs=clip.inMs+Math.round(timeToSource(clip,end-clip.startMs));
+          next=await trimProject(next,{clipId:clip.id,inMs,outMs,startMs:start});
+        }
+      }
+      for(const clip of group)next=magneticTrim(project,next,clip.id);
+      return save({...next,revision:project.revision+1});
+    }
     if(c.type==='setCanvas') {
       if(!Object.hasOwn(canvases,c.canvas))throw Error('Formato inválido');
       return save({...project,canvas:c.canvas,revision:project.revision+1});
@@ -243,21 +338,26 @@ async function command(c) {
     }
     if(c.type==='moveGroup'||c.type==='deleteGroup') {
       if(!Array.isArray(c.clipIds)||!c.clipIds.length||c.clipIds.length>200||new Set(c.clipIds).size!==c.clipIds.length)throw Error('Selección inválida');
-      const group=c.clipIds.map(id=>project.clips.find(x=>x.id===id));
+      if(c.clipIds.some(id=>!project.clips.some(x=>x.id===id)))throw Error('Selección inexistente');
+      const group=linkedClips(project,c.clipIds);
+      if(group.length>200)throw Error('Selección demasiado grande');
+      c={...c,clipIds:group.map(x=>x.id)};
       if(group.some(x=>!x||project.tracks.find(t=>t.id===x.trackId)?.locked))throw Error('Selección inexistente o pista bloqueada');
       let targets=[];
       if(c.type==='moveGroup') {
         const anchor=group.find(x=>x.id===c.anchorId),from=project.tracks.findIndex(t=>t.id===anchor?.trackId),to=project.tracks.findIndex(t=>t.id===c.trackId);
         if(!anchor||from<0||to<0||!Number.isSafeInteger(c.startMs))throw Error('Movimiento inválido');
         const delta=c.startMs-anchor.startMs;
-        targets=group.map(x=>({clipId:x.id,startMs:x.startMs+delta,trackId:project.tracks[project.tracks.findIndex(t=>t.id===x.trackId)+to-from]?.id}));
+        targets=group.map(x=>({clipId:x.id,startMs:x.startMs+delta,
+          trackId:anchor.linkId&&x.linkId===anchor.linkId?(x.id===anchor.id?c.trackId:x.trackId):
+            project.tracks[project.tracks.findIndex(t=>t.id===x.trackId)+to-from]?.id}));
         if(targets.some((x,i)=>x.startMs<0||!Number.isSafeInteger(x.startMs)||!x.trackId||project.tracks.find(t=>t.id===x.trackId)?.locked||
           project.tracks.find(t=>t.id===x.trackId)?.kind!==project.tracks.find(t=>t.id===group[i].trackId)?.kind))throw Error('Movimiento fuera de pistas compatibles');
       }
       let next=project;
       for(const op of c.type==='moveGroup'?targets:group.map(x=>({clipId:x.id})))next=await runEngine({type:c.type==='moveGroup'?'move':'delete',...op},next);
       if(c.type==='deleteGroup'){
-        next=rippleAfterRemoval(project,next,c.clipIds,project.tracks.filter(t=>t.ripple).map(t=>t.id));
+        next=rippleAfterRemoval(project,next,c.clipIds,project.tracks.filter(t=>t.ripple||(c.ripple&&group.some(x=>x.trackId===t.id))).map(t=>t.id));
         next=packTracks(next,project.tracks.filter(t=>t.magnetic&&group.some(x=>x.trackId===t.id)).map(t=>t.id));
       }else next=magneticPlace(project,next,c.clipIds,c.anchorId);
       return save({...next,revision:project.revision+1});
@@ -465,16 +565,39 @@ async function command(c) {
         updated.layerEffectKeys=[...new Map(clip.layerEffectKeys.map(k=>{const timeMs=Math.max(0,Math.min(duration(updated),Math.round(sourceToTime(updated,timeToSource(clip,k.timeMs)))));return [timeMs,{...k,timeMs}];})).values()];
       }
       if(!validLayerEffectKeys(updated.layerEffectKeys,duration(updated)))throw Error('Claves de efectos incompatibles');
-      const next={...project,revision:project.revision+1,clips:project.clips.map(x=>x.id===clip.id?updated:x)};
-      return save(magneticTrim(project,next,clip.id));
+      const retimed=speed(clip)!==speed(updated)||JSON.stringify(clip.speedCurve??null)!==JSON.stringify(updated.speedCurve??null);
+      const group=retimed?linkedClips(project,[clip.id]):[clip],changes=new Map([[clip.id,updated]]);
+      for(const other of group.filter(x=>x.id!==clip.id)) {
+        if(other.outMs-other.inMs!==clip.outMs-clip.inMs||speed(other)!==speed(clip)||
+          JSON.stringify(other.speedCurve??null)!==JSON.stringify(clip.speedCurve??null))
+          throw Error('Las fuentes vinculadas tienen velocidades distintas. Desvincúlalas primero.');
+        const copy={...other,speedPct:updated.speedPct,speedCurve:updated.speedCurve};
+        if(!validSettings(clipDefaults(copy),duration(copy)))throw Error('La velocidad excede los ajustes del clip vinculado');
+        for(const key of ['keyframes','volumeKeyframes','duckKeyframes','cropFrames','maskKeyframes','layerEffectKeys']) {
+          if(!other[key]?.length)continue;
+          copy[key]=[...new Map(other[key].map(k=>{
+            const timeMs=Math.max(0,Math.min(duration(copy),Math.round(sourceToTime(copy,timeToSource(other,k.timeMs)))));
+            return [timeMs,{...k,timeMs}];
+          })).values()];
+        }
+        changes.set(other.id,copy);
+      }
+      let next={...project,revision:project.revision+1,clips:project.clips.map(x=>changes.get(x.id)||x)};
+      for(const item of group)next=magneticTrim(project,next,item.id);
+      return save(next);
     }
     if(c.type==='duplicate') {
       const clip=project.clips.find(x=>x.id===c.clipId);
       if(!clip||typeof c.newId!=='string'||!c.newId||project.clips.some(x=>x.id===c.newId))throw Error('Duplicado inválido');
-      const copy={...clip,id:c.newId,startMs:c.startMs??clip.startMs+duration(clip)};
-      if(!Number.isSafeInteger(copy.startMs)||copy.startMs<0)throw Error('Posición inválida');
-      const next=await runEngine({type:'addClip',clip:copy});
-      return save({...magneticPlace(project,next,[copy.id],copy.id),revision:project.revision+1});
+      const group=linkedClips(project,[clip.id]),start=c.startMs??clip.startMs+duration(clip),linkId=group.length>1?randomUUID():null;
+      if(!Number.isSafeInteger(start)||start<0)throw Error('Posición inválida');
+      let next=project;const ids=[];
+      for(const item of group) {
+        const copy={...item,id:item.id===clip.id?c.newId:randomUUID(),startMs:start+item.startMs-clip.startMs};
+        if(linkId)copy.linkId=linkId;else delete copy.linkId;
+        ids.push(copy.id);next=await runEngine({type:'addClip',clip:copy},next);
+      }
+      return save({...magneticPlace(project,next,ids,c.newId),revision:project.revision+1});
     }
     if(c.type==='detachAudio') {
       const source=project.clips.find(x=>x.id===c.clipId),sourceTrack=project.tracks.find(t=>t.id===source?.trackId);
@@ -496,6 +619,11 @@ async function command(c) {
         label:'Audio · '+medium.name,speedPct:s.speedPct,speedCurve:s.speedCurve,volumePct:s.volumePct,gainDb:s.gainDb,
         audioMix:s.audioMix,fadeInMs:s.fadeInMs,fadeOutMs:s.fadeOutMs,audioTailMs:s.audioTailMs,muted:!!sourceTrack.muted,
         volumeKeyframes:source.volumeKeyframes||[],duckKeyframes:source.duckKeyframes||[]};
+      if(c.link===true) {
+        const linkId=source.linkId||randomUUID();
+        audio.linkId=linkId;
+        next={...next,clips:next.clips.map(x=>x.id===source.id?{...x,linkId}:x)};
+      }
       next=await runEngine({type:'addClip',clip:audio},next);
       return save({...next,revision:project.revision+1,clips:next.clips.map(x=>x.id===source.id?{...x,muted:true}:x)});
     }
@@ -536,25 +664,6 @@ async function command(c) {
     const next=await runEngine(c);
     if(c.type==='inspect') return project;
     if(!next) throw Error('Respuesta inválida del motor');
-    if(c.type==='trim') {
-      const original=project.clips.find(x=>x.id===c.clipId),trimmed=next.clips.find(x=>x.id===c.clipId);
-      if(original&&trimmed) {
-        if(original.speedCurve)trimmed.speedCurve=sliceCurve(original,c.inMs-original.inMs,c.outMs-original.inMs);
-        const len=duration(trimmed);
-        if(c.startMs!=null)trimmed.startMs=c.startMs;
-        if(original.keyframes?.length)trimmed.keyframes=[...new Map(sliceFrames(original.keyframes,sourceToTime(original,c.inMs-original.inMs),sourceToTime(original,c.outMs-original.inMs),original.rotation).map(k=>{
-          const timeMs=Math.max(0,Math.min(len,Math.round(k.timeMs)));return [timeMs,{...k,timeMs}];
-        })).values()];
-        if(original.volumeKeyframes?.length)trimmed.volumeKeyframes=sliceVolume(original,sourceToTime(original,c.inMs-original.inMs),sourceToTime(original,c.outMs-original.inMs));
-        if(original.duckKeyframes?.length)trimmed.duckKeyframes=sliceVolume(original,sourceToTime(original,c.inMs-original.inMs),sourceToTime(original,c.outMs-original.inMs),'duckKeyframes');
-        if(original.cropFrames?.length)trimmed.cropFrames=sliceCrop(original,sourceToTime(original,c.inMs-original.inMs),sourceToTime(original,c.outMs-original.inMs));
-        if(original.maskKeyframes?.length)trimmed.maskKeyframes=sliceMaskKeys(original,Math.round(sourceToTime(original,c.inMs-original.inMs)),Math.round(sourceToTime(original,c.outMs-original.inMs)));
-        if(original.layerEffectKeys?.length)trimmed.layerEffectKeys=sliceLayerEffectKeys(original,Math.round(sourceToTime(original,c.inMs-original.inMs)),Math.round(sourceToTime(original,c.outMs-original.inMs)));
-        trimmed.fadeInMs=Math.min(original.fadeInMs||0,len);
-        trimmed.fadeOutMs=Math.min(original.fadeOutMs||0,len-trimmed.fadeInMs);
-        trimmed.audioTailMs=Math.min(original.audioTailMs||0,len-trimmed.fadeInMs);
-      }
-    }
     let result=next;
     if(c.type==='delete') {
       result=rippleAfterRemoval(project,next,[c.clipId],project.tracks.filter(t=>t.ripple).map(t=>t.id));
@@ -563,7 +672,6 @@ async function command(c) {
     }
     if(c.type==='addClip')result=magneticPlace(project,next,[c.clip.id],c.clip.id);
     if(c.type==='move')result=magneticPlace(project,next,[c.clipId],c.clipId);
-    if(c.type==='trim')result=magneticTrim(project,next,c.clipId);
     return save({...result,revision:project.revision+1});
   });
 }
