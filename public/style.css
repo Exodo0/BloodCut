@@ -446,3 +446,9 @@ button.polygon-handle[aria-pressed="true"] { background: #7656dc; outline: 2px s
 .welcome-steps li { counter-increment: welcome; display: grid; grid-template-columns: 28px 1fr; gap: 4px 10px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; }
 .welcome-steps li::before { content: counter(welcome); grid-row: span 2; color: var(--accent); font-weight: 700; }
 .welcome-steps li span { color: var(--muted); font-size: 13px; }
+#color-lut-dialog { width: min(470px, calc(100% - 36px)); max-height: 90vh; overflow: auto; }
+#color-lut-dialog > label { display: block; margin: 12px 0; }
+#color-lut-strength { width: 100%; }
+.color-lut-preview { background: #101115; border-radius: 8px; overflow: hidden; }
+.color-lut-preview canvas { display: block; width: 100%; height: auto; }
+#color-lut-dialog .dialog-actions { margin-top: 12px; flex-wrap: wrap; }

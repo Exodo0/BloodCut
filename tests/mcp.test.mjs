@@ -200,6 +200,22 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     const addedVideo=await fetch(base+'/api/command',{method:'POST',headers:{...headers,'content-type':'application/json'},
       body:JSON.stringify({type:'addClip',clip:{id:'av',mediaId:medium.id,trackId:'video-1',startMs:0,inMs:0,outMs:1000}})});
     assert.equal(addedVideo.status,200);
+    for(const name of ['color_lut_list','color_lut_import','color_lut_apply','color_lut_delete'])assert.ok(list.result.tools.some(t=>t.name===name));
+    const lutList=await rpc('tools/call',{name:'color_lut_list',arguments:{}});
+    assert.ok(JSON.parse(lutList.result.content[0].text).some(l=>l.id==='builtin-amber'&&l.builtin));
+    const cubeFile=path.join(dir,'swap.cube');
+    await fs.writeFile(cubeFile,'LUT_3D_SIZE 2\n'+Array.from({length:8},(_,i)=>[i>>2&1,i>>1&1,i&1].join(' ')).join('\n'));
+    const lutImport=await rpc('tools/call',{name:'color_lut_import',arguments:{file:cubeFile,name:'Intercambio'}});
+    assert.ok(!lutImport.result.isError,JSON.stringify(lutImport));
+    const lutId=JSON.parse(lutImport.result.content[0].text).find(l=>!l.builtin).id;
+    const lutApply=await rpc('tools/call',{name:'color_lut_apply',arguments:{clipId:'av',lutId,strength:50}});
+    assert.ok(!lutApply.result.isError,JSON.stringify(lutApply));
+    assert.equal(JSON.parse(lutApply.result.content[0].text).lutStrength,50);
+    const lutBlocked=await rpc('tools/call',{name:'color_lut_delete',arguments:{id:lutId}});
+    assert.equal(lutBlocked.result.isError,true);
+    await rpc('tools/call',{name:'color_lut_apply',arguments:{clipId:'av',lutId:null}});
+    const lutDelete=await rpc('tools/call',{name:'color_lut_delete',arguments:{id:lutId}});
+    assert.ok(!lutDelete.result.isError,JSON.stringify(lutDelete));
     const crop=await rpc('tools/call',{name:'clip_settings',arguments:{clipId:'av',settings:{sourceCrop:{x:500,y:0,width:500,height:1000}}}});
     assert.ok(!crop.result.isError,JSON.stringify(crop));
     assert.equal(JSON.parse(crop.result.content[0].text).clips.find(c=>c.id==='av').sourceCrop.x,500);

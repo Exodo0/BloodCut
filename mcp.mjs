@@ -84,6 +84,12 @@ const titlePhase=schema({type:{type:'string',enum:['none','fade','up','down','le
 const titleMotionFields={animation:{type:'string',enum:['none','fade','rise','slide']},animationMs:{type:'integer',minimum:100,maximum:5000},
   motion:{anyOf:[{type:'null'},schema({enter:titlePhase,exit:titlePhase},['enter','exit'])]}};
 const tools=[
+  ['color_lut_list','Listar looks de color y su uso en el proyecto',schema()],
+  ['color_lut_import','Importar un archivo RGB 3D .cube autorizado al proyecto',schema({file:str,name:str,...rev},['file'])],
+  ['color_lut_apply','Aplicar o quitar un look de color de un clip',schema({
+    clipId:str,lutId:{anyOf:[str,{type:'null'}]},strength:{type:'integer',minimum:0,maximum:100},...rev
+  },['clipId','lutId'])],
+  ['color_lut_delete','Eliminar un look importado que no esté en uso',schema({id:str,...rev},['id'])],
   ['speed_ramp_list','Consultar preajustes de curvas de velocidad',schema()],
   ['speed_ramp_apply','Aplicar una curva de velocidad al clip y sus vínculos',schema({
     clipId:str,preset:{type:'string',enum:rampPresets.map(p=>p.id)},strength:{type:'integer',minimum:0,maximum:100},...rev
@@ -281,6 +287,22 @@ async function relinkFile(a) {
 }
 async function call(name,a={}) {
   const t=tools.find(x=>x[0]===name);if(!t)throw Error('Herramienta desconocida');validate(t,a);
+  if(name==='color_lut_list')return api('/api/color-luts');
+  if(name==='color_lut_import'||name==='color_lut_delete'){
+    const expectedRevision=a.expectedRevision??(await api('/api/state')).revision;
+    let command;
+    if(name==='color_lut_import'){
+      const file=await authorizedFile(a.file);
+      if((await fsp.stat(file)).size>3*1024*1024)throw Error('Archivo .cube demasiado grande');
+      command={type:'importColorLut',cube:await fsp.readFile(file,'utf8'),name:a.name||path.basename(file,path.extname(file)),expectedRevision};
+    }else command={type:'deleteColorLut',id:a.id,expectedRevision};
+    await api('/api/command','POST',command);return api('/api/color-luts');
+  }
+  if(name==='color_lut_apply'){
+    const p=await api('/api/command','POST',{type:'setClipSettings',clipId:a.clipId,expectedRevision:a.expectedRevision,
+      settings:{lutId:a.lutId,lutStrength:a.strength??100}});
+    const c=p.clips.find(c=>c.id===a.clipId);return {revision:p.revision,clipId:c.id,lutId:c.lutId,lutStrength:c.lutStrength};
+  }
   if(name==='speed_ramp_list')return rampPresets;
   if(name==='speed_ramp_apply'){
     const {clipId,preset,strength=100,expectedRevision}=a;
@@ -348,8 +370,8 @@ async function dispatch(m) {
   if(m.method==='ping')return {};
   if(m.method==='tools/list')return {tools:tools.map(([name,description,inputSchema])=>({
     name,description,inputSchema,
-    annotations:{readOnlyHint:['project_inspect','recovery_list','export_status','export_queue_list','speed_ramp_list','job_status','sticker_list','proxy_list','text_style_list','export_encoders'].includes(name),
-      destructiveHint:['recovery_restore','recovery_delete','clip_delete','clip_group_delete','clip_ripple_delete','media_insert','media_bin_delete','media_remove','caption_delete','title_delete','text_style_delete','timeline_range_remove','project_undo','export_cancel','export_queue_action','proxy_cancel','job_cancel'].includes(name),
+    annotations:{readOnlyHint:['project_inspect','recovery_list','export_status','export_queue_list','speed_ramp_list','color_lut_list','job_status','sticker_list','proxy_list','text_style_list','export_encoders'].includes(name),
+      destructiveHint:['recovery_restore','recovery_delete','color_lut_delete','clip_delete','clip_group_delete','clip_ripple_delete','media_insert','media_bin_delete','media_remove','caption_delete','title_delete','text_style_delete','timeline_range_remove','project_undo','export_cancel','export_queue_action','proxy_cancel','job_cancel'].includes(name),
       openWorldHint:false}
   }))};
   if(m.method==='tools/call'){try{const result=await call(m.params?.name,m.params?.arguments);return {content:[{type:'text',text:JSON.stringify(result)}]};}catch(e){return {isError:true,content:[{type:'text',text:e.message}]};}}

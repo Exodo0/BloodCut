@@ -19,6 +19,8 @@ import {setupSpeedRamp} from './speed-ramp-editor.js';
 import {sourceCropPixels} from './source-crop.js';
 import {setupSourceCrop} from './source-crop-editor.js';
 import {setupWelcome} from './welcome.js';
+import {resolveLut} from './color-luts.js';
+import {setupColorLuts} from './color-lut-editor.js';
 import {setupProjectRecovery} from './project-recovery-editor.js';
 import {typographyCss,titlePalette,titleCssColor,defaultTypography} from './typography.js';
 import {setupTypographyFields} from './typography-editor.js';
@@ -87,6 +89,7 @@ const adjustmentOverlays=new Map();
 let audioMixPreview=null;
 let visualEditor=null,visualDraft=null,visualTitleId=null;
 const clipHsl=c=>hslPreview?.id===c.id?hslPreview.settings:c.hsl;
+const lutOptions=c=>({lut:resolveLut(c.lutId,project?.colorLuts||[]),lutStrength:c.lutStrength??100});
 const selection=new Set();
 let attributeClipboard=null,attributeSourceName='';
 let timelineClipboard=null;
@@ -817,7 +820,7 @@ function syncMedia() {
       if(video.tagName==='VIDEO'){video.playsInline=true;video.muted=true;video.preload='auto';}
       if(!video.getAttribute('src'))video.src=previewUrl;
       const entry={layer,video,mediaId:previewId,url:previewUrl,canvas:null};
-      const repaint=()=>{entry.keyedSignature='';const clip=project?.clips.find(x=>x.id===c.id);if(entry.canvas&&clip)drawProcessed(entry.canvas,video,clip.keyColor,clip.keySimilarity??20,clip.keyBlend??10,clip.fit,cropAt(clip,position-clip.startMs),clipHsl(clip),processedFrames,{custom:clip.keyCustomColor,spill:clip.keySpill,sourceCrop:clip.sourceCrop});};
+      const repaint=()=>{entry.keyedSignature='';const clip=project?.clips.find(x=>x.id===c.id);if(entry.canvas&&clip)drawProcessed(entry.canvas,video,clip.keyColor,clip.keySimilarity??20,clip.keyBlend??10,clip.fit,cropAt(clip,position-clip.startMs),clipHsl(clip),processedFrames,{custom:clip.keyCustomColor,spill:clip.keySpill,sourceCrop:clip.sourceCrop,...lutOptions(clip)});};
       video.addEventListener('loadeddata',repaint);video.addEventListener('seeked',repaint);video.addEventListener('load',repaint);
       layer.append(video);$('preview-layers').append(layer);videos.set(c.id,entry);
     }
@@ -891,15 +894,15 @@ function syncMedia() {
     const crop=cropAt(c,elapsed);video.style.objectPosition=c.fit==='cover'?crop.x+'% '+crop.y+'%':'center';
     const orientation='rotate('+sampleTransform(c.keyframes,elapsed,c.rotation||0).rotation+'deg) scale('+(c.flipX?-1:1)+','+(c.flipY?-1:1)+')';
     video.style.transform=orientation;if(entry.canvas)entry.canvas.style.transform=orientation;
-    const hsl=clipHsl(c);
-    if((c.keyColor&&c.keyColor!=='none')||hasHsl(hsl)||c.sourceCrop) {
+    const hsl=clipHsl(c),lut=lutOptions(c);
+    if((c.keyColor&&c.keyColor!=='none')||hasHsl(hsl)||c.sourceCrop||(lut.lut&&lut.lutStrength)) {
       if(!entry.canvas){entry.canvas=el('canvas','keyed-preview');layer.append(entry.canvas);}
       entry.canvas.style.transform=orientation;
       video.style.visibility='hidden';entry.canvas.style.filter=look;
       const mediaTime=video.tagName==='VIDEO'?Math.floor(video.currentTime*(media(previewId)?.fps||30)):0;
-      const keyedSignature=[mediaTime,c.keyColor,c.keyCustomColor,c.keySpill,c.keySimilarity,c.keyBlend,JSON.stringify(hsl),JSON.stringify(c.sourceCrop),c.fit,crop.x.toFixed(2),crop.y.toFixed(2),layer.clientWidth,layer.clientHeight].join('|');
+      const keyedSignature=[mediaTime,c.keyColor,c.keyCustomColor,c.keySpill,c.keySimilarity,c.keyBlend,JSON.stringify(hsl),JSON.stringify(c.sourceCrop),c.lutId,lut.lutStrength,c.fit,crop.x.toFixed(2),crop.y.toFixed(2),layer.clientWidth,layer.clientHeight].join('|');
       if(entry.keyedSignature!==keyedSignature&&(video.videoWidth||video.naturalWidth)) {
-        drawProcessed(entry.canvas,video,c.keyColor,c.keySimilarity??20,c.keyBlend??10,c.fit,crop,hsl,processedFrames,{custom:c.keyCustomColor,spill:c.keySpill,sourceCrop:c.sourceCrop});entry.keyedSignature=keyedSignature;
+        drawProcessed(entry.canvas,video,c.keyColor,c.keySimilarity??20,c.keyBlend??10,c.fit,crop,hsl,processedFrames,{custom:c.keyCustomColor,spill:c.keySpill,sourceCrop:c.sourceCrop,...lut});entry.keyedSignature=keyedSignature;
       }
     } else {
       entry.canvas?.remove();entry.canvas=null;entry.keyedSignature='';video.style.visibility='';video.style.filter=look;
@@ -1166,6 +1169,8 @@ setupSpeedRamp({getClip:()=>project?.clips.find(c=>c.id===selected),
 setupSourceCrop({getClip:()=>project?.clips.find(c=>c.id===selected),
   getMedia:c=>{const derived=media(c.stabilizedId);return derived?.derivedFrom===c.mediaId?derived:media(c.mediaId);},
   save:(clipId,sourceCrop)=>command('setClipSettings',{clipId,settings:{sourceCrop}})});
+setupColorLuts({getProject:()=>project,getClip:()=>project?.clips.find(c=>c.id===selected),
+  getMedia:c=>media(c.mediaId),commit:command});
 openAdjustment=setupAdjustmentEditor({getProject:()=>project,getPosition:()=>position,command,openCurves,
   preview:draft=>{adjustmentDraft=draft;if(project)syncMedia();}});
 censorEditor=setupCensorEditor({getProject:()=>project,getPosition:()=>position,

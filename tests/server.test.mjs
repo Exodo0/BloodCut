@@ -56,6 +56,38 @@ async function cleanup(s, dir) {
   await fs.rm(dir, {recursive: true, force: true, maxRetries: 5, retryDelay: 100});
 }
 
+test('Un look importado viaja con el proyecto y transforma la exportación',{timeout:120000},async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-lut-'));let s;
+  try{
+    const ff=process.env.FFMPEG||'ffmpeg',source=path.join(dir,'red.mp4');
+    await exec(ff,['-v','error','-f','lavfi','-i','color=red:s=320x180:r=24:d=1','-c:v','libx264','-pix_fmt','yuv420p',source]);
+    s=await startServer(dir);
+    const cmd=async c=>{const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
+    await cmd({type:'setCanvas',canvas:'custom',canvasSize:{width:320,height:180}});
+    const imp=await fetch(s.url+'/api/import?name=red.mp4',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(source)});
+    assert.equal(imp.status,200);const m=await imp.json();
+    await cmd({type:'addClip',clip:{id:'c',mediaId:m.id,trackId:'video-1',startMs:0,inMs:0,outMs:1000}});
+    const lines=['LUT_3D_SIZE 2'];
+    for(let b=0;b<2;b++)for(let g=0;g<2;g++)for(let r=0;r<2;r++)lines.push([b,g,r].join(' '));
+    const revision=(await request(s,'/api/state')).value.revision;
+    const imported=await cmd({type:'importColorLut',name:'Intercambio',cube:lines.join('\n'),expectedRevision:revision});
+    const id=imported.colorLuts[0].id;
+    await cmd({type:'setClipSettings',clipId:'c',settings:{lutId:id,lutStrength:100}});
+    assert.equal((await request(s,'/api/command',{type:'deleteColorLut',id,expectedRevision:imported.revision+1})).status,400);
+    const job=await request(s,'/api/export',{format:'png',resolution:'canvas',frameMs:0});
+    assert.equal(job.status,200,JSON.stringify(job.value));let result;
+    for(let i=0;i<500;i++){result=(await request(s,'/api/jobs/'+job.value.id)).value;if(result.status!=='running')break;await delay(100);}
+    assert.equal(result.status,'complete',result.error);
+    const out=path.join(dir,'out.png');await fs.writeFile(out,Buffer.from(await (await fetch(s.url+result.download)).arrayBuffer()));
+    const {stdout}=await exec(ff,['-v','error','-i',out,'-vf','crop=2:2:100:80,format=rgb24','-frames:v','1','-f','rawvideo','pipe:1'],{encoding:'buffer'});
+    assert.ok(stdout[2]>200&&stdout[0]<50,'El rojo se convierte en azul');
+    const state=(await request(s,'/api/state')).value;
+    const reopened=await cmd({type:'openProject',project:state});assert.equal(reopened.colorLuts[0].id,id);
+    await cmd({type:'setClipSettings',clipId:'c',settings:{lutId:null}});
+    await cmd({type:'deleteColorLut',id,expectedRevision:reopened.revision+1});
+  }finally{await cleanup(s,dir);}
+});
+
 test('El recorte de origen se conserva y modifica los píxeles exportados',{timeout:120000},async()=>{
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-crop-'));let s;
   try{

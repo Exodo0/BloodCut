@@ -57,6 +57,7 @@ import {createFilmFrameCache} from './film-frame.mjs';
 import {createProjectRecovery,validProjectId,readableProject} from './project-recovery.mjs';
 import {createExportQueue} from './export-queue.mjs';
 import {sourceCropFilter} from './public/source-crop.js';
+import {validLutLibrary,resolveLut,builtinLuts,parseCube,lutCube} from './public/color-luts.js';
 import {videoRates,gifRates,frameRateExpression,validEncoding,availableVideoEncoders,videoEncoderArgs} from './public/export-settings.js';
 const exec = promisify(execFile);
 let encoderCache;
@@ -192,6 +193,7 @@ function refreshSubjectLinks(next,previous) {
   return {...next,clips};
 }
 async function save(next, remember=true, replaceProject=false) {
+  if(!validLutLibrary(next.colorLuts)||next.clips.some(c=>c.lutId&&!resolveLut(c.lutId,next.colorLuts||[])))throw Error('Biblioteca LUT o referencia inválida');
   if(!validProjectId(next.projectId))next={...next,projectId:replaceProject?randomUUID():project.projectId};
   if(next.workRange)next={...next,workRange:fitWorkRange(next.workRange,timelineExtent(next))};
   validateClipLinks(next);
@@ -675,6 +677,18 @@ async function command(c) {
       return save({...project,revision:project.revision+1,[key]:(project[key]||[]).map(x=>selected.has(x.id)?applyTextStyle(c.kind,x,style):x)});
     }
     if(c.type==='deleteMarker')return save({...project,revision:project.revision+1,markers:(project.markers||[]).filter(m=>m.id!==c.id)});
+    if(c.type==='importColorLut') {
+      if(!Number.isSafeInteger(c.expectedRevision))throw Error('Se requiere la revisión del proyecto');
+      const luts=project.colorLuts||[];if(luts.length>=8)throw Error('Se admiten hasta 8 LUT importadas por proyecto');
+      const lut=parseCube(c.cube,{id:randomUUID(),name:c.name});
+      return save({...project,revision:project.revision+1,colorLuts:[...luts,lut]});
+    }
+    if(c.type==='deleteColorLut') {
+      if(!Number.isSafeInteger(c.expectedRevision))throw Error('Se requiere la revisión del proyecto');
+      const luts=project.colorLuts||[];
+      if(!luts.some(l=>l.id===c.id)||project.clips.some(x=>x.lutId===c.id))throw Error('LUT inexistente o en uso');
+      return save({...project,revision:project.revision+1,colorLuts:luts.filter(l=>l.id!==c.id)});
+    }
     if(c.type==='newProject') return save({...initial(),revision:project.revision+1},true,true);
     if(c.type==='addSticker') {
       const sticker=stickers.find(s=>s.id===c.stickerId),startMs=c.startMs??0,len=c.durationMs??3000;
@@ -1249,7 +1263,7 @@ async function relinkMedia(req,id,name,allowUnverified,revision) {
   } catch(e){await fsp.rm(file,{force:true}).catch(()=>{});throw e;}
 }
 function json(res,status,obj) {res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(obj));}
-async function body(req) {let s='';for await(const chunk of req){s+=chunk;if(s.length>1024*1024) throw Error('Solicitud demasiado grande');}return JSON.parse(s||'{}');}
+async function body(req,limit=1024*1024) {let s='';for await(const chunk of req){s+=chunk;if(s.length>limit) throw Error('Solicitud demasiado grande');}return JSON.parse(s||'{}');}
 const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.webp':'image/webp','.ico':'image/x-icon','.ttf':'font/ttf','.mp4':'video/mp4','.webm':'video/webm','.mp3':'audio/mpeg','.wav':'audio/wav','.mov':'video/quicktime'};
 mime['.gif']='image/gif';
 function serveFile(req,res,file) {
@@ -1739,6 +1753,12 @@ async function exportVideo(options={},source=project) {
         const angles=clip.keyframes.map(k=>({...k,rotation:k.rotation??settings.rotation}));
         vf+=",format=yuva420p,rotate=angle='"+curve(angles,'rotation',0,settings.rotation)+"*PI/180':ow=iw:oh=ih:c=black@0";
       } else if(settings.rotation)vf+=',format=yuva420p,rotate='+settings.rotation+'*PI/180:ow=iw:oh=ih:c=black@0';
+      const lut=resolveLut(settings.lutId,snapshot.colorLuts||[]);
+      if(lut&&settings.lutStrength) {
+        const name='colorlut-'+id+'-'+n+'.cube';
+        await fsp.writeFile(path.join(dir,name),lutCube(lut,settings.lutStrength),'utf8');hslFiles.push(name);
+        vf+=',format=gbrap,lut3d=file='+name+':interp=trilinear';
+      }
       if(hasHsl(settings.hsl)) {
         const name='hsl-'+id+'-'+n+'.cube';
         await fsp.writeFile(path.join(dir,name),hslCube(settings.hsl),'utf8');hslFiles.push(name);
@@ -2061,7 +2081,10 @@ const server=http.createServer(async(req,res)=>{
       const srt=(project.captions||[]).map((c,i)=>(i+1)+'\n'+stamp(c.startMs)+' --> '+stamp(c.endMs)+'\n'+c.text+'\n').join('\n');
       res.writeHead(200,{'Content-Type':'application/x-subrip; charset=utf-8','Content-Disposition':'attachment; filename="bloodcut.srt"'});return res.end(srt);
     }
-    if(p==='/api/command'&&req.method==='POST') return json(res,200,await command(await body(req)));
+    if(p==='/api/color-luts'&&req.method==='GET')return json(res,200,[...builtinLuts(),...(project.colorLuts||[])].map(({id,name,size})=>({
+      id,name,size,builtin:id.startsWith('builtin-'),inUse:project.clips.some(c=>c.lutId===id)
+    })));
+    if(p==='/api/command'&&req.method==='POST') return json(res,200,await command(await body(req,16*1024*1024)));
     if(p==='/api/scenes'&&req.method==='POST') {const b=await body(req);return json(res,200,await analyzeScenes(b.clipId,b.threshold,b.minGapMs));}
     if(p==='/api/beats'&&req.method==='POST') {const b=await body(req);return json(res,200,await analyzeBeats(b.clipId,b.sensitivity,b.minGapMs));}
     if(p==='/api/project/bundle'&&req.method==='GET') {

@@ -14,6 +14,7 @@ import {defaultCanvasBackground,validCanvasBackground} from './canvas-background
 import {validOpacityKeys} from './opacity.js';
 import {validClipMotion} from './clip-motion.js';
 import {validSourceCrop} from './source-crop.js';
+import {validLutSettings} from './color-luts.js';
 export {canvases} from './canvas-formats.js';
 // Shared timeline calculations for the editor and local service.
 export const looks = {
@@ -26,6 +27,7 @@ export const looks = {
 export const speed = c => (c.speedPct ?? 100) / 100;
 export const duration = c => Math.round(sourceToTime(c,c.outMs-c.inMs));
 export const clipDefaults = c => ({
+  lutId:c.lutId??null,lutStrength:c.lutStrength??100,
   sourceCrop:c.sourceCrop??null,
   speedPct:c.speedPct ?? 100, volumePct:c.volumePct ?? 100, muted:c.muted ?? false,
   fadeInMs:c.fadeInMs ?? 0, fadeOutMs:c.fadeOutMs ?? 0, audioTailMs:c.audioTailMs ?? 0, look:c.look ?? 'normal',
@@ -42,6 +44,7 @@ export const clipDefaults = c => ({
   layerEffects:c.layerEffects??defaultLayerEffects(),layerEffectKeys:c.layerEffectKeys??[],audioMix:c.audioMix??defaultAudioMix(),audioMixKeys:c.audioMixKeys??[]
 });
 export function validSettings(s, len) {
+  if(!validLutSettings(s.lutId,s.lutStrength))return false;
   if(!validSourceCrop(s.sourceCrop))return false;
   return Number.isInteger(s.speedPct)&&s.speedPct>=25&&s.speedPct<=400&&
     Number.isInteger(s.volumePct)&&s.volumePct>=0&&s.volumePct<=200&&typeof s.muted==='boolean'&&

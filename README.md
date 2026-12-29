@@ -1,6 +1,6 @@
 # BloodCut
 
-Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.60 incorpora recorte visual del origen y una guía de bienvenida.
+Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.61 incorpora una biblioteca de looks de color con importación de LUT 3D.
 
 ## Funciones
 
@@ -140,6 +140,8 @@ En la barra del montaje, usa el zoom, las teclas `=` y `−` o `0` para ajustar 
 El botón ◇ activa el magnetismo y cierra los huecos existentes de esa pista. Al arrastrar, la guía señala el borde de inserción. Los clips superpuestos se desplazan como bloques para conservar las transiciones. Los grupos mantienen sus distancias y, si varias pistas magnéticas no comparten un borde compatible, se solicita moverlas por separado. Los títulos, subtítulos y marcadores mantienen sus tiempos absolutos.
 
 En el inspector, abre **Corrección de color → Color selectivo HSL**. Los cambios se previsualizan al ajustar cada gama. Codex puede modificar una gama con `clip_settings`, por ejemplo `{"hsl":{"red":{"hue":20}}}` dentro de `settings`. Los ajustes parciales conservan las demás gamas.
+
+**Biblioteca de looks.** Selecciona un clip de video y abre **Biblioteca de looks** en el inspector. Elige uno de los cuatro estilos incluidos o importa un archivo `.cube` RGB 3D de 2 a 33 puntos por eje, con dominio 0–1. Ajusta la intensidad y activa **Ver origen sin look** para comparar. Los proyectos guardan hasta ocho looks importados. Para eliminar uno, quítalo primero de los clips que lo usan. Codex dispone de `color_lut_list`, `color_lut_import`, `color_lut_apply` y `color_lut_delete`. La importación por MCP usa las carpetas autorizadas para medios.
 
 En **Máscara**, elige **Bézier animable** y abre el editor. Selecciona un punto para crear o arrastrar sus tangentes. Añade claves en distintos tiempos y ajusta su contorno, suavizado e interpolación. Dividir o quitar puntos modifica la topología de todas las claves. Codex puede usar `maskBezier` y `maskKeyframes` mediante `clip_settings`. La exportación genera las máscaras animadas localmente.
 

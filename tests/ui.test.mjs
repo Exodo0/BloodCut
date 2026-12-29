@@ -312,6 +312,14 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:240000,skip:
       await waitFor(()=>evaluate("document.getElementById('status').textContent==='Proyecto abierto' && document.querySelectorAll('#tracks .clip').length===1"));
       await evaluate("delete window.confirm;true");
       await evaluate("document.querySelector('#tracks .clip').click();true");
+      await evaluate("document.getElementById('color-lut-open').click();document.getElementById('color-lut-select').value='builtin-amber';document.getElementById('color-lut-select').dispatchEvent(new Event('change'));document.getElementById('color-lut-strength').value='50';document.getElementById('color-lut-strength').dispatchEvent(new Event('input'));true");
+      assert.equal(await evaluate("document.getElementById('color-lut-dialog').open && document.getElementById('color-lut-value').textContent==='50%'"),true);
+      await evaluate("document.getElementById('color-lut-save').click();true");
+      await waitFor(()=>evaluate("!document.getElementById('color-lut-dialog').open"));
+      await evaluate("document.getElementById('color-lut-open').click();true");
+      assert.equal(await evaluate("document.getElementById('color-lut-select').value==='builtin-amber'"),true);
+      await evaluate("document.getElementById('color-lut-select').value='';document.getElementById('color-lut-select').dispatchEvent(new Event('change'));document.getElementById('color-lut-save').click();true");
+      await waitFor(()=>evaluate("!document.getElementById('color-lut-dialog').open"));
       await evaluate("document.getElementById('speed-ramp-open').click();document.getElementById('speed-ramp-preset').value='rise';document.getElementById('speed-ramp-preset').dispatchEvent(new Event('change'));true");
       assert.equal(await evaluate("document.getElementById('speed-ramp-dialog').open && document.querySelectorAll('#speed-ramp-graph .ramp-point').length===2"),true);
       await evaluate("document.getElementById('speed-ramp-add').click();document.getElementById('speed-ramp-rate').value='125';document.getElementById('speed-ramp-rate').dispatchEvent(new Event('change'));document.getElementById('speed-ramp-save').click();true");

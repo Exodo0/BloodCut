@@ -234,6 +234,7 @@
           <label>Contraste (%)<input id="color-contrast" type="number" min="0" max="200" value="100" required></label>
           <label>Saturación (%)<input id="color-saturation" type="number" min="0" max="200" value="100" required></label>
           <button type="button" id="color-curves-open">Editar curvas de color</button>
+          <button type="button" id="color-lut-open">Biblioteca de looks</button>
           <button type="button" id="hsl-open">Color selectivo HSL</button>
         </details>
         <label>Fundido de entrada (s)<input id="fade-in" type="number" min="0" step=".001" required></label>
@@ -912,6 +913,18 @@
   </ol>
   <p class="muted">Puedes volver a esta guía desde la barra superior. Codex también puede controlar el editor mediante MCP.</p>
   <div class="dialog-actions"><button id="welcome-close" type="button">Empezar a editar</button><button id="welcome-import" type="button" class="primary">Importar medios</button></div>
+</dialog>
+<dialog id="color-lut-dialog" aria-labelledby="color-lut-heading">
+  <h2 id="color-lut-heading" class="panel-title">Biblioteca de looks</h2>
+  <p class="muted">Aplica una transformación de color al clip. Los looks importados se guardan con el proyecto.</p>
+  <label>Look<select id="color-lut-select"></select></label>
+  <label>Intensidad <output id="color-lut-value">100%</output><input id="color-lut-strength" type="range" min="0" max="100" value="100"></label>
+  <div class="color-lut-preview"><canvas id="color-lut-preview" width="480" height="270"></canvas></div>
+  <label class="check-label"><input id="color-lut-original" type="checkbox"> Ver origen sin look</label>
+  <input id="color-lut-file" type="file" accept=".cube" hidden>
+  <div class="dialog-actions"><button id="color-lut-import" type="button">Importar .cube</button><button id="color-lut-delete" type="button">Eliminar look</button></div>
+  <p id="color-lut-status" class="muted" role="status"></p>
+  <div class="dialog-actions"><button id="color-lut-close" type="button">Cancelar</button><button id="color-lut-save" type="button" class="primary">Aplicar look</button></div>
 </dialog>
 </body>
 </html>
