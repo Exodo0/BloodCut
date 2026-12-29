@@ -493,3 +493,25 @@ test('Gráficos originales reutilizables y exportación MOV transparente', {time
     assert.ok(center[0]>120&&corner[0]<40,'El gráfico debe conservar su transparencia sobre el fondo');
   }finally{await cleanup(s,dir);}
 });
+
+test('Selección de grupo y bloqueo de pistas son atómicos y reversibles', {timeout:30000,skip:!fsSync.existsSync(engine)}, async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-group-'));let s;
+  try {
+    s=await startServer(dir);
+    const cmd=async c=>{const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
+    const first=await cmd({type:'addSticker',stickerId:'arrow',startMs:1000,durationMs:500});
+    const second=await cmd({type:'addSticker',stickerId:'check',startMs:2000,durationMs:500});
+    const ids=second.clips.map(c=>c.id),track=first.clips[0].trackId;
+    const moved=await cmd({type:'moveGroup',clipIds:ids,anchorId:ids[0],trackId:track,startMs:1500});
+    assert.deepEqual(moved.clips.map(c=>c.startMs),[1500,2500]);
+    await cmd({type:'setTrack',trackId:track,muted:false,hidden:false,locked:true});
+    assert.equal((await request(s,'/api/command',{type:'delete',clipId:ids[0]})).status,400);
+    assert.equal((await request(s,'/api/command',{type:'deleteGroup',clipIds:ids})).status,400);
+    assert.equal((await request(s,'/api/command',{type:'moveGroup',clipIds:ids,anchorId:ids[0],trackId:track,startMs:0})).status,400);
+    await cmd({type:'setTrack',trackId:track,muted:false,hidden:false,locked:false});
+    assert.equal((await cmd({type:'deleteGroup',clipIds:ids})).clips.length,0);
+    assert.equal((await cmd({type:'undo'})).clips.length,2);
+    assert.equal((await request(s,'/api/command',{type:'moveGroup',clipIds:ids,anchorId:ids[0],trackId:track,startMs:0})).status,200);
+    assert.equal((await request(s,'/api/command',{type:'moveGroup',clipIds:ids,anchorId:ids[1],trackId:track,startMs:0})).status,400);
+  }finally{await cleanup(s,dir);}
+});

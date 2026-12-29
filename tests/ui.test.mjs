@@ -70,6 +70,10 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:30000,skip:!
       await waitFor(()=>evaluate("document.querySelector('#marker-list').textContent.includes('Corte')"));
       await evaluate("document.querySelector('#sticker-list button').click();true");
       await waitFor(()=>evaluate("document.querySelectorAll('#tracks .clip').length === 2 && document.querySelector('#tracks').textContent.includes('Gráficos')"));
+      await evaluate("document.getElementById('select-all').click();true");
+      await waitFor(()=>evaluate("document.querySelectorAll('#tracks .clip.selected').length === 2 && document.getElementById('selection-count').textContent.includes('2')"));
+      await evaluate("document.querySelector('#tracks button[title=\"Bloquear pista\"]').click();true");
+      await waitFor(()=>evaluate("document.querySelector('#tracks button[title=\"Desbloquear pista\"]') !== null"));
       await evaluate("document.getElementById('record-voice').click();true");
       await waitFor(()=>evaluate("document.getElementById('record-voice').textContent.includes('Detener')"));
       await sleep(1200);

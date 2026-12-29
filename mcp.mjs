@@ -38,6 +38,8 @@ const tools=[
   ['sticker_add','Añadir un gráfico original a la línea de tiempo',schema({stickerId:str,startMs:num,durationMs:num,scale:{type:'number',minimum:.1,maximum:4},x:{type:'number',minimum:-2,maximum:2},y:{type:'number',minimum:-2,maximum:2},...rev},['stickerId','startMs'])],
   ['clip_split','Dividir un clip en una posición de la línea de tiempo en ms',schema({clipId:str,atMs:num,newId:str,...rev},['clipId','atMs'])],
   ['clip_move','Mover un clip a una pista y posición en ms',schema({clipId:str,trackId:str,startMs:num,...rev},['clipId','trackId','startMs'])],
+  ['clip_group_move','Mover clips juntos conservando sus distancias',schema({clipIds:{type:'array',items:str,minItems:1,maxItems:200},anchorId:str,trackId:str,startMs:num,...rev},['clipIds','anchorId','trackId','startMs'])],
+  ['clip_group_delete','Eliminar juntos varios clips',schema({clipIds:{type:'array',items:str,minItems:1,maxItems:200},...rev},['clipIds'])],
   ['clip_trim','Cambiar los límites de origen y, opcionalmente, la posición en ms',schema({clipId:str,inMs:num,outMs:num,startMs:num,...rev},['clipId','inMs','outMs'])],
   ['clip_delete','Eliminar un clip del proyecto',schema({clipId:str,...rev},['clipId'])],
   ['clip_ripple_delete','Eliminar un clip y cerrar el hueco en su pista',schema({clipId:str,...rev},['clipId'])],
@@ -86,7 +88,7 @@ const tools=[
   ['marker_add','Añadir un marcador a la línea de tiempo',schema({timeMs:num,label:str,...rev},['timeMs','label'])],
   ['marker_update','Editar un marcador',schema({id:str,timeMs:num,label:str,...rev},['id','timeMs','label'])],
   ['marker_delete','Eliminar un marcador',schema({id:str,...rev},['id'])],
-  ['track_set','Silenciar u ocultar una pista',schema({trackId:str,muted:{type:'boolean'},hidden:{type:'boolean'},...rev},['trackId','muted','hidden'])],
+  ['track_set','Silenciar, ocultar o bloquear una pista',schema({trackId:str,muted:{type:'boolean'},hidden:{type:'boolean'},locked:{type:'boolean'},...rev},['trackId','muted','hidden'])],
   ['caption_import_srt','Importar subtítulos SRT',schema({text:str,...rev},['text'])],
   ['title_add','Añadir un título de texto al lienzo',schema({...titleFields,...titleMotionFields,...rev},Object.keys(titleFields))],
   ['title_update','Editar un título de texto',schema({id:str,...titleFields,...titleMotionFields,...rev},['id',...Object.keys(titleFields)])],
@@ -126,7 +128,7 @@ async function call(name,a={}) {
   if(name==='clip_reframe')return api('/api/reframe','POST',a);
   if(name==='export_status')return api('/api/jobs/'+encodeURIComponent(a.id));
   if(name==='export_cancel')return api('/api/cancel/'+encodeURIComponent(a.id),'POST');
-  const map={sticker_add:'addSticker',clip_split:'split',clip_move:'move',clip_trim:'trim',clip_delete:'delete',clip_ripple_delete:'rippleDelete',clip_transform:'setTransform',clip_volume_keyframes:'setVolumeKeyframes',clip_settings:'setClipSettings',clip_duplicate:'duplicate',clip_freeze:'freeze',reverse_clear:'clearReverse',stabilization_clear:'clearStabilization',ducking_clear:'clearDucking',reframe_clear:'clearReframe',transition_dissolve:'crossfade',canvas_set:'setCanvas',track_set:'setTrack',marker_add:'marker',marker_update:'updateMarker',marker_delete:'deleteMarker',caption_add:'caption',caption_update:'updateCaption',caption_delete:'deleteCaption',caption_import_srt:'importSrt',title_add:'title',title_update:'updateTitle',title_delete:'deleteTitle',track_add:'addTrack',project_undo:'undo',project_redo:'redo'};
+  const map={sticker_add:'addSticker',clip_split:'split',clip_move:'move',clip_group_move:'moveGroup',clip_group_delete:'deleteGroup',clip_trim:'trim',clip_delete:'delete',clip_ripple_delete:'rippleDelete',clip_transform:'setTransform',clip_volume_keyframes:'setVolumeKeyframes',clip_settings:'setClipSettings',clip_duplicate:'duplicate',clip_freeze:'freeze',reverse_clear:'clearReverse',stabilization_clear:'clearStabilization',ducking_clear:'clearDucking',reframe_clear:'clearReframe',transition_dissolve:'crossfade',canvas_set:'setCanvas',track_set:'setTrack',marker_add:'marker',marker_update:'updateMarker',marker_delete:'deleteMarker',caption_add:'caption',caption_update:'updateCaption',caption_delete:'deleteCaption',caption_import_srt:'importSrt',title_add:'title',title_update:'updateTitle',title_delete:'deleteTitle',track_add:'addTrack',project_undo:'undo',project_redo:'redo'};
   if(name==='clip_add'){const {randomUUID}=await import('node:crypto');const {expectedRevision,...clip}=a;return api('/api/command','POST',{type:'addClip',clip:{id:randomUUID(),...clip},expectedRevision});}
   const {randomUUID}=await import('node:crypto');
   return api('/api/command','POST',{type:map[name],...a,...(name==='clip_split'||name==='clip_duplicate'?{newId:a.newId||randomUUID()}: {})});
@@ -137,7 +139,7 @@ async function dispatch(m) {
   if(m.method==='tools/list')return {tools:tools.map(([name,description,inputSchema])=>({
     name,description,inputSchema,
     annotations:{readOnlyHint:['project_inspect','export_status','sticker_list'].includes(name),
-      destructiveHint:['clip_delete','clip_ripple_delete','caption_delete','title_delete','project_undo','export_cancel'].includes(name),
+      destructiveHint:['clip_delete','clip_group_delete','clip_ripple_delete','caption_delete','title_delete','project_undo','export_cancel'].includes(name),
       openWorldHint:false}
   }))};
   if(m.method==='tools/call'){try{const result=await call(m.params?.name,m.params?.arguments);return {content:[{type:'text',text:JSON.stringify(result)}]};}catch(e){return {isError:true,content:[{type:'text',text:e.message}]};}}

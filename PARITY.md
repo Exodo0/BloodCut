@@ -2,11 +2,11 @@
 
 BloodCut busca cubrir la edición cotidiana de video corto con una interfaz y gráficos propios. La versión 0.3 no ofrece paridad completa con CapCut. La revisión toma como referencia las funciones descritas en las guías oficiales de [CapCut para PC](https://www.capcut.com/resource/how-to-use-capcut-on-pc) y del [editor de escritorio](https://www.capcut.com/tools/desktop-video-editor). Las funciones de CapCut pueden variar por plataforma y región.
 
-## Disponible en 0.3
+## Disponible en 0.4
 
 | Área | Alcance |
 | --- | --- |
-| Montaje | Pistas de video y audio, recorte, división, movimiento, duplicación, cierre de huecos, marcadores, historial y ajuste a bordes. |
+| Montaje | Pistas de video y audio, selección y movimiento de grupos, bloqueo de pistas, recorte, división, duplicación, cierre de huecos, marcadores, historial y ajuste a bordes. |
 | Composición | Escala y posición animadas, interpolación suave, rotación, espejo, recorte, máscaras de dos formas, suavizado y clave verde o azul. |
 | Tiempo | Velocidad fija y curvas, inversión de video y audio, congelación y transiciones de disolución o barrido. |
 | Imagen | Brillo, contraste, saturación, estilos básicos, estabilización local y reencuadre por movimiento. |
@@ -16,7 +16,7 @@ BloodCut busca cubrir la edición cotidiana de video corto con una interfaz y gr
 
 ## Fases siguientes
 
-1. **Pulir el montaje.** Añadir selección múltiple, edición en grupo, bloqueo de pistas, deslizamiento de contenido y navegación con atajos configurables. Validar con proyectos largos y pruebas de deshacer y rehacer.
+1. **Pulir el montaje.** Añadir deslizamiento de contenido, edición de tres puntos y navegación con atajos configurables. Validar con proyectos largos y pruebas de deshacer y rehacer.
 2. **Composición avanzada.** Añadir máscaras de polígonos y curvas editables, más transiciones propias, mezclas y controles de color por canales. Verificar la correspondencia entre visor y exportación con imágenes de referencia.
 3. **Seguimiento y rendimiento.** Incorporar seguimiento de sujetos con corrección manual, proxies y caché de reproducción. Medir tiempos y fluidez con material 1080p y 4K antes de elegir aceleración por hardware.
 4. **Herramientas opcionales.** Incorporar transcripción local con revisión de subtítulos cuando se retome esa función. Evaluar eliminación de fondo y herramientas de IA con modelos y licencias compatibles con la distribución.

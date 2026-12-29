@@ -82,7 +82,14 @@ function sliceVolume(c,from,to,key='volumeKeyframes') {
 }
 let queue=Promise.resolve();
 const serial = fn => { const next=queue.then(fn); queue=next.catch(()=>{}); return next; };
-async function save(next, remember=true) {
+async function save(next, remember=true, replaceProject=false) {
+  if(!replaceProject) {
+    for(const track of project.tracks.filter(t=>t.locked)) {
+      const before=project.clips.filter(c=>c.trackId===track.id);
+      const after=next.clips.filter(c=>c.trackId===track.id);
+      if(JSON.stringify(before)!==JSON.stringify(after))throw Error('La pista está bloqueada: '+track.name);
+    }
+  }
   const temp=projectFile+'.tmp';
   await fsp.writeFile(temp,JSON.stringify(next,null,2)); await fsp.rename(temp,projectFile);
   if(remember) {history.push(project); if(history.length>100) history.shift(); future.length=0;}
@@ -102,8 +109,8 @@ async function command(c) {
   return serial(async()=>{
     if(!c || typeof c.type!=='string') throw Error('Comando inválido');
     if(c.expectedRevision!=null && c.expectedRevision!==project.revision) throw Error('Conflicto de revisión. Recarga el proyecto.');
-    if(c.type==='undo') {if(!history.length) throw Error('No hay cambios para deshacer'); const prev=history.pop(); future.push(project); return save({...prev,revision:project.revision+1},false);}
-    if(c.type==='redo') {if(!future.length) throw Error('No hay cambios para rehacer'); const next=future.pop(); history.push(project); return save({...next,revision:project.revision+1},false);}
+    if(c.type==='undo') {if(!history.length) throw Error('No hay cambios para deshacer'); const prev=history.pop(); future.push(project); return save({...prev,revision:project.revision+1},false,true);}
+    if(c.type==='redo') {if(!future.length) throw Error('No hay cambios para rehacer'); const next=future.pop(); history.push(project); return save({...next,revision:project.revision+1},false,true);}
     if(c.type==='setCanvas') {
       if(!Object.hasOwn(canvases,c.canvas))throw Error('Formato inválido');
       return save({...project,canvas:c.canvas,revision:project.revision+1});
@@ -117,7 +124,7 @@ async function command(c) {
       return save({...project,revision:project.revision+1,markers:(c.type==='marker'?[...markers,m]:markers.map(x=>x.id===m.id?m:x)).sort((a,b)=>a.timeMs-b.timeMs)});
     }
     if(c.type==='deleteMarker')return save({...project,revision:project.revision+1,markers:(project.markers||[]).filter(m=>m.id!==c.id)});
-    if(c.type==='newProject') return save({...initial(),revision:project.revision+1});
+    if(c.type==='newProject') return save({...initial(),revision:project.revision+1},true,true);
     if(c.type==='addSticker') {
       const sticker=stickers.find(s=>s.id===c.stickerId),startMs=c.startMs??0,len=c.durationMs??3000;
       const scale=c.scale??.3,x=c.x??0,y=c.y??0;
@@ -157,7 +164,7 @@ async function command(c) {
         (p.titles!=null&&(!Array.isArray(p.titles)||p.titles.some(t=>typeof t.id!=='string'||!validTitle(t))))||
         (p.markers!=null&&(!Array.isArray(p.markers)||p.markers.some(m=>!m||typeof m.id!=='string'||!Number.isSafeInteger(m.timeMs)||m.timeMs<0||typeof m.label!=='string'||m.label.length>80)))||
         p.captions.some(x=>!x||typeof x.text!=='string'||!Number.isSafeInteger(x.startMs)||!Number.isSafeInteger(x.endMs)||x.startMs<0||x.endMs<=x.startMs))throw Error('Estructura de proyecto inválida');
-      return save({...p,media,revision:project.revision+1});
+      return save({...p,media,revision:project.revision+1},true,true);
     }
     if(c.type==='addTrack') {
       if(!['video','audio'].includes(c.kind)) throw Error('Tipo de pista inválido');
@@ -166,8 +173,25 @@ async function command(c) {
     }
     if(c.type==='setTrack') {
       const track=project.tracks.find(t=>t.id===c.trackId);
-      if(!track||typeof c.muted!=='boolean'||typeof c.hidden!=='boolean')throw Error('Pista inválida');
-      return save({...project,revision:project.revision+1,tracks:project.tracks.map(t=>t.id===track.id?{...t,muted:c.muted,hidden:c.hidden}:t)});
+      if(!track||typeof c.muted!=='boolean'||typeof c.hidden!=='boolean'||(c.locked!=null&&typeof c.locked!=='boolean'))throw Error('Pista inválida');
+      return save({...project,revision:project.revision+1,tracks:project.tracks.map(t=>t.id===track.id?{...t,muted:c.muted,hidden:c.hidden,...(c.locked!=null?{locked:c.locked}:{})}:t)});
+    }
+    if(c.type==='moveGroup'||c.type==='deleteGroup') {
+      if(!Array.isArray(c.clipIds)||!c.clipIds.length||c.clipIds.length>200||new Set(c.clipIds).size!==c.clipIds.length)throw Error('Selección inválida');
+      const group=c.clipIds.map(id=>project.clips.find(x=>x.id===id));
+      if(group.some(x=>!x||project.tracks.find(t=>t.id===x.trackId)?.locked))throw Error('Selección inexistente o pista bloqueada');
+      let targets=[];
+      if(c.type==='moveGroup') {
+        const anchor=group.find(x=>x.id===c.anchorId),from=project.tracks.findIndex(t=>t.id===anchor?.trackId),to=project.tracks.findIndex(t=>t.id===c.trackId);
+        if(!anchor||from<0||to<0||!Number.isSafeInteger(c.startMs))throw Error('Movimiento inválido');
+        const delta=c.startMs-anchor.startMs;
+        targets=group.map(x=>({clipId:x.id,startMs:x.startMs+delta,trackId:project.tracks[project.tracks.findIndex(t=>t.id===x.trackId)+to-from]?.id}));
+        if(targets.some((x,i)=>x.startMs<0||!Number.isSafeInteger(x.startMs)||!x.trackId||project.tracks.find(t=>t.id===x.trackId)?.locked||
+          project.tracks.find(t=>t.id===x.trackId)?.kind!==project.tracks.find(t=>t.id===group[i].trackId)?.kind))throw Error('Movimiento fuera de pistas compatibles');
+      }
+      let next=project;
+      for(const op of c.type==='moveGroup'?targets:group.map(x=>({clipId:x.id})))next=await runEngine({type:c.type==='moveGroup'?'move':'delete',...op},next);
+      return save({...next,revision:project.revision+1});
     }
     if(c.type==='clearStabilization') {
       if(!project.clips.some(x=>x.id===c.clipId))throw Error('Clip no encontrado');

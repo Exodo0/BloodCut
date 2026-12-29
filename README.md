@@ -1,11 +1,11 @@
 # BloodCut
 
-Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.3 incorpora edición multicapa y lienzos verticales, horizontales y cuadrados.
+Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.4 incorpora edición multicapa y lienzos verticales, horizontales y cuadrados.
 
 ## Funciones
 
 - Importar video, audio e imágenes PNG, JPEG y WebP. La biblioteca genera miniaturas y la línea de tiempo muestra formas de onda.
-- Mover, recortar, dividir, duplicar y eliminar clips. Cerrar huecos en una pista, ajustar a bordes, ampliar la línea de tiempo y deshacer o rehacer cambios.
+- Mover, recortar, dividir, duplicar y eliminar clips. Seleccionar y mover o eliminar grupos, bloquear pistas, cerrar huecos, ajustar a bordes, ampliar la línea de tiempo y deshacer o rehacer cambios.
 - Combinar pistas de video y audio, silenciar u ocultar pistas y aplicar disoluciones o barridos entre clips consecutivos. La transición desplaza los clips posteriores de esa pista.
 - Ajustar velocidad fija o mediante curvas, volumen, fundidos, color, ajuste al lienzo y clave de color verde o azul. Animar escala, posición y volumen con fotogramas clave.
 - Usar interpolación lineal o suave, rotar, reflejar y posicionar el recorte. Crear máscaras rectangulares o elípticas con suavizado y ajustar brillo, contraste y saturación.
@@ -26,6 +26,8 @@ Importa medios y añádelos a la línea de tiempo con el botón de cada elemento
 La curva de velocidad define puntos sobre la duración del archivo de origen. El video usa la curva continua y el audio se procesa por tramos con conservación de tono. La estabilización procesa el archivo de origen completo y reutiliza el resultado por intensidad. Los gráficos se añaden a una pista propia y se pueden transformar como cualquier imagen. La grabación de voz requiere permiso de micrófono del sistema y del navegador integrado.
 
 Los atajos principales son Espacio para reproducir, S para dividir, Supr para eliminar, Ctrl+D para duplicar y Ctrl+Z / Ctrl+Mayús+Z para deshacer o rehacer. El visor y la exportación usan filtros equivalentes, aunque la clave de color y el texto pueden presentar pequeñas diferencias de renderizado.
+
+Usa Ctrl o Mayús al pulsar un clip para añadirlo o quitarlo de la selección. Ctrl+A selecciona los clips de pistas desbloqueadas y Escape limpia la selección. Arrastra un clip seleccionado para mover el grupo conservando las distancias. El desplazamiento entre pistas requiere tipos compatibles.
 
 ## Requisitos
 

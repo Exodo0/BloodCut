@@ -14,6 +14,13 @@ const el = (tag, cls, text) => {
   return node;
 };
 let token = '', project = null, selected = null, position = 0, playing = false;
+const selection=new Set();
+function selectOnly(id) {selected=id;selection.clear();if(id)selection.add(id);}
+function selectClip(id,extend=false) {
+  if(!extend){selectOnly(id);return;}
+  if(selection.has(id)){selection.delete(id);if(selected===id)selected=[...selection].at(-1)||null;}
+  else {selection.add(id);selected=id;}
+}
 let lastTick = 0, frame = 0, job = null, poll = null;
 let editingCaption = null;
 let editingTitle = null, titleSignature = '';
@@ -99,7 +106,7 @@ function renderStickers() {
     button.onclick=async()=>{
       const startMs=Math.round(position);
       if(await command('addSticker',{stickerId:sticker.id,startMs,durationMs:3000})) {
-        selected=project.clips.at(-1).id;position=startMs;render();
+        selectOnly(project.clips.at(-1).id);position=startMs;render();
       }
     };
     list.append(button);
@@ -145,7 +152,7 @@ async function addMedia(id, trackId, startMs) {
     throw Error('El medio no es compatible con esta pista');
   const end = Math.max(0, ...project.clips.filter(c => c.trackId === track.id).map(c => c.startMs + duration(c)));
   const clip = {id:uid(), mediaId:id, trackId:track.id, startMs:startMs == null ? end : startMs, inMs:0, outMs:m.hasImage?5000:m.durationMs};
-  if (await command('addClip',{clip})) { selected = clip.id; position = clip.startMs; render(); }
+  if (await command('addClip',{clip})) { selectOnly(clip.id); position = clip.startMs; render(); }
 }
 function renderTracks() {
   const container = $('tracks'); container.replaceChildren();
@@ -172,7 +179,10 @@ function renderTracks() {
     hide.title=t.hidden?'Mostrar pista':'Ocultar pista';
     hide.setAttribute('aria-pressed',String(!!t.hidden));
     hide.onclick=()=>command('setTrack',{trackId:t.id,muted:!!t.muted,hidden:!t.hidden});
-    controls.append(mute,hide);label.append(el('span','',t.name),controls);
+    const lock=el('button','track-toggle',t.locked?'▣':'□');
+    lock.title=t.locked?'Desbloquear pista':'Bloquear pista';lock.setAttribute('aria-pressed',String(!!t.locked));
+    lock.onclick=()=>command('setTrack',{trackId:t.id,muted:!!t.muted,hidden:!!t.hidden,locked:!t.locked});
+    controls.append(mute,hide,lock);label.append(el('span','',t.name),controls);
     const head = el('div','playhead'); head.style.setProperty('--playhead',position / scale * 100 + '%'); lane.append(head);
     lane.addEventListener('click', e => {
       if (e.target !== lane) return;
@@ -187,10 +197,14 @@ function renderTracks() {
       const offset=Number(e.dataTransfer.getData('application/bloodcut-offset')||0);
       const at=snapTime(raw-offset,cid,e.altKey);
       if (mid) addMedia(mid,t.id,at).catch(fail);
-      else if (cid) command('move',{clipId:cid,trackId:t.id,startMs:at});
+      else if (cid) {
+        const ids=JSON.parse(e.dataTransfer.getData('application/bloodcut-group')||'[]');
+        if(ids.length>1)command('moveGroup',{clipIds:ids,anchorId:cid,trackId:t.id,startMs:at});
+        else command('move',{clipId:cid,trackId:t.id,startMs:at});
+      }
     });
     for (const c of project.clips.filter(c => c.trackId === t.id)) {
-      const clip = el('div','clip' + (c.id === selected ? ' selected' : ''));
+      const clip = el('div','clip' + (selection.has(c.id) ? ' selected' : ''));
       const medium=media(c.mediaId);
       if(medium?.hasAudio) {
         const canvas=el('canvas','clip-wave');canvas.width=512;canvas.height=30;clip.append(canvas);
@@ -207,17 +221,18 @@ function renderTracks() {
         });
       }
       clip.append(el('span','clip-name',medium?.name||'Clip'));
-      clip.append(trimHandle(clip,c,lane,scale,'left'),trimHandle(clip,c,lane,scale,'right'));
+      if(!t.locked)clip.append(trimHandle(clip,c,lane,scale,'left'),trimHandle(clip,c,lane,scale,'right'));
       clip.style.setProperty('--clip-start',c.startMs / scale * 100 + '%');
       clip.style.setProperty('--clip-width',duration(c) / scale * 100 + '%');
       if(c.speedCurve)clip.title='Curva de velocidad';
       else if(speed(c)!==1)clip.title='Velocidad '+(c.speedPct||100)+'%';
-      clip.draggable = true; clip.tabIndex = 0; clip.setAttribute('role','button');
+      clip.draggable = !t.locked; clip.tabIndex = 0; clip.setAttribute('role','button');clip.setAttribute('aria-pressed',String(selection.has(c.id)));
       clip.addEventListener('dragstart', e => {
         e.dataTransfer.setData('application/bloodcut-clip',c.id);
+        e.dataTransfer.setData('application/bloodcut-group',JSON.stringify(selection.has(c.id)?[...selection]:[c.id]));
         e.dataTransfer.setData('application/bloodcut-offset',String(Math.round((e.clientX-clip.getBoundingClientRect().left)/lane.clientWidth*scale)));
       });
-      const select = e => { e.stopPropagation(); selected = c.id; seek(c.startMs); render(); };
+      const select = e => { e.stopPropagation(); selectClip(c.id,e.ctrlKey||e.metaKey||e.shiftKey); seek(c.startMs); render(); };
       clip.addEventListener('click',select);
       clip.addEventListener('keydown',e => {if (e.key === 'Enter') select(e);});
       lane.append(clip);
@@ -494,6 +509,9 @@ function tick(now) {
 }
 function render() {
   if (!project) return;
+  for(const id of selection)if(!project.clips.some(c=>c.id===id))selection.delete(id);
+  if(!selected||!selection.has(selected))selected=[...selection].at(-1)||null;
+  $('selection-count').textContent=selection.size>1?selection.size+' clips seleccionados':'';
   const canvas=canvases[project.canvas]||canvases.vertical;
   $('canvas-select').value=project.canvas||'vertical';
   document.querySelector('.preview-frame').style.aspectRatio=canvas.width+' / '+canvas.height;
@@ -583,10 +601,15 @@ $('save-project').onclick = () => {
   const a=el('a');a.href=url;a.download='BloodCut.bloodcut';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 };
 $('split').onclick = () => {const c=project.clips.find(c => c.id===selected); if (!c) return;
-  if (position<=c.startMs || position>=c.startMs+c.outMs-c.inMs) return status('Coloca el cursor dentro del clip seleccionado.');
+  if (position<=c.startMs || position>=c.startMs+duration(c)) return status('Coloca el cursor dentro del clip seleccionado.');
   command('split',{clipId:c.id,atMs:Math.round(position),newId:uid()});
 };
-$('delete').onclick = () => selected && command('delete',{clipId:selected});
+$('delete').onclick = () => selection.size>1?command('deleteGroup',{clipIds:[...selection]}):selected&&command('delete',{clipId:selected});
+$('select-all').onclick=()=>{
+  selection.clear();
+  for(const c of project.clips)if(!project.tracks.find(t=>t.id===c.trackId)?.locked)selection.add(c.id);
+  selected=[...selection].at(-1)||null;render();
+};
 $('ripple-delete').onclick = () => selected && command('rippleDelete',{clipId:selected});
 $('marker-add').onclick=()=>{$('marker-reset').click();$('marker-details').open=true;$('marker-time').value=seconds(Math.round(position));$('marker-label').focus();};
 $('marker-form').onsubmit=async e=>{
@@ -600,7 +623,7 @@ $('timeline-zoom').oninput = e => {
 $('duplicate').onclick = async () => {
   if(!selected)return;
   const newId=uid();
-  if(await command('duplicate',{clipId:selected,newId})){selected=newId;render();}
+  if(await command('duplicate',{clipId:selected,newId})){selectOnly(newId);render();}
 };
 $('effects-form').onsubmit = async e => {
   e.preventDefault();if(!selected)return;
@@ -766,6 +789,8 @@ document.addEventListener('keydown',e => {
   if (['INPUT','TEXTAREA','SELECT','BUTTON'].includes(e.target.tagName)) return;
   if (e.code==='Space') {e.preventDefault();$('play').click();}
   if (e.key==='Delete') $('delete').click();
+  if ((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='a') {e.preventDefault();$('select-all').click();}
+  if (e.key==='Escape') {selectOnly(null);render();}
   if (e.key.toLowerCase()==='s' && !e.ctrlKey && !e.metaKey) $('split').click();
   if (e.key.toLowerCase()==='m' && !e.ctrlKey && !e.metaKey) $('marker-add').click();
   if ((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==='z') {e.preventDefault();$(e.shiftKey?'redo':'undo').click();}
