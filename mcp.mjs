@@ -73,7 +73,12 @@ async function call(name,a={}) {
 async function dispatch(m) {
   if(m.method==='initialize')return {protocolVersion:['2025-11-25','2025-06-18','2024-11-05'].includes(m.params?.protocolVersion)?m.params.protocolVersion:'2025-06-18',capabilities:{tools:{}},serverInfo:{name:'BloodCut',version:'0.1.0'}};
   if(m.method==='ping')return {};
-  if(m.method==='tools/list')return {tools:tools.map(([name,description,inputSchema])=>({name,description,inputSchema}))};
+  if(m.method==='tools/list')return {tools:tools.map(([name,description,inputSchema])=>({
+    name,description,inputSchema,
+    annotations:{readOnlyHint:['project_inspect','export_status'].includes(name),
+      destructiveHint:['clip_delete','caption_delete','project_undo','export_cancel'].includes(name),
+      openWorldHint:false}
+  }))};
   if(m.method==='tools/call'){try{const result=await call(m.params?.name,m.params?.arguments);return {content:[{type:'text',text:JSON.stringify(result)}]};}catch(e){return {isError:true,content:[{type:'text',text:e.message}]};}}
   throw Object.assign(Error('Método desconocido'),{rpcCode:-32601});
 }

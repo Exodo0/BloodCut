@@ -34,6 +34,8 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     assert.equal(init.result.serverInfo.name,'BloodCut');
     mcp.stdin.write(JSON.stringify({jsonrpc:'2.0',method:'notifications/initialized'})+'\n');
     const list=await rpc('tools/list');assert.ok(list.result.tools.some(t=>t.name==='clip_split'));
+    assert.equal(list.result.tools.find(t=>t.name==='project_inspect').annotations.readOnlyHint,true);
+    assert.equal(list.result.tools.find(t=>t.name==='clip_delete').annotations.destructiveHint,true);
     const added=await rpc('tools/call',{name:'caption_add',arguments:{startMs:0,endMs:1000,text:'Hola MCP'}});
     assert.ok(!added.result.isError,JSON.stringify(added));
     const state=await (await fetch('http://127.0.0.1:'+p+'/api/state',{headers:{'x-bloodcut-token':token}})).json();
