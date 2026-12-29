@@ -66,6 +66,10 @@
         <label>Posición en pista (s)<input id="start-ms" type="number" min="0" step=".001" required></label>
         <button type="submit">Aplicar cambios</button>
       </form>
+      <form id="slip-form" class="inspector-fields" hidden>
+        <label>Desplazar origen (s)<input id="slip-offset" type="number" step=".001" value="0" required></label>
+        <button type="submit">Deslizar contenido</button>
+      </form>
       <form id="transform-form" class="inspector-fields" hidden style="margin-top:12px">
         <h3 class="panel-title">Fotograma clave</h3>
         <label>Tiempo en clip (s)<input id="key-time" type="number" min="0" step=".001" value="0" required></label>
@@ -103,6 +107,7 @@
           <option value="vivid">Vívido</option><option value="bright">Luminoso</option><option value="soft">Suave</option>
         </select></label>
         <label>Ajuste al lienzo<select id="clip-fit"><option value="contain">Mostrar completo</option><option value="cover">Rellenar y recortar</option></select></label>
+        <label>Modo de mezcla<select id="blend-mode"></select></label>
         <details class="effect-group">
           <summary>Posición del recorte</summary>
           <label>Horizontal (%)<input id="crop-x" type="number" min="0" max="100" value="50" required></label>
@@ -119,6 +124,7 @@
           <label>Brillo<input id="color-brightness" type="number" min="-100" max="100" value="0" required></label>
           <label>Contraste (%)<input id="color-contrast" type="number" min="0" max="200" value="100" required></label>
           <label>Saturación (%)<input id="color-saturation" type="number" min="0" max="200" value="100" required></label>
+          <button type="button" id="color-curves-open">Editar curvas de color</button>
         </details>
         <label>Fundido de entrada (s)<input id="fade-in" type="number" min="0" step=".001" required></label>
         <label>Fundido de salida (s)<input id="fade-out" type="number" min="0" step=".001" required></label>
@@ -128,11 +134,14 @@
         <label>Mezcla (%)<input id="key-blend" type="number" min="0" max="100" value="10" required></label>
         <details class="effect-group">
           <summary>Máscara</summary>
-          <label>Forma<select id="mask-type"><option value="none">Ninguna</option><option value="rectangle">Rectángulo</option><option value="ellipse">Elipse</option></select></label>
+          <label>Forma<select id="mask-type"><option value="none">Ninguna</option><option value="rectangle">Rectángulo</option><option value="ellipse">Elipse</option><option value="polygon">Polígono</option></select></label>
+          <button type="button" id="polygon-open" hidden>Editar puntos del polígono</button>
+          <div id="mask-bounds" class="mask-bounds">
           <label>Centro X (%)<input id="mask-x" type="number" min="0" max="100" value="50" required></label>
           <label>Centro Y (%)<input id="mask-y" type="number" min="0" max="100" value="50" required></label>
           <label>Ancho (%)<input id="mask-width" type="number" min="1" max="100" value="80" required></label>
           <label>Alto (%)<input id="mask-height" type="number" min="1" max="100" value="80" required></label>
+          </div>
           <label>Suavizado (%)<input id="mask-feather" type="number" min="0" max="100" value="0" required></label>
         </details>
         <button type="submit">Aplicar efectos</button>
@@ -156,7 +165,7 @@
       </section>
       <form id="transition-form" class="inspector-fields" hidden style="margin-top:16px">
         <h3 class="panel-title">Transición</h3>
-        <label>Tipo<select id="transition-type"><option value="dissolve">Disolución</option><option value="wipeLeft">Desde la izquierda</option><option value="wipeRight">Desde la derecha</option></select></label>
+        <label>Tipo<select id="transition-type"><option value="dissolve">Disolución</option><option value="wipeLeft">Barrido desde la izquierda</option><option value="wipeRight">Barrido desde la derecha</option><option value="slideLeft">Deslizar desde la izquierda</option><option value="slideRight">Deslizar desde la derecha</option><option value="slideUp">Deslizar desde arriba</option><option value="slideDown">Deslizar desde abajo</option><option value="zoomIn">Acercar</option><option value="zoomOut">Alejar</option></select></label>
         <label>Duración (s)<input id="transition-ms" type="number" min=".1" step=".1" value=".5" required></label>
         <button type="submit">Aplicar desde el clip anterior</button>
       </form>
@@ -257,6 +266,52 @@
     <label>Calidad<select id="export-quality"><option value="small">Archivo pequeño</option><option value="balanced" selected>Equilibrada</option><option value="high">Alta</option></select></label>
     <div class="dialog-actions"><button type="button" id="export-close">Cancelar</button><button class="primary" type="submit">Iniciar exportación</button></div>
   </form>
+</dialog>
+<dialog id="source-dialog" aria-labelledby="source-heading">
+  <h2 id="source-heading" class="panel-title">Visor de origen</h2>
+  <p id="source-name" class="muted"></p>
+  <div id="source-preview"></div>
+  <div class="inspector-fields">
+    <label>Entrada (s)<input id="source-in" type="number" min="0" step=".001" value="0"></label>
+    <label>Salida (s)<input id="source-out" type="number" min=".001" step=".001" value="1"></label>
+    <div class="dialog-actions"><button type="button" id="source-mark-in">Marcar entrada</button><button type="button" id="source-mark-out">Marcar salida</button></div>
+    <label>Pista de destino<select id="source-track"></select></label>
+    <p id="source-status" class="muted" role="status"></p>
+    <div class="dialog-actions"><button type="button" id="source-close">Cerrar</button><button type="button" id="source-overwrite">Sobrescribir</button><button type="button" id="source-insert" class="primary">Insertar</button></div>
+  </div>
+</dialog>
+<dialog id="polygon-dialog" aria-labelledby="polygon-heading">
+  <h2 id="polygon-heading" class="panel-title">Editar máscara poligonal</h2>
+  <p class="muted">Pulsa el lienzo para añadir puntos. Arrastra los puntos para ajustar el contorno.</p>
+  <div id="polygon-stage" class="polygon-stage">
+    <canvas id="polygon-background"></canvas>
+    <svg viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true"><polygon id="polygon-outline"></polygon></svg>
+    <div id="polygon-handles"></div>
+  </div>
+  <div class="polygon-controls">
+    <label>X (0–1000)<input id="polygon-x" type="number" min="0" max="1000" step="1"></label>
+    <label>Y (0–1000)<input id="polygon-y" type="number" min="0" max="1000" step="1"></label>
+    <button type="button" id="polygon-remove">Quitar punto</button>
+    <button type="button" id="polygon-clear">Vaciar</button>
+    <button type="button" id="polygon-reset">Rectángulo inicial</button>
+  </div>
+  <p id="polygon-status" role="status" class="muted"></p>
+  <div class="dialog-actions"><button type="button" id="polygon-close">Cancelar</button><button type="button" id="polygon-save" class="primary">Guardar máscara</button></div>
+</dialog>
+<dialog id="color-curves-dialog" aria-labelledby="color-curves-heading">
+  <h2 id="color-curves-heading" class="panel-title">Curvas de color</h2>
+  <p class="muted">Añade puntos en la gráfica y arrástralos para ajustar la luminosidad de cada canal.</p>
+  <label>Canal<select id="curve-channel"><option value="master">RGB</option><option value="r">Rojo</option><option value="g">Verde</option><option value="b">Azul</option></select></label>
+  <svg id="color-curve-graph" viewBox="-8 -8 271 271" role="img" aria-label="Gráfica de curva de color"></svg>
+  <div class="polygon-controls">
+    <label>Entrada<input id="curve-input" type="number" min="0" max="255"></label>
+    <label>Salida<input id="curve-output" type="number" min="0" max="255"></label>
+    <button type="button" id="curve-remove-point">Quitar punto</button>
+    <button type="button" id="curve-reset-channel">Restablecer canal</button>
+    <button type="button" id="curve-reset-all">Restablecer todo</button>
+  </div>
+  <p id="curve-status" class="muted" role="status"></p>
+  <div class="dialog-actions"><button type="button" id="curve-close">Cancelar</button><button type="button" id="curve-save" class="primary">Guardar curvas</button></div>
 </dialog>
 </body>
 </html>

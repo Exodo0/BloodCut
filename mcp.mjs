@@ -30,6 +30,7 @@ const str={type:'string'},num={type:'integer',minimum:0};
 const style={type:'string',enum:['classic','bold','highlight']};
 const frame={type:'object',properties:{timeMs:num,scale:{type:'number',minimum:0.1,maximum:4},x:{type:'number',minimum:-2,maximum:2},y:{type:'number',minimum:-2,maximum:2},easing:{type:'string',enum:['linear','easeIn','easeOut','easeInOut']},easeFrom:{type:'number',minimum:0,maximum:1},easeTo:{type:'number',minimum:0,maximum:1}},required:['timeMs','scale','x','y'],additionalProperties:false};
 const rev={expectedRevision:num};
+const colorCurvePoints={type:'array',minItems:2,maxItems:8,items:{type:'object',properties:{x:{type:'integer',minimum:0,maximum:255},y:{type:'integer',minimum:0,maximum:255}},required:['x','y'],additionalProperties:false}};
 const titleFields={text:str,startMs:num,endMs:num,size:{type:'integer',minimum:24,maximum:160},x:{type:'number',minimum:0,maximum:1},y:{type:'number',minimum:0,maximum:1},color:{type:'string',enum:['white','yellow','coral','black']},box:{type:'boolean'}};
 const titleMotionFields={animation:{type:'string',enum:['none','fade','rise','slide']},animationMs:{type:'integer',minimum:100,maximum:5000}};
 const tools=[
@@ -41,6 +42,8 @@ const tools=[
   ['clip_group_move','Mover clips juntos conservando sus distancias',schema({clipIds:{type:'array',items:str,minItems:1,maxItems:200},anchorId:str,trackId:str,startMs:num,...rev},['clipIds','anchorId','trackId','startMs'])],
   ['clip_group_delete','Eliminar juntos varios clips',schema({clipIds:{type:'array',items:str,minItems:1,maxItems:200},...rev},['clipIds'])],
   ['clip_trim','Cambiar los límites de origen y, opcionalmente, la posición en ms',schema({clipId:str,inMs:num,outMs:num,startMs:num,...rev},['clipId','inMs','outMs'])],
+  ['clip_slip','Desplazar el contenido de origen sin mover el clip',schema({clipId:str,offsetMs:{type:'integer'},...rev},['clipId','offsetMs'])],
+  ['media_insert','Insertar o sobrescribir un tramo de origen en una pista',schema({mediaId:str,trackId:str,startMs:num,inMs:num,outMs:num,mode:{type:'string',enum:['insert','overwrite']},clipId:str,...rev},['mediaId','trackId','startMs','inMs','outMs','mode'])],
   ['clip_delete','Eliminar un clip del proyecto',schema({clipId:str,...rev},['clipId'])],
   ['clip_ripple_delete','Eliminar un clip y cerrar el hueco en su pista',schema({clipId:str,...rev},['clipId'])],
   ['clip_add','Añadir un medio importado a una pista',schema({mediaId:str,trackId:str,startMs:num,inMs:num,outMs:num,...rev},['mediaId','trackId','startMs','inMs','outMs'])],
@@ -56,9 +59,12 @@ const tools=[
   ['clip_settings','Ajustar velocidad, volumen, color y fundidos',schema({clipId:str,settings:{type:'object',properties:{
     speedPct:{type:'integer',minimum:25,maximum:400},volumePct:{type:'integer',minimum:0,maximum:200},
     muted:{type:'boolean'},look:{type:'string',enum:['normal','mono','vivid','bright','soft']},fadeInMs:num,fadeOutMs:num,audioTailMs:num,
+    blendMode:{type:'string',enum:['normal','multiply','screen','overlay','darken','lighten','difference']},
+    colorCurves:{anyOf:[{type:'null'},schema({master:colorCurvePoints,r:colorCurvePoints,g:colorCurvePoints,b:colorCurvePoints},['master','r','g','b'])]},
     keyColor:{type:'string',enum:['none','green','blue']},keySimilarity:{type:'integer',minimum:1,maximum:100},keyBlend:{type:'integer',minimum:0,maximum:100},
     fit:{type:'string',enum:['contain','cover']},
-    maskType:{type:'string',enum:['none','rectangle','ellipse']},
+    maskType:{type:'string',enum:['none','rectangle','ellipse','polygon']},
+    maskPoints:{type:'array',minItems:3,maxItems:16,items:{type:'object',properties:{x:{type:'integer',minimum:0,maximum:1000},y:{type:'integer',minimum:0,maximum:1000}},required:['x','y'],additionalProperties:false}},
     maskX:{type:'integer',minimum:0,maximum:100},maskY:{type:'integer',minimum:0,maximum:100},
     maskWidth:{type:'integer',minimum:1,maximum:100},maskHeight:{type:'integer',minimum:1,maximum:100},
     maskFeather:{type:'integer',minimum:0,maximum:100},
@@ -83,7 +89,7 @@ const tools=[
   ['ducking_clear','Quitar la atenuación automática',schema({clipId:str,...rev},['clipId'])],
   ['reverse_clear','Restaurar la dirección original del clip',schema({clipId:str,...rev},['clipId'])],
   ['stabilization_clear','Quitar la estabilización de un clip',schema({clipId:str,...rev},['clipId'])],
-  ['transition_dissolve','Aplicar una transición desde el clip anterior y desplazar los clips siguientes',schema({clipId:str,durationMs:num,transitionType:{type:'string',enum:['dissolve','wipeLeft','wipeRight']},...rev},['clipId','durationMs'])],
+  ['transition_dissolve','Aplicar una transición desde el clip anterior y desplazar los clips siguientes',schema({clipId:str,durationMs:num,transitionType:{type:'string',enum:['dissolve','wipeLeft','wipeRight','slideLeft','slideRight','slideUp','slideDown','zoomIn','zoomOut']},...rev},['clipId','durationMs'])],
   ['canvas_set','Cambiar el formato del lienzo',schema({canvas:{type:'string',enum:['vertical','landscape','square']},...rev},['canvas'])],
   ['marker_add','Añadir un marcador a la línea de tiempo',schema({timeMs:num,label:str,...rev},['timeMs','label'])],
   ['marker_update','Editar un marcador',schema({id:str,timeMs:num,label:str,...rev},['id','timeMs','label'])],
@@ -128,10 +134,10 @@ async function call(name,a={}) {
   if(name==='clip_reframe')return api('/api/reframe','POST',a);
   if(name==='export_status')return api('/api/jobs/'+encodeURIComponent(a.id));
   if(name==='export_cancel')return api('/api/cancel/'+encodeURIComponent(a.id),'POST');
-  const map={sticker_add:'addSticker',clip_split:'split',clip_move:'move',clip_group_move:'moveGroup',clip_group_delete:'deleteGroup',clip_trim:'trim',clip_delete:'delete',clip_ripple_delete:'rippleDelete',clip_transform:'setTransform',clip_volume_keyframes:'setVolumeKeyframes',clip_settings:'setClipSettings',clip_duplicate:'duplicate',clip_freeze:'freeze',reverse_clear:'clearReverse',stabilization_clear:'clearStabilization',ducking_clear:'clearDucking',reframe_clear:'clearReframe',transition_dissolve:'crossfade',canvas_set:'setCanvas',track_set:'setTrack',marker_add:'marker',marker_update:'updateMarker',marker_delete:'deleteMarker',caption_add:'caption',caption_update:'updateCaption',caption_delete:'deleteCaption',caption_import_srt:'importSrt',title_add:'title',title_update:'updateTitle',title_delete:'deleteTitle',track_add:'addTrack',project_undo:'undo',project_redo:'redo'};
+  const map={sticker_add:'addSticker',clip_split:'split',clip_move:'move',clip_group_move:'moveGroup',clip_group_delete:'deleteGroup',clip_trim:'trim',clip_slip:'slip',media_insert:'insertMedia',clip_delete:'delete',clip_ripple_delete:'rippleDelete',clip_transform:'setTransform',clip_volume_keyframes:'setVolumeKeyframes',clip_settings:'setClipSettings',clip_duplicate:'duplicate',clip_freeze:'freeze',reverse_clear:'clearReverse',stabilization_clear:'clearStabilization',ducking_clear:'clearDucking',reframe_clear:'clearReframe',transition_dissolve:'crossfade',canvas_set:'setCanvas',track_set:'setTrack',marker_add:'marker',marker_update:'updateMarker',marker_delete:'deleteMarker',caption_add:'caption',caption_update:'updateCaption',caption_delete:'deleteCaption',caption_import_srt:'importSrt',title_add:'title',title_update:'updateTitle',title_delete:'deleteTitle',track_add:'addTrack',project_undo:'undo',project_redo:'redo'};
   if(name==='clip_add'){const {randomUUID}=await import('node:crypto');const {expectedRevision,...clip}=a;return api('/api/command','POST',{type:'addClip',clip:{id:randomUUID(),...clip},expectedRevision});}
   const {randomUUID}=await import('node:crypto');
-  return api('/api/command','POST',{type:map[name],...a,...(name==='clip_split'||name==='clip_duplicate'?{newId:a.newId||randomUUID()}: {})});
+  return api('/api/command','POST',{type:map[name],...a,...(name==='clip_split'||name==='clip_duplicate'?{newId:a.newId||randomUUID()}: {}),...(name==='media_insert'?{clipId:a.clipId||randomUUID()}: {})});
 }
 async function dispatch(m) {
   if(m.method==='initialize')return {protocolVersion:['2025-11-25','2025-06-18','2024-11-05'].includes(m.params?.protocolVersion)?m.params.protocolVersion:'2025-06-18',capabilities:{tools:{}},serverInfo:{name:'BloodCut',version}};
@@ -139,7 +145,7 @@ async function dispatch(m) {
   if(m.method==='tools/list')return {tools:tools.map(([name,description,inputSchema])=>({
     name,description,inputSchema,
     annotations:{readOnlyHint:['project_inspect','export_status','sticker_list'].includes(name),
-      destructiveHint:['clip_delete','clip_group_delete','clip_ripple_delete','caption_delete','title_delete','project_undo','export_cancel'].includes(name),
+      destructiveHint:['clip_delete','clip_group_delete','clip_ripple_delete','media_insert','caption_delete','title_delete','project_undo','export_cancel'].includes(name),
       openWorldHint:false}
   }))};
   if(m.method==='tools/call'){try{const result=await call(m.params?.name,m.params?.arguments);return {content:[{type:'text',text:JSON.stringify(result)}]};}catch(e){return {isError:true,content:[{type:'text',text:e.message}]};}}

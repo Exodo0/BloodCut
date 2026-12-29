@@ -7,12 +7,15 @@ import {randomBytes, randomUUID, createHash} from 'node:crypto';
 import {spawn, execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {canvases,speed,duration,clipDefaults,validSettings,colorFilters,volumeAt,cropAt} from './public/editing.js';
-import {maskFilter,wipeFilter} from './public/masks.js';
+import {maskFilter,wipeFilter,rasterizePolygon} from './public/masks.js';
 import {sourceToTime,timeToSource,sliceCurve,validCurve,ptsExpression} from './public/retiming.js';
 import {titleMotionExpr} from './public/title-motion.js';
 import {duckEnvelope} from './public/ducking.js';
 import {easings,interpolationFactor,interpolationExpression} from './public/interpolation.js';
 import {stickers} from './public/stickers.js';
+import {blendFilter} from './public/blending.js';
+import {colorCurveFilter} from './public/color-curves.js';
+import {transitionTypes,transitionScale,slideOffset,isZoom,isSlide} from './public/transitions.js';
 const exec = promisify(execFile);
 const root = path.dirname(fileURLToPath(import.meta.url));
 const data = path.resolve(process.env.BLOODCUT_DATA || path.join(root,'.bloodcut'));
@@ -105,6 +108,22 @@ function runEngine(command,inputProject=project) {
     p.stdin.on('error',()=>{}); p.stdin.end(JSON.stringify({project:inputProject,command}));
   });
 }
+async function splitProject(input,clip,atMs,newId) {
+  if(!clip||!Number.isSafeInteger(atMs)||atMs<=clip.startMs||atMs>=clip.startMs+duration(clip)||
+    typeof newId!=='string'||!newId||input.clips.some(x=>x.id===newId))throw Error('División inválida');
+  const cut=atMs-clip.startMs,len=duration(clip),sourceCut=Math.round(timeToSource(clip,cut));
+  if(sourceCut<=0||sourceCut>=clip.outMs-clip.inMs)throw Error('División fuera del origen');
+  const next=await runEngine({type:'split',clipId:clip.id,atMs:clip.startMs+sourceCut,newId},input);
+  const left=next.clips.find(x=>x.id===clip.id),right=next.clips.find(x=>x.id===newId);
+  right.startMs=atMs;
+  if(clip.speedCurve){left.speedCurve=sliceCurve(clip,0,sourceCut);right.speedCurve=sliceCurve(clip,sourceCut,clip.outMs-clip.inMs);}
+  left.fadeInMs=Math.min(clip.fadeInMs||0,duration(left));left.fadeOutMs=0;left.audioTailMs=0;
+  right.fadeInMs=0;right.fadeOutMs=Math.min(clip.fadeOutMs||0,duration(right));right.audioTailMs=Math.min(clip.audioTailMs||0,duration(right));
+  if(clip.keyframes?.length){left.keyframes=sliceFrames(clip.keyframes,0,cut);right.keyframes=sliceFrames(clip.keyframes,cut,len);}
+  for(const key of ['volumeKeyframes','duckKeyframes'])if(clip[key]?.length){left[key]=sliceVolume(clip,0,cut,key);right[key]=sliceVolume(clip,cut,len,key);}
+  if(clip.cropFrames?.length){left.cropFrames=sliceCrop(clip,0,cut);right.cropFrames=sliceCrop(clip,cut,len);}
+  return next;
+}
 async function command(c) {
   return serial(async()=>{
     if(!c || typeof c.type!=='string') throw Error('Comando inválido');
@@ -193,6 +212,30 @@ async function command(c) {
       for(const op of c.type==='moveGroup'?targets:group.map(x=>({clipId:x.id})))next=await runEngine({type:c.type==='moveGroup'?'move':'delete',...op},next);
       return save({...next,revision:project.revision+1});
     }
+    if(c.type==='slip') {
+      const clip=project.clips.find(x=>x.id===c.clipId),m=project.media.find(x=>x.id===clip?.mediaId),offset=c.offsetMs;
+      if(!clip||!m||!Number.isSafeInteger(offset)||clip.inMs+offset<0||clip.outMs+offset>m.durationMs)throw Error('Deslizamiento fuera del origen');
+      const next=await runEngine({type:'trim',clipId:clip.id,inMs:clip.inMs+offset,outMs:clip.outMs+offset});
+      return save({...next,revision:project.revision+1});
+    }
+    if(c.type==='insertMedia') {
+      const m=project.media.find(x=>x.id===c.mediaId),track=project.tracks.find(t=>t.id===c.trackId);
+      const {startMs,inMs,outMs,mode}=c;
+      if(!m||!track||track.locked||!['insert','overwrite'].includes(mode)||![startMs,inMs,outMs].every(n=>Number.isSafeInteger(n)&&n>=0)||
+        outMs<=inMs||outMs>m.durationMs||(track.kind==='video'&&!m.hasVideo)||(track.kind==='audio'&&!m.hasAudio)||
+        typeof c.clipId!=='string'||!c.clipId||project.clips.some(x=>x.id===c.clipId))throw Error('Inserción inválida');
+      const end=startMs+outMs-inMs;
+      let next=structuredClone(project);
+      for(const at of mode==='insert'?[startMs]:[startMs,end]) {
+        const crossing=next.clips.filter(x=>x.trackId===track.id&&x.startMs<at&&x.startMs+duration(x)>at);
+        for(const clip of crossing)next=await splitProject(next,clip,at,randomUUID());
+      }
+      if(mode==='insert')next.clips=next.clips.map(x=>x.trackId===track.id&&x.startMs>=startMs?{...x,startMs:x.startMs+outMs-inMs}:x);
+      else next.clips=next.clips.filter(x=>x.trackId!==track.id||x.startMs<startMs||x.startMs>=end);
+      next=await runEngine({type:'addClip',clip:{id:c.clipId,mediaId:m.id,trackId:track.id,startMs,inMs,outMs}},next);
+      return save({...next,revision:project.revision+1});
+    }
+    if(c.type==='split')return save({...await splitProject(project,project.clips.find(x=>x.id===c.clipId),c.atMs,c.newId),revision:project.revision+1});
     if(c.type==='clearStabilization') {
       if(!project.clips.some(x=>x.id===c.clipId))throw Error('Clip no encontrado');
       return save({...project,revision:project.revision+1,clips:project.clips.map(x=>x.id===c.clipId?{...x,stabilizedId:null}:x)});
@@ -331,7 +374,7 @@ async function command(c) {
       const ms=c.durationMs;
       const transitionType=c.transitionType||'dissolve';
       if(!incoming||track?.kind!=='video'||!previous||previous.startMs+duration(previous)!==incoming.startMs||
-        !['dissolve','wipeLeft','wipeRight'].includes(transitionType)||
+        !transitionTypes.includes(transitionType)||
         !Number.isSafeInteger(ms)||ms<100||ms>=duration(previous)||ms>=duration(incoming)||
         ms+Math.max(incoming.fadeOutMs||0,incoming.audioTailMs||0)>duration(incoming))throw Error('Se requieren dos clips consecutivos y un fundido válido');
       const clips=project.clips.map(x=>{
@@ -359,43 +402,9 @@ async function command(c) {
       const medium=project.media.find(x=>x.id===clip?.mediaId), track=project.tracks.find(x=>x.id===clip?.trackId);
       if(!clip||!medium||!track||![clip.startMs,clip.inMs,clip.outMs].every(n=>Number.isSafeInteger(n)&&n>=0)||clip.outMs<=clip.inMs||clip.outMs>medium.durationMs||(track.kind==='video'&&!medium.hasVideo)||(track.kind==='audio'&&!medium.hasAudio)||(c.type!=='trim'&&(!validSettings(clipDefaults(clip),duration(clip))||(clip.keyframes!=null&&!validFrames(clip.keyframes,duration(clip)))||(clip.cropFrames!=null&&!validCropFrames(clip.cropFrames,duration(clip)))||['volumeKeyframes','duckKeyframes'].some(k=>clip[k]!=null&&!validVolumeFrames(clip[k],duration(clip)))))) throw Error('Clip, pista o duración inválidos');
     }
-    let engineCommand=c, splitSource;
-    if(c.type==='split') {
-      const clip=project.clips.find(x=>x.id===c.clipId);
-      if(!clip||!Number.isSafeInteger(c.atMs)||c.atMs<=clip.startMs||c.atMs>=clip.startMs+duration(clip))throw Error('División inválida');
-      splitSource=Math.round(timeToSource(clip,c.atMs-clip.startMs));
-      if(splitSource<=0||splitSource>=clip.outMs-clip.inMs)throw Error('División fuera del origen');
-      engineCommand={...c,atMs:clip.startMs+splitSource};
-    }
-    const next=await runEngine(engineCommand);
+    const next=await runEngine(c);
     if(c.type==='inspect') return project;
     if(!next) throw Error('Respuesta inválida del motor');
-    if(c.type==='split') {
-      const original=project.clips.find(x=>x.id===c.clipId);
-      if(original) {
-        const cut=c.atMs-original.startMs,len=duration(original);
-        const left=next.clips.find(x=>x.id===c.clipId),right=next.clips.find(x=>x.id===c.newId);
-        right.startMs=c.atMs;
-        if(original.speedCurve) {
-          left.speedCurve=sliceCurve(original,0,splitSource);
-          right.speedCurve=sliceCurve(original,splitSource,original.outMs-original.inMs);
-        }
-        left.fadeInMs=Math.min(original.fadeInMs||0,duration(left));left.fadeOutMs=0;
-        left.audioTailMs=0;
-        right.fadeInMs=0;right.fadeOutMs=Math.min(original.fadeOutMs||0,duration(right));
-        right.audioTailMs=Math.min(original.audioTailMs||0,duration(right));
-        if(original.keyframes?.length) {
-        if(left)left.keyframes=sliceFrames(original.keyframes,0,cut);
-        if(right)right.keyframes=sliceFrames(original.keyframes,cut,len);
-        }
-        if(original.volumeKeyframes?.length) {
-          left.volumeKeyframes=sliceVolume(original,0,cut);
-          right.volumeKeyframes=sliceVolume(original,cut,len);
-        }
-        if(original.duckKeyframes?.length){left.duckKeyframes=sliceVolume(original,0,cut,'duckKeyframes');right.duckKeyframes=sliceVolume(original,cut,len,'duckKeyframes');}
-        if(original.cropFrames?.length){left.cropFrames=sliceCrop(original,0,cut);right.cropFrames=sliceCrop(original,cut,len);}
-      }
-    }
     if(c.type==='trim') {
       const original=project.clips.find(x=>x.id===c.clipId),trimmed=next.clips.find(x=>x.id===c.clipId);
       if(original&&trimmed) {
@@ -722,7 +731,7 @@ async function exportVideo(options={}) {
   const audioOnly=['wav','mp3'].includes(format);
   const snapshot=structuredClone(project), id=randomUUID(), dir=path.join(data,'exports');await fsp.mkdir(dir,{recursive:true});
   const output=path.join(dir,id+'.'+format), args=['-hide_banner','-y'];
-  const filters=[], videos=[],audios=[];let n=0, totalDuration=0;
+  const filters=[], videos=[],audios=[],polygonMasks=[];let n=0, totalDuration=0;
   const canvas=canvases[snapshot.canvas]||canvases.vertical;
   const width=Math.round(canvas.width*resolution/1080),height=Math.round(canvas.height*resolution/1080);
   const ordered=[...snapshot.clips].sort((a,b)=>snapshot.tracks.findIndex(t=>t.id===a.trackId)-snapshot.tracks.findIndex(t=>t.id===b.trackId)||a.startMs-b.startMs);
@@ -750,14 +759,27 @@ async function exportVideo(options={}) {
       if(settings.flipY)vf+=',vflip';
       if(settings.rotation)vf+=',format=yuva420p,rotate='+settings.rotation+'*PI/180:ow=iw:oh=ih:c=black@0';
       const look=colorFilters(settings).ffmpeg;if(look)vf+=','+look;
+      const curves=colorCurveFilter(settings.colorCurves);if(curves)vf+=','+curves;
       vf+=',format=yuva420p';
+      if(settings.maskType==='polygon') {
+        const key=JSON.stringify([settings.maskPoints,settings.maskFeather]);
+        let mi=polygonMasks.findIndex(m=>m.key===key);
+        if(mi<0){mi=polygonMasks.length;polygonMasks.push({key,points:settings.maskPoints,feather:settings.maskFeather});}
+        filters.push(vf+'[premask'+n+']');
+        filters.push('[premask'+n+']split=2[maskcolor'+n+'][maskalpha'+n+']');
+        filters.push('[maskalpha'+n+']alphaextract[originalalpha'+n+']');
+        filters.push('[__POLYGON_'+mi+'__:v]scale='+width+':'+height+',format=gray[shape'+n+']');
+        filters.push('[originalalpha'+n+'][shape'+n+"]blend=all_expr='A*B/255'[combined"+n+']');
+        vf='[maskcolor'+n+'][combined'+n+']alphamerge';
+      }
       const mask=maskFilter(settings);if(mask)vf+=','+mask;
       const wipe=wipeFilter(settings);if(wipe)vf+=','+wipe;
-      else if(fadeIn)vf+=',fade=t=in:st=0:d='+fadeIn+':alpha=1';
+      else if(fadeIn&&settings.transitionType==='dissolve')vf+=',fade=t=in:st=0:d='+fadeIn+':alpha=1';
       if(fadeOut)vf+=',fade=t=out:st='+Math.max(0,len/1000-fadeOut)+':d='+fadeOut+':alpha=1';
       vf+=',setpts=PTS+'+start+'/TB';
-      if(clip.keyframes?.length) {const s=curve(clip.keyframes,'scale',start,1);vf+=",scale=w='max(2,trunc("+width+"*("+s+")/2)*2)':h='max(2,trunc("+height+"*("+s+")/2)*2)':eval=frame";}
-      filters.push(vf+'[v'+n+']');videos.push({n,start,end,keyframes:clip.keyframes});
+      const zoom=transitionScale(settings,start);
+      if(clip.keyframes?.length||zoom) {const s='('+curve(clip.keyframes,'scale',start,1)+')'+(zoom?'*'+zoom:'');vf+=",scale=w='max(2,trunc("+width+"*("+s+")/2)*2)':h='max(2,trunc("+height+"*("+s+")/2)*2)':eval=frame";}
+      filters.push(vf+'[v'+n+']');videos.push({n,start,end,keyframes:clip.keyframes,blendMode:settings.blendMode,settings});
     }
     if(m.hasAudio&&!settings.muted&&!track?.muted&&(settings.volumePct>0||clip.volumeKeyframes?.some(k=>k.volumePct>0))) {
       let af=clip.speedCurve?rampAudio(filters,n,clip)+'anull':'['+n+':a]aresample=48000,asetpts=PTS-STARTPTS'+tempoFilters(speed(clip));
@@ -774,14 +796,37 @@ async function exportVideo(options={}) {
     }
     n++;
   }
+  for(const [i,m] of polygonMasks.entries()) {
+    const factor=Math.min(1,2048/Math.max(width,height)),w=Math.max(1,Math.round(width*factor)),h=Math.max(1,Math.round(height*factor));
+    const pixels=rasterizePolygon(m.points,m.feather,w,h),name='mask-'+id+'-'+i+'.pgm';
+    await fsp.writeFile(path.join(dir,name),Buffer.concat([Buffer.from('P5\n'+w+' '+h+'\n255\n'),Buffer.from(pixels)]));
+    args.push('-loop','1','-framerate',String(fps),'-i',name);
+    for(let j=0;j<filters.length;j++)filters[j]=filters[j].replaceAll('__POLYGON_'+i+'__',String(n+i));
+  }
   if(!audioOnly&&!videos.length) throw Error('Se requiere al menos un clip de video');
   if(audioOnly&&!audios.length)throw Error('No hay audio activo para exportar');
   if(!audioOnly) {
   for(const text of [...(snapshot.captions||[]),...(snapshot.titles||[])])totalDuration=Math.max(totalDuration,text.endMs/1000);
   filters.unshift('color=c=black:s='+width+'x'+height+':r='+fps+':d='+totalDuration+'[base]');
   let last='base';for(const v of videos){const next='o'+v.n;let pos='';
-    if(v.keyframes?.length) {const x=curve(v.keyframes,'x',v.start,0),y=curve(v.keyframes,'y',v.start,0);pos="x='(W-w)/2+W*("+x+")':y='(H-h)/2+H*("+y+")':";}
-    filters.push('['+last+'][v'+v.n+']overlay='+pos+'enable=between(t\\,'+v.start+'\\,'+v.end+'):eof_action=pass['+next+']');last=next;}
+    if(v.keyframes?.length||((v.settings.fadeInMs||0)>0&&(isSlide(v.settings.transitionType)||isZoom(v.settings.transitionType)))) {
+      const x=curve(v.keyframes,'x',v.start,0),y=curve(v.keyframes,'y',v.start,0),offset=slideOffset(v.settings,v.start);
+      pos="x='(W-w)/2+W*(("+x+")+ ("+offset.x+"))':y='(H-h)/2+H*(("+y+")+ ("+offset.y+"))':";
+    }
+    const blend=blendFilter(v.blendMode),enable='enable=between(t\\,'+v.start+'\\,'+v.end+')';
+    if(!blend)filters.push('['+last+'][v'+v.n+']overlay='+pos+enable+':eof_action=pass['+next+']');
+    else {
+      const k=v.n;
+      filters.push('color=c=black@0:s='+width+'x'+height+':r='+fps+':d='+totalDuration+',format=yuva420p[transparent'+k+']');
+      filters.push('[transparent'+k+'][v'+k+']overlay='+pos+'format=auto:'+enable+':eof_action=pass[aligned'+k+']');
+      filters.push('[aligned'+k+']split=2[foreground'+k+'][alpha'+k+']');
+      filters.push('[alpha'+k+']alphaextract,format=gbrp[maskblend'+k+']');
+      filters.push('[foreground'+k+']format=gbrp[fg'+k+']');
+      filters.push('['+last+']format=gbrp,split=2[bg1'+k+'][bg2'+k+']');
+      filters.push('[bg1'+k+'][fg'+k+']'+blend+'[mixed'+k+']');
+      filters.push('[bg2'+k+'][mixed'+k+'][maskblend'+k+']maskedmerge,format=yuv420p['+next+']');
+    }
+    last=next;}
   if(snapshot.captions?.length||snapshot.titles?.length) {
     const fonts=[process.env.BLOODCUT_FONT,path.join(root,'assets','fonts','IBMPlexSans-Variable.ttf'),process.env.WINDIR&&path.join(process.env.WINDIR,'Fonts','arial.ttf'),'/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'].filter(Boolean);
     const font=fonts.find(f=>fs.existsSync(f));if(!font) throw Error('Define BLOODCUT_FONT con una fuente TTF para exportar subtítulos');
@@ -819,7 +864,7 @@ async function exportVideo(options={}) {
   child.stdout.on('data',d=>{for(const match of d.toString().matchAll(/out_time_us=(\d+)/g)) job.progress=Math.min(.99,+match[1]/1e6/totalDuration);});
   let err='';child.stderr.on('data',d=>{err=(err+d).slice(-4000);});
   child.on('error',e=>{job.status='failed';job.error=e.message;});
-  child.on('close',code=>{if(job.status==='cancelled')return;job.status=code===0?'complete':'failed';job.progress=code===0?1:job.progress;if(code)job.error=err;});
+  child.on('close',code=>{for(const [i] of polygonMasks.entries())fsp.rm(path.join(dir,'mask-'+id+'-'+i+'.pgm'),{force:true}).catch(()=>{});if(job.status==='cancelled')return;job.status=code===0?'complete':'failed';job.progress=code===0?1:job.progress;if(code)job.error=err;});
   return {id,status:job.status};
 }
 function publicJob(j){return j&&{id:j.id,kind:j.kind||'export',format:j.format,status:j.status,progress:j.progress,error:j.error,clipId:j.clipId,

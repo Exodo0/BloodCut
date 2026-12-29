@@ -515,3 +515,158 @@ test('Selección de grupo y bloqueo de pistas son atómicos y reversibles', {tim
     assert.equal((await request(s,'/api/command',{type:'moveGroup',clipIds:ids,anchorId:ids[1],trackId:track,startMs:0})).status,400);
   }finally{await cleanup(s,dir);}
 });
+
+test('Máscara poligonal cóncava y suavizada conserva la composición al exportar', {timeout:120000,skip:!fsSync.existsSync(engine)}, async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-polygon-'));let s;
+  try {
+    const ffmpeg=process.env.FFMPEG||'ffmpeg';s=await startServer(dir);
+    const importColor=async color=>{
+      const file=path.join(dir,color+'.png');
+      await exec(ffmpeg,['-v','error','-f','lavfi','-i',`color=c=${color}:s=160x160`,'-frames:v','1','-threads','1',file]);
+      const r=await fetch(s.url+'/api/import?name='+color+'.png',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(file)});
+      assert.equal(r.status,200);return r.json();
+    };
+    const blue=await importColor('blue'),green=await importColor('lime');
+    const cmd=async c=>{const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
+    await cmd({type:'setCanvas',canvas:'square'});
+    await cmd({type:'addClip',clip:{id:'base',mediaId:blue.id,trackId:'video-1',startMs:0,inMs:0,outMs:400}});
+    const track=(await cmd({type:'addTrack',kind:'video'})).tracks.at(-1).id;
+    const points=[{x:100,y:100},{x:900,y:100},{x:500,y:500},{x:900,y:900},{x:100,y:900}];
+    await cmd({type:'addClip',clip:{id:'top',mediaId:green.id,trackId:track,startMs:0,inMs:0,outMs:400,maskType:'polygon',maskPoints:points,maskFeather:20}});
+    assert.equal((await request(s,'/api/command',{type:'setClipSettings',clipId:'top',settings:{maskPoints:[points[0],points[2],points[1],points[4]]}})).status,400);
+    const start=await request(s,'/api/export',{resolution:720,fps:24,quality:'small'});assert.equal(start.status,200);
+    let job;for(let i=0;i<1000;i++){job=(await request(s,'/api/jobs/'+start.value.id)).value;if(job.status!=='running')break;await delay(100);}
+    assert.equal(job.status,'complete',job.error);
+    const out=path.join(dir,'out.mp4');await fs.writeFile(out,Buffer.from(await (await fetch(s.url+job.download)).arrayBuffer()));
+    const sample=async(x,y)=>(await exec(ffmpeg,['-v','error','-i',out,'-frames:v','1','-vf',`crop=2:2:${x}:${y},format=rgb24`,'-f','rawvideo','pipe:1'],{encoding:'buffer'})).stdout;
+    const inside=await sample(180,360),notch=await sample(620,360),edge=await sample(78,360);
+    assert.ok(inside[1]>150&&inside[2]<80,'Interior verde');
+    assert.ok(notch[2]>150&&notch[1]<80,'La concavidad revela el azul');
+    assert.ok(edge[2]>edge[1]&&edge[1]>15,'El borde suavizado mezcla ambas capas');
+    await cmd({type:'setClipSettings',clipId:'top',settings:{blendMode:'multiply'}});
+    const mixed=await request(s,'/api/export',{resolution:720,fps:24,quality:'small'});
+    for(let i=0;i<1000;i++){job=(await request(s,'/api/jobs/'+mixed.value.id)).value;if(job.status!=='running')break;await delay(100);}
+    assert.equal(job.status,'complete',job.error);
+    const combined=path.join(dir,'combined.mp4');await fs.writeFile(combined,Buffer.from(await (await fetch(s.url+job.download)).arrayBuffer()));
+    const pixel=async(x,y)=>(await exec(ffmpeg,['-v','error','-i',combined,'-frames:v','1','-vf',`crop=2:2:${x}:${y},format=rgb24`,'-f','rawvideo','pipe:1'],{encoding:'buffer'})).stdout;
+    const dark=await pixel(180,360),notched=await pixel(620,360);
+    assert.ok(dark[1]<80&&dark[2]<80&&notched[2]>150,'La mezcla respeta la máscara');
+  }finally{await cleanup(s,dir);}
+});
+
+test('Modos de mezcla respetan el fondo y la transparencia de la capa', {timeout:120000,skip:!fsSync.existsSync(engine)}, async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-blend-'));let s;
+  try {
+    const ffmpeg=process.env.FFMPEG||'ffmpeg';s=await startServer(dir);
+    const color=async hex=>{
+      const file=path.join(dir,hex+'.png');
+      await exec(ffmpeg,['-v','error','-f','lavfi','-i',`color=c=0x${hex}:s=160x160`,'-frames:v','1','-threads','1',file]);
+      const r=await fetch(s.url+'/api/import?name='+hex+'.png',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(file)});
+      assert.equal(r.status,200);return r.json();
+    };
+    const base=await color('8040c0'),top=await color('c88c50');
+    const cmd=async c=>{const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
+    await cmd({type:'setCanvas',canvas:'square'});
+    await cmd({type:'addClip',clip:{id:'base',mediaId:base.id,trackId:'video-1',startMs:0,inMs:0,outMs:250}});
+    const track=(await cmd({type:'addTrack',kind:'video'})).tracks.at(-1).id;
+    await cmd({type:'addClip',clip:{id:'top',mediaId:top.id,trackId:track,startMs:0,inMs:0,outMs:250,keyframes:[{timeMs:0,scale:.5,x:0,y:0}]}});
+    let normal;
+    for(const mode of ['normal','multiply','screen','overlay','darken','lighten','difference']) {
+      if(mode!=='normal')await cmd({type:'setClipSettings',clipId:'top',settings:{blendMode:mode}});
+      const start=await request(s,'/api/export',{resolution:720,fps:24,quality:'small'});assert.equal(start.status,200);
+      let job;for(let i=0;i<1000;i++){job=(await request(s,'/api/jobs/'+start.value.id)).value;if(job.status!=='running')break;await delay(100);}
+      assert.equal(job.status,'complete',mode+': '+job.error);
+      const out=path.join(dir,mode+'.mp4');await fs.writeFile(out,Buffer.from(await (await fetch(s.url+job.download)).arrayBuffer()));
+      const sample=async(x,y)=>(await exec(ffmpeg,['-v','error','-i',out,'-frames:v','1','-vf',`crop=2:2:${x}:${y},format=rgb24`,'-f','rawvideo','pipe:1'],{encoding:'buffer'})).stdout.subarray(0,3);
+      const center=await sample(360,360),outside=await sample(20,20);
+      if(mode==='normal'){normal={center,outside};continue;}
+      const expected=[0,1,2].map(i=>{const a=normal.outside[i],b=normal.center[i];return mode==='multiply'?a*b/255:mode==='screen'?255-(255-a)*(255-b)/255:mode==='overlay'?(a<128?2*a*b/255:255-2*(255-a)*(255-b)/255):mode==='darken'?Math.min(a,b):mode==='lighten'?Math.max(a,b):Math.abs(a-b);});
+      for(let i=0;i<3;i++){assert.ok(Math.abs(center[i]-expected[i])<22,`${mode}: ${[...center]} vs ${expected}`);assert.ok(Math.abs(outside[i]-normal.outside[i])<15,mode+' altera el exterior');}
+    }
+  }finally{await cleanup(s,dir);}
+});
+
+test('Curvas RGB modifican canales y conservan el alfa al exportar', {timeout:120000,skip:!fsSync.existsSync(engine)}, async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-curves-'));let s;
+  try {
+    const ffmpeg=process.env.FFMPEG||'ffmpeg';s=await startServer(dir);
+    const color=async hex=>{
+      const file=path.join(dir,hex+'.png');await exec(ffmpeg,['-v','error','-f','lavfi','-i',`color=c=0x${hex}:s=160x160`,'-frames:v','1','-threads','1',file]);
+      const r=await fetch(s.url+'/api/import?name='+hex+'.png',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(file)});return r.json();
+    };
+    const base=await color('0000ff'),top=await color('c88c50');
+    const cmd=async c=>{const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
+    await cmd({type:'setCanvas',canvas:'square'});
+    await cmd({type:'addClip',clip:{id:'base',mediaId:base.id,trackId:'video-1',startMs:0,inMs:0,outMs:250}});
+    const track=(await cmd({type:'addTrack',kind:'video'})).tracks.at(-1).id;
+    await cmd({type:'addClip',clip:{id:'top',mediaId:top.id,trackId:track,startMs:0,inMs:0,outMs:250,keyframes:[{timeMs:0,scale:.5,x:0,y:0}]}});
+    const sampleExport=async label=>{
+      const start=await request(s,'/api/export',{resolution:720,fps:24,quality:'small'});assert.equal(start.status,200);
+      let job;for(let i=0;i<1000;i++){job=(await request(s,'/api/jobs/'+start.value.id)).value;if(job.status!=='running')break;await delay(100);}
+      assert.equal(job.status,'complete',job.error);
+      const out=path.join(dir,label+'.mp4');await fs.writeFile(out,Buffer.from(await (await fetch(s.url+job.download)).arrayBuffer()));
+      return async (x,y)=>(await exec(ffmpeg,['-v','error','-i',out,'-frames:v','1','-vf',`crop=2:2:${x}:${y},format=rgb24`,'-f','rawvideo','pipe:1'],{encoding:'buffer'})).stdout.subarray(0,3);
+    };
+    const before=await sampleExport('before'),original=await before(360,360);
+    const id=[{x:0,y:0},{x:255,y:255}],curves={master:id,r:[{x:0,y:0},{x:255,y:128}],g:id,b:id};
+    await cmd({type:'setClipSettings',clipId:'top',settings:{colorCurves:curves}});
+    const after=await sampleExport('after'),center=await after(360,360),outside=await after(20,20);
+    assert.ok(Math.abs(center[0]-original[0]*128/255)<18,`${[...center]} vs ${[...original]}`);
+    assert.ok(Math.abs(center[1]-original[1])<18&&Math.abs(center[2]-original[2])<18);
+    assert.ok(outside[2]>150&&outside[0]<50,'El alfa exterior debe conservarse');
+    const curved={...curves,master:[{x:0,y:0},{x:75,y:35},{x:175,y:210},{x:255,y:255}]};
+    await cmd({type:'setClipSettings',clipId:'top',settings:{colorCurves:curved}});
+    const nonlinear=await sampleExport('nonlinear'),pixel=await nonlinear(360,360);
+    assert.ok(pixel[1]>original[1]&&pixel[2]<original[2],'La curva maestra modifica luces y sombras');
+  }finally{await cleanup(s,dir);}
+});
+
+test('Inserción, sobrescritura y deslizamiento conservan el montaje y la automatización', {timeout:30000,skip:!fsSync.existsSync(engine)},async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-insert-'));let s;
+  try {
+    s=await startServer(dir);
+    const cmd=async c=>{const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
+    const initial=await cmd({type:'addSticker',stickerId:'arrow',startMs:0,durationMs:2000});
+    const clip=initial.clips[0],mediaId=initial.media[0].id,trackId=clip.trackId;
+    await cmd({type:'setTransform',clipId:clip.id,keyframes:[{timeMs:0,scale:1,x:0,y:0},{timeMs:2000,scale:2,x:0,y:0}]});
+    const inserted=await cmd({type:'insertMedia',mediaId,trackId,startMs:800,inMs:100,outMs:600,mode:'insert',clipId:'inserted'});
+    assert.equal(inserted.clips.length,3);
+    const right=inserted.clips.find(c=>c.startMs===1300);assert.ok(right);assert.ok(right.keyframes.length>=2);
+    assert.equal(right.keyframes[0].scale,1.4);
+    const overwrite=await cmd({type:'insertMedia',mediaId,trackId,startMs:500,inMs:0,outMs:1000,mode:'overwrite',clipId:'overwrite'});
+    assert.equal(overwrite.clips.filter(c=>c.startMs<1500&&c.startMs+Math.round((c.outMs-c.inMs))>500).length,1);
+    const slipped=await cmd({type:'slip',clipId:'overwrite',offsetMs:250});
+    const changed=slipped.clips.find(c=>c.id==='overwrite');assert.equal(changed.startMs,500);assert.equal(changed.inMs,250);assert.equal(changed.outMs,1250);
+    assert.equal((await request(s,'/api/command',{type:'slip',clipId:'overwrite',offsetMs:-500})).status,400);
+    assert.equal((await cmd({type:'undo'})).clips.find(c=>c.id==='overwrite').inMs,0);
+  }finally{await cleanup(s,dir);}
+});
+
+test('Transiciones de deslizamiento y zoom mantienen el movimiento al exportar', {timeout:120000,skip:!fsSync.existsSync(engine)},async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-motion-transition-'));let s;
+  try {
+    const ffmpeg=process.env.FFMPEG||'ffmpeg';s=await startServer(dir);
+    const color=async name=>{
+      const file=path.join(dir,name+'.png');await exec(ffmpeg,['-v','error','-f','lavfi','-i',`color=${name}:s=160x160`,'-frames:v','1','-threads','1',file]);
+      const r=await fetch(s.url+'/api/import?name='+name+'.png',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(file)});return r.json();
+    };
+    const blue=await color('blue'),green=await color('lime');
+    const cmd=async c=>{const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
+    await cmd({type:'setCanvas',canvas:'square'});
+    await cmd({type:'addClip',clip:{id:'a',mediaId:blue.id,trackId:'video-1',startMs:0,inMs:0,outMs:1000}});
+    await cmd({type:'addClip',clip:{id:'b',mediaId:green.id,trackId:'video-1',startMs:1000,inMs:0,outMs:1000}});
+    for(const type of ['slideLeft','slideRight','slideUp','slideDown','zoomIn','zoomOut']) {
+      await cmd({type:'crossfade',clipId:'b',durationMs:500,transitionType:type});
+      const start=await request(s,'/api/export',{resolution:720,fps:24,quality:'small'});assert.equal(start.status,200);
+      let job;for(let i=0;i<1000;i++){job=(await request(s,'/api/jobs/'+start.value.id)).value;if(job.status!=='running')break;await delay(100);}
+      assert.equal(job.status,'complete',type+': '+job.error);
+      const file=path.join(dir,type+'.mp4');await fs.writeFile(file,Buffer.from(await (await fetch(s.url+job.download)).arrayBuffer()));
+      const sample=async(x,y)=>(await exec(ffmpeg,['-v','error','-ss','0.75','-i',file,'-frames:v','1','-vf',`crop=2:2:${x}:${y},format=rgb24`,'-f','rawvideo','pipe:1'],{encoding:'buffer'})).stdout;
+      const a=await sample(20,20),b=await sample(700,700),center=await sample(360,360);
+      if(type.startsWith('slide'))assert.ok((a[1]>150&&b[2]>150)||(a[2]>150&&b[1]>150),type+': '+[...a]+' / '+[...b]);
+      if(type==='zoomIn')assert.ok(a[2]>150&&center[1]>150,'zoomIn: '+[...a]+' / '+[...center]);
+      if(type==='zoomOut')assert.ok(a[1]>150&&center[1]>150,'zoomOut: '+[...a]+' / '+[...center]);
+      await cmd({type:'undo'});
+    }
+  }finally{await cleanup(s,dir);}
+});

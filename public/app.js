@@ -6,7 +6,14 @@ import {titleMotion} from './title-motion.js';
 import {wavFromAudio} from './voiceover.js';
 import {interpolationFactor} from './interpolation.js';
 import {stickers} from './stickers.js';
+import {setupPolygonEditor} from './polygon-editor.js';
+import {blendModes} from './blending.js';
+import {colorCurveCss} from './color-curves.js';
+import {setupColorCurves} from './color-curve-editor.js';
+import {setupSourceEditor} from './source-editor.js';
+import {transitionMotion} from './transitions.js';
 const $ = id => document.getElementById(id);
+for(const [value,label] of Object.entries(blendModes)){const option=document.createElement('option');option.value=value;option.textContent=label;$('blend-mode').append(option);}
 const el = (tag, cls, text) => {
   const node = document.createElement(tag);
   if (cls) node.className = cls;
@@ -140,7 +147,8 @@ function renderMedia() {
     info.append(el('div','',m.name), el('small','muted',m.hasImage?'Imagen':clock(m.durationMs)));
     const add = el('button','','＋'); add.title = 'Añadir a la línea de tiempo';
     add.addEventListener('click', () => addMedia(m.id).catch(fail));
-    item.append(icon, info, add); list.append(item);
+    const inspect=el('button','','◉');inspect.title='Abrir visor de origen';inspect.onclick=()=>openSource(m);
+    item.append(icon, info, add,inspect); list.append(item);
   }
 }
 async function addMedia(id, trackId, startMs) {
@@ -314,6 +322,7 @@ function renderInspector() {
   $('reframe-panel').hidden=$('stabilize-panel').hidden;
   $('reframe-start').disabled=!!stabilizationJob;$('reframe-clear').hidden=!c?.cropFrames?.length;
   $('freeze-form').hidden=$('stabilize-panel').hidden;
+  $('slip-form').hidden=!c;$('slip-offset').value='0';
   $('stabilize-clear').hidden=!c?.stabilizedId;
   $('stabilize-start').disabled=!!stabilizationJob||!!c?.reverseSource;
   $('reverse-start').hidden=!!c?.reverseSource;$('reverse-start').disabled=!!stabilizationJob;
@@ -331,11 +340,13 @@ function renderInspector() {
     $('audio-tail').value=seconds(s.audioTailMs);
     $('key-color').value=s.keyColor;$('key-similarity').value=s.keySimilarity;$('key-blend').value=s.keyBlend;
     $('clip-fit').value=s.fit;
+    $('blend-mode').value=s.blendMode;
     $('color-brightness').value=s.brightness;$('color-contrast').value=s.contrast;$('color-saturation').value=s.saturation;
     $('flip-x').checked=s.flipX;$('flip-y').checked=s.flipY;$('rotation').value=s.rotation;
     $('crop-x').value=s.cropX;$('crop-y').value=s.cropY;
     for(const [id,value] of Object.entries({'mask-type':s.maskType,'mask-x':s.maskX,'mask-y':s.maskY,
       'mask-width':s.maskWidth,'mask-height':s.maskHeight,'mask-feather':s.maskFeather}))$(id).value=value;
+    updateMaskControls();
     $('curve-enabled').checked=!!s.speedCurve;
     curveDraft=s.speedCurve?s.speedCurve.map(p=>({...p})):[{at:0,rate:s.speedPct},{at:1000,rate:s.speedPct}];
     renderCurveEditor();
@@ -418,16 +429,19 @@ function syncMedia() {
     const elapsed=position-c.startMs;
     const before=keys.filter(k=>k.timeMs<=elapsed).at(-1) || keys[0];
     const after=keys.find(k=>k.timeMs>elapsed) || before;
+    const motion=transitionMotion(c,elapsed);
     if(before && after) {
       const ratio=after.timeMs===before.timeMs?0:interpolationFactor(before,(elapsed-before.timeMs)/(after.timeMs-before.timeMs));
       const mix=(a,b)=>a+(b-a)*ratio;
-      layer.style.transform='translate('+mix(before.x,after.x)*100+'%, '+mix(before.y,after.y)*100+'%) scale('+mix(before.scale,after.scale)+')';
-    } else layer.style.transform='';
+      layer.style.transform='translate('+((mix(before.x,after.x)+motion.x)*100)+'%, '+((mix(before.y,after.y)+motion.y)*100)+'%) scale('+(mix(before.scale,after.scale)*motion.scale)+')';
+    } else layer.style.transform='translate('+(motion.x*100)+'%, '+(motion.y*100)+'%) scale('+motion.scale+')';
     layer.style.opacity=String(fadeLevel(c,elapsed));
-    const look=colorFilters(c).css;
+    layer.style.mixBlendMode=c.blendMode||'normal';
+    const look=[colorFilters(c).css,colorCurveCss(c.colorCurves)].filter(v=>v&&v!=='none').join(' ')||'none';
     const mask=maskStyle(c),wipe=elapsed<(c.fadeInMs||0)?previewWipe(c,elapsed):null;
     layer.style.maskImage=wipe?[...(mask.image==='none'?[]:[mask.image]),wipe].join(','):mask.image;
     layer.style.maskComposite=wipe?'intersect':mask.composite;
+    layer.style.maskSize=c.maskType==='polygon'?'100% 100%':'auto';
     video.style.objectFit=c.fit||'contain';
     const crop=cropAt(c,elapsed);video.style.objectPosition=crop.x+'% '+crop.y+'%';
     const orientation='rotate('+(c.rotation||0)+'deg) scale('+(c.flipX?-1:1)+','+(c.flipY?-1:1)+')';
@@ -589,6 +603,21 @@ $('seek').oninput = e => seek(+e.target.value);
 $('undo').onclick = () => command('undo');
 $('redo').onclick = () => command('redo');
 $('canvas-select').onchange = e => command('setCanvas',{canvas:e.target.value});
+function updateMaskControls() {
+  const polygon=$('mask-type').value==='polygon';$('polygon-open').hidden=!polygon;$('mask-bounds').hidden=polygon;
+}
+$('mask-type').onchange=updateMaskControls;
+setupPolygonEditor({
+  getClip:()=>project?.clips.find(c=>c.id===selected),
+  getCanvas:()=>canvases[project.canvas]||canvases.vertical,
+  prepare:c=>{stop();seek(c.startMs);},
+  getSource:c=>videos.get(c.id)?.video,
+  save:points=>command('setClipSettings',{clipId:selected,settings:{maskType:'polygon',maskPoints:points}})
+});
+setupColorCurves({getClip:()=>project?.clips.find(c=>c.id===selected),save:curves=>command('setClipSettings',{clipId:selected,settings:{colorCurves:curves}})});
+const openSource=setupSourceEditor({getProject:()=>project,getSelected:()=>project?.clips.find(c=>c.id===selected),getPosition:()=>position,prepare:()=>stop(),
+  insert:async args=>{const clipId=uid();if(!await command('insertMedia',{...args,clipId}))return false;selectOnly(clipId);position=args.startMs;render();return true;}});
+$('slip-form').onsubmit=async e=>{e.preventDefault();if(selected)await command('slip',{clipId:selected,offsetMs:Math.round(+$('slip-offset').value*1000)});};
 $('new-project').onclick = () => {if(confirm('¿Crear un proyecto vacío? Puedes deshacer este cambio.')) command('newProject');};
 $('open-project').onclick = () => $('project-file').click();
 $('project-file').onchange = async e => {
@@ -628,12 +657,13 @@ $('duplicate').onclick = async () => {
 $('effects-form').onsubmit = async e => {
   e.preventDefault();if(!selected)return;
   await command('setClipSettings',{clipId:selected,settings:{
-    speedPct:+$('speed-pct').value,volumePct:+$('volume-pct').value,gainDb:+$('gain-db').value,muted:$('clip-muted').checked,
+    speedPct:+$('speed-pct').value,volumePct:+$('volume-pct').value,gainDb:+$('gain-db').value,muted:$('clip-muted').checked,blendMode:$('blend-mode').value,
     look:$('clip-look').value,fadeInMs:Math.round(+$('fade-in').value*1000),fadeOutMs:Math.round(+$('fade-out').value*1000),
     audioTailMs:Math.round(+$('audio-tail').value*1000),keyColor:$('key-color').value,
     keySimilarity:+$('key-similarity').value,keyBlend:+$('key-blend').value,fit:$('clip-fit').value,
     maskType:$('mask-type').value,maskX:+$('mask-x').value,maskY:+$('mask-y').value,
     maskWidth:+$('mask-width').value,maskHeight:+$('mask-height').value,maskFeather:+$('mask-feather').value,
+    maskPoints:project.clips.find(c=>c.id===selected)?.maskPoints||clipDefaults({}).maskPoints,
     speedCurve:$('curve-enabled').checked?curveDraft:null,
     brightness:+$('color-brightness').value,contrast:+$('color-contrast').value,saturation:+$('color-saturation').value,
     flipX:$('flip-x').checked,flipY:$('flip-y').checked,rotation:+$('rotation').value,cropX:+$('crop-x').value,cropY:+$('crop-y').value
