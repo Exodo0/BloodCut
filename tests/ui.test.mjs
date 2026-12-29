@@ -52,6 +52,11 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:120000,skip:
     assert.equal(await evaluate("JSON.parse(localStorage.getItem('bloodcut-shortcuts')).split === 'KeyX'"),true);
     await evaluate("document.getElementById('caption-text').value='Hola UI';document.getElementById('caption-animation').value='custom';document.getElementById('caption-animation').dispatchEvent(new Event('change'));document.getElementById('caption-enter-type').value='up';document.getElementById('caption-exit-type').value='left';document.getElementById('caption-form').requestSubmit();true");
     await waitFor(()=>evaluate("document.getElementById('captions')?.textContent.includes('Hola UI')"));
+    await evaluate("document.getElementById('caption-styles-open').click();document.getElementById('text-style-all').click();document.getElementById('text-style-select').value='highlight';document.getElementById('text-style-apply').click();true");
+    await waitFor(()=>evaluate("!document.getElementById('text-styles-dialog').open"));
+    const styleRevision=await evaluate("document.getElementById('revision').textContent");
+    await evaluate("document.getElementById('undo').click();true");
+    await waitFor(()=>evaluate("document.getElementById('revision').textContent!=="+JSON.stringify(styleRevision)));
     await evaluate("document.querySelector('#captions button[title=\"Editar subtítulo\"]')?.click();true");
     await waitFor(()=>evaluate("document.getElementById('caption-animation').value==='custom' && document.getElementById('caption-enter-type').value==='up'"));
     await evaluate("document.getElementById('caption-reset').click();true");

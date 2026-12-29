@@ -70,6 +70,15 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     assert.ok(!added.result.isError,JSON.stringify(added));
     const state=await (await fetch('http://127.0.0.1:'+p+'/api/state',{headers:{'x-bloodcut-token':token}})).json();
     assert.equal(state.captions[0].text,'Hola MCP');
+    const styleList=await rpc('tools/call',{name:'text_style_list',arguments:{}});
+    assert.ok(JSON.parse(styleList.result.content[0].text).length>=4);
+    const styleSave=await rpc('tools/call',{name:'text_style_save',arguments:{kind:'caption',sourceId:state.captions[0].id,name:'Mío',expectedRevision:state.revision}});
+    assert.ok(!styleSave.result.isError,JSON.stringify(styleSave));
+    const styled=JSON.parse(styleSave.result.content[0].text),styleId=styled.textStyles[0].id;
+    const styleApply=await rpc('tools/call',{name:'text_style_apply',arguments:{kind:'caption',ids:[state.captions[0].id],styleId,expectedRevision:styled.revision}});
+    assert.ok(!styleApply.result.isError,JSON.stringify(styleApply));
+    const styleDelete=await rpc('tools/call',{name:'text_style_delete',arguments:{id:styleId,expectedRevision:JSON.parse(styleApply.result.content[0].text).revision}});
+    assert.ok(!styleDelete.result.isError,JSON.stringify(styleDelete));
     const canvas=await rpc('tools/call',{name:'canvas_set',arguments:{canvas:'square'}});
     assert.ok(!canvas.result.isError);
     const custom=await rpc('tools/call',{name:'canvas_set',arguments:{canvas:'custom',canvasSize:{width:800,height:1000}}});

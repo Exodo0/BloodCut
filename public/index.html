@@ -298,6 +298,7 @@
       <hr style="border:0;border-top:1px solid #313239;margin:18px 0">
       <details id="title-details">
         <summary>Títulos de texto</summary>
+        <button id="title-styles-open" type="button">Estilos de texto</button>
         <form id="title-form" class="inspector-fields">
           <label>Texto<textarea id="title-text" rows="2" maxlength="500" required></textarea></label>
           <label>Inicio (s)<input id="title-start" type="number" min="0" step=".001" value="0" required></label>
@@ -330,6 +331,7 @@
       </details>
       <hr style="border:0;border-top:1px solid #313239;margin:18px 0">
       <h2 class="panel-title">Subtítulos</h2>
+      <button id="caption-styles-open" type="button">Estilos de subtítulos</button>
       <form id="caption-form" class="inspector-fields">
         <label>Texto<textarea id="caption-text" rows="2" required maxlength="2000"></textarea></label>
         <label>Estilo<select id="caption-style"><option value="classic">Clásico</option><option value="bold">Grande</option><option value="highlight">Resaltado</option></select></label>
@@ -387,6 +389,22 @@
   </section>
   <footer class="statusbar"><span id="status" role="status" aria-live="polite">Iniciando BloodCut…</span><span id="processing-status"></span><button id="processing-cancel" hidden>Cancelar proceso</button></footer>
 </main>
+<dialog id="text-styles-dialog" aria-labelledby="text-styles-heading">
+  <h2 id="text-styles-heading">Estilos de texto</h2>
+  <label>Tipo<select id="text-style-kind"><option value="caption">Subtítulos</option><option value="title">Títulos</option></select></label>
+  <label>Estilo<select id="text-style-select"></select></label>
+  <div id="text-style-preview" class="type-sample"><span>Vista previa</span></div>
+  <div class="dialog-actions"><button id="text-style-all" type="button">Seleccionar todos</button><button id="text-style-none" type="button">Quitar selección</button></div>
+  <div id="text-style-items"></div>
+  <details class="effect-group">
+    <summary>Mis estilos</summary>
+    <label>Texto de origen<select id="text-style-source"></select></label>
+    <label>Nombre<input id="text-style-name" maxlength="80"></label>
+    <div class="dialog-actions"><button id="text-style-save" type="button">Guardar desde texto</button><button id="text-style-rename" type="button">Renombrar elegido</button><button id="text-style-delete" type="button">Eliminar elegido</button></div>
+  </details>
+  <p id="text-style-status" role="status"></p>
+  <div class="dialog-actions"><button id="text-style-close" type="button">Cerrar</button><button id="text-style-apply" class="primary" type="button">Aplicar a selección</button></div>
+</dialog>
 <dialog id="layout-dialog" aria-labelledby="layout-heading">
   <form id="layout-form">
     <h2 id="layout-heading">Pantalla dividida</h2>

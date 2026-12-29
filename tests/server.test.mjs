@@ -184,6 +184,36 @@ test('Pantalla dividida exporta las celdas y conserva tiempos e historial', {tim
   } finally {await cleanup(s,dir);}
 });
 
+test('Estilos de texto personalizados se guardan y aplican en lote sin alterar tiempos', {timeout:30000},async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-text-styles-'));let s;
+  try {
+    s=await startServer(dir);
+    const cmd=async c=>{const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
+    await cmd({type:'caption',text:'Uno',startMs:0,endMs:500,style:'highlight'});
+    let p=await cmd({type:'caption',text:'Dos',startMs:500,endMs:1000});
+    const [a,b]=p.captions;
+    p=await cmd({type:'saveTextStyle',kind:'caption',sourceId:a.id,name:'Mi estilo',expectedRevision:p.revision});
+    const style=p.textStyles[0];assert.equal(style.captionStyle,'highlight');
+    const before=structuredClone(p.captions);
+    assert.equal((await request(s,'/api/command',{type:'applyTextStyle',kind:'title',ids:[b.id],styleId:style.id,expectedRevision:p.revision})).status,400);
+    p=await cmd({type:'applyTextStyle',kind:'caption',ids:[a.id,b.id],styleId:style.id,expectedRevision:p.revision});
+    assert.ok(p.captions.every(c=>c.style==='highlight'));
+    assert.deepEqual(p.captions.map(c=>[c.id,c.text,c.startMs,c.endMs]),before.map(c=>[c.id,c.text,c.startMs,c.endMs]));
+    p=await cmd({type:'renameTextStyle',id:style.id,name:'Renombrado',expectedRevision:p.revision});
+    assert.equal(p.textStyles[0].name,'Renombrado');
+    const opened=await cmd({type:'openProject',project:p});assert.equal(opened.textStyles[0].name,'Renombrado');
+    p=await cmd({type:'deleteTextStyle',id:style.id,expectedRevision:opened.revision});assert.equal(p.textStyles.length,0);
+    const undo=await cmd({type:'undo'});assert.equal(undo.textStyles[0].id,style.id);
+    p=await cmd({type:'title',text:'Título',startMs:0,endMs:1000,size:96,x:.4,y:.3,color:'coral',box:true});
+    const title=p.titles[0];
+    p=await cmd({type:'saveTextStyle',kind:'title',sourceId:title.id,name:'Título propio',expectedRevision:p.revision});
+    const titleStyle=p.textStyles.at(-1);
+    p=await cmd({type:'title',text:'Otro',startMs:1000,endMs:2000,size:50,x:.5,y:.5,color:'white',box:false});
+    p=await cmd({type:'applyTextStyle',kind:'title',ids:[p.titles[1].id],styleId:titleStyle.id,expectedRevision:p.revision});
+    assert.equal(p.titles[1].size,96);assert.equal(p.titles[1].color,'coral');assert.equal(p.titles[1].x,.5);
+  } finally {await cleanup(s,dir);}
+});
+
 test('Los paquetes portátiles conservan medios y edición en otra instalación', {timeout:120000}, async()=>{
   const rootDir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-bundle-'));
   const aDir=path.join(rootDir,'a'),bDir=path.join(rootDir,'b');let a,b;

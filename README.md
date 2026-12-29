@@ -1,6 +1,6 @@
 # BloodCut
 
-Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.48 incorpora diseños de pantalla dividida.
+Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.49 incorpora estilos reutilizables de texto.
 
 ## Funciones
 
@@ -11,6 +11,7 @@ Editor de video local para Windows x64, con interfaz de escritorio WebView2, mot
 - Detectar cambios de plano y dividir el clip con sus vínculos después de revisar los cortes.
 - Detectar pulsos de audio y crear marcadores que sirven como puntos de ajuste.
 - Distribuir dos, tres o cuatro clips en pantalla dividida con separación configurable.
+- Aplicar estilos de títulos y subtítulos en lote y guardar estilos propios en el proyecto.
 - Mover, recortar, dividir, duplicar y eliminar clips. Seleccionar y mover o eliminar grupos, bloquear pistas, cerrar huecos, ajustar a bordes, ampliar la línea de tiempo y deshacer o rehacer cambios.
 - Cortar, copiar y pegar selecciones de clips con sus vínculos y distancias. Elegir el tiempo y la pista de destino, o pegar en el cursor sobre las pistas originales.
 - Mover grupos entre pistas magnéticas conservando sus distancias y vínculos. Cuando los cortes no coinciden, el editor divide los clips de destino necesarios. Si un corte atravesaría un fundido, el editor solicita otro punto de inserción.
@@ -68,6 +69,8 @@ La transcripción automática local queda para una fase posterior. El reencuadre
 **Montar al compás.** Selecciona un clip con audio, abre **Marcadores** y pulsa **Detectar ritmo del clip**. Ajusta sensibilidad y separación mínima, analiza y elige los pulsos que quieras marcar. Los marcadores participan en el ajuste de la línea de tiempo. El análisis admite tramos de hasta diez minutos y estima el tempo a partir de los pulsos detectados. MCP ofrece `beat_detect`, `job_status` y `beat_markers`.
 
 **Pantalla dividida.** Selecciona de dos a cuatro clips de video superpuestos en pistas distintas y pulsa **Pantalla dividida**. Elige el diseño, ordena las celdas y ajusta la separación. La confirmación reemplaza el encuadre, las máscaras, la opacidad y el fondo de los clips seleccionados. Los tiempos y el audio se conservan. Puedes deshacer el diseño. MCP ofrece `layout_apply`.
+
+**Estilos de texto.** Abre **Estilos de subtítulos** o **Estilos de texto** dentro de Títulos. Elige un estilo, marca los textos y aplica. En **Mis estilos** puedes guardar la apariencia de un texto existente, renombrarla o eliminarla. El estilo conserva tipografía y apariencia, mientras el texto, los tiempos y la animación se mantienen. Los estilos propios viajan con el proyecto. MCP ofrece `text_style_list`, `text_style_save`, `text_style_rename`, `text_style_delete` y `text_style_apply`.
 
 ## Flujo de edición
 

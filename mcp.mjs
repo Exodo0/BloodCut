@@ -187,6 +187,11 @@ const tools=[
   },['canvas'])],
   ['work_range_set','Definir o quitar el rango de trabajo de la línea de tiempo',schema({range:{anyOf:[timeRange,{type:'null'}]},...rev},['range'])],
   ['marker_add','Añadir un marcador a la línea de tiempo',schema({timeMs:num,label:str,...rev},['timeMs','label'])],
+  ['text_style_list','Consultar estilos de texto incluidos y personalizados',schema()],
+  ['text_style_save','Guardar la apariencia de un título o subtítulo como estilo',schema({kind:{type:'string',enum:['title','caption']},sourceId:str,name:str,...rev},['kind','sourceId','name','expectedRevision'])],
+  ['text_style_rename','Renombrar un estilo personalizado',schema({id:str,name:str,...rev},['id','name','expectedRevision'])],
+  ['text_style_delete','Eliminar un estilo personalizado',schema({id:str,...rev},['id','expectedRevision'])],
+  ['text_style_apply','Aplicar un estilo a varios textos conservando sus tiempos',schema({kind:{type:'string',enum:['title','caption']},ids:{type:'array',minItems:1,maxItems:5000,items:str},styleId:str,...rev},['kind','ids','styleId','expectedRevision'])],
   ['beat_detect','Analizar el ritmo del audio de un clip y consultar el resultado con job_status',schema({clipId:str,sensitivity:{type:'number',minimum:0,maximum:1},minGapMs:{type:'integer',minimum:100,maximum:2000}},['clipId'])],
   ['beat_markers','Crear marcadores de ritmo revisados en la línea de tiempo',schema({times:{type:'array',minItems:1,maxItems:1000,items:num},...rev},['times','expectedRevision'])],
   ['marker_update','Editar un marcador',schema({id:str,timeMs:num,label:str,...rev},['id','timeMs','label'])],
@@ -243,6 +248,11 @@ async function call(name,a={}) {
   if(name==='media_check')return api('/api/command','POST',{type:'checkMedia',...a});
   if(name==='media_relink')return relinkFile(a);
   if(name==='layout_apply')return api('/api/command','POST',{type:'applySplitLayout',...a});
+  if(name==='text_style_list')return api('/api/text-styles');
+  if(['text_style_save','text_style_rename','text_style_delete','text_style_apply'].includes(name)) {
+    const type={text_style_save:'saveTextStyle',text_style_rename:'renameTextStyle',text_style_delete:'deleteTextStyle',text_style_apply:'applyTextStyle'}[name];
+    return api('/api/command','POST',{type,...a});
+  }
   if(name==='scene_detect')return api('/api/scenes','POST',a);
   if(name==='beat_detect')return api('/api/beats','POST',a);
   if(name==='beat_markers')return api('/api/command','POST',{type:'addBeatMarkers',...a});
@@ -281,8 +291,8 @@ async function dispatch(m) {
   if(m.method==='ping')return {};
   if(m.method==='tools/list')return {tools:tools.map(([name,description,inputSchema])=>({
     name,description,inputSchema,
-    annotations:{readOnlyHint:['project_inspect','export_status','job_status','sticker_list','proxy_list'].includes(name),
-      destructiveHint:['clip_delete','clip_group_delete','clip_ripple_delete','media_insert','media_bin_delete','media_remove','caption_delete','title_delete','project_undo','export_cancel','proxy_cancel','job_cancel'].includes(name),
+    annotations:{readOnlyHint:['project_inspect','export_status','job_status','sticker_list','proxy_list','text_style_list'].includes(name),
+      destructiveHint:['clip_delete','clip_group_delete','clip_ripple_delete','media_insert','media_bin_delete','media_remove','caption_delete','title_delete','text_style_delete','project_undo','export_cancel','proxy_cancel','job_cancel'].includes(name),
       openWorldHint:false}
   }))};
   if(m.method==='tools/call'){try{const result=await call(m.params?.name,m.params?.arguments);return {content:[{type:'text',text:JSON.stringify(result)}]};}catch(e){return {isError:true,content:[{type:'text',text:e.message}]};}}

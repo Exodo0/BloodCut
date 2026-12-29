@@ -36,6 +36,7 @@ import {setupMediaRelink} from './media-relink-editor.js';
 import {setupSceneEditor} from './scene-editor.js';
 import {setupBeatEditor} from './beat-editor.js';
 import {setupSplitLayoutEditor} from './split-layout-editor.js';
+import {setupTextStyleEditor} from './text-style-editor.js';
 import {setupAudioMixEditor} from './audio-mix-editor.js';
 import {setupSourceEditor} from './source-editor.js';
 import {setupSubjectEditor} from './subject-editor.js';
@@ -276,6 +277,7 @@ const openRelink=setupMediaRelink({getProject:()=>project,check:()=>command('che
 setupSceneEditor({getProject:()=>project,getSelected:()=>project?.clips.find(c=>c.id===selected),api,commit:command,prepare:()=>stop()});
 setupBeatEditor({getSelected:()=>project?.clips.find(c=>c.id===selected),api,commit:command,seek,prepare:()=>stop()});
 setupSplitLayoutEditor({getProject:()=>project,getSelection:()=>[...selection],commit:command,prepare:()=>stop()});
+setupTextStyleEditor({getProject:()=>project,getSelectedText:()=>selectedText,commit:command});
 function renderMedia() {
   const list = $('media-list'); list.replaceChildren();
   mediaLibrary?.sync();const visible=mediaLibrary?.visible()||project.media.filter(m=>!m.derivedFrom);

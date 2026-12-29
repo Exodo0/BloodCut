@@ -38,6 +38,7 @@ import {mediaRemovalSet} from './public/media-usage.js';
 import {mediaExtensions,sameMediaShape,hashFile,receiveMedia,resolveProjectMedia} from './media-relink.mjs';
 import {detectScenes} from './scene-detection.mjs';
 import {splitLayouts,layoutSettings} from './public/split-layouts.js';
+import {builtinTextStyles,validTextStyles,textStyleFromItem,applyTextStyle} from './public/text-styles.js';
 import {keyHex,spillFilter} from './public/chroma-key.js';
 import {planClipPaste} from './public/timeline-clipboard.js';
 import {sliceAudioMixKeys,validAudioMixKeys,audioMixCommands} from './public/audio-automation.js';
@@ -550,6 +551,32 @@ async function command(c) {
       if(!added.length)return project;
       return save({...project,revision:project.revision+1,markers:[...markers,...added].sort((a,b)=>a.timeMs-b.timeMs)});
     }
+    if(['saveTextStyle','renameTextStyle','deleteTextStyle','applyTextStyle'].includes(c.type)) {
+      if(!Number.isSafeInteger(c.expectedRevision))throw Error('Se requiere la revisión del proyecto');
+      const styles=project.textStyles||[];
+      if(c.type==='saveTextStyle') {
+        const items=c.kind==='title'?project.titles:c.kind==='caption'?project.captions:null;
+        const item=items?.find(x=>x.id===c.sourceId),name=typeof c.name==='string'?c.name.trim():'';
+        if(!item||!name||name.length>80||styles.length>=100)throw Error('Estilo o texto de origen inválido');
+        const style={id:randomUUID(),name,...textStyleFromItem(c.kind,item)};
+        if(!validTextStyles([...styles,style]))throw Error('Estilo inválido');
+        return save({...project,revision:project.revision+1,textStyles:[...styles,style]});
+      }
+      if(c.type==='renameTextStyle'||c.type==='deleteTextStyle') {
+        if(!styles.some(s=>s.id===c.id))throw Error('Estilo personalizado no encontrado');
+        const name=typeof c.name==='string'?c.name.trim():'';
+        const next=c.type==='deleteTextStyle'?styles.filter(s=>s.id!==c.id):styles.map(s=>s.id===c.id?{...s,name}:s);
+        if(!validTextStyles(next))throw Error('Nombre de estilo inválido');
+        return save({...project,revision:project.revision+1,textStyles:next});
+      }
+      const key=c.kind==='title'?'titles':c.kind==='caption'?'captions':null,ids=c.ids;
+      const style=[...builtinTextStyles,...styles].find(s=>s.id===c.styleId);
+      if(!key||!style||(style.kind!=='both'&&style.kind!==c.kind)||!Array.isArray(ids)||!ids.length||ids.length>5000||
+        new Set(ids).size!==ids.length||ids.some(id=>!(project[key]||[]).some(x=>x.id===id)))
+        throw Error('Selección o estilo inválidos');
+      const selected=new Set(ids);
+      return save({...project,revision:project.revision+1,[key]:(project[key]||[]).map(x=>selected.has(x.id)?applyTextStyle(c.kind,x,style):x)});
+    }
     if(c.type==='deleteMarker')return save({...project,revision:project.revision+1,markers:(project.markers||[]).filter(m=>m.id!==c.id)});
     if(c.type==='newProject') return save({...initial(),revision:project.revision+1},true,true);
     if(c.type==='addSticker') {
@@ -575,7 +602,8 @@ async function command(c) {
     }
     if(c.type==='openProject') {
       const p=c.project;
-      if(!p||p.version!==1||!Array.isArray(p.media)||!Array.isArray(p.tracks)||!Array.isArray(p.clips)||!Array.isArray(p.captions)) throw Error('Proyecto inválido');
+      if(!p||p.version!==1||!Array.isArray(p.media)||!Array.isArray(p.tracks)||!Array.isArray(p.clips)||!Array.isArray(p.captions)||
+        (p.textStyles!=null&&!validTextStyles(p.textStyles))) throw Error('Proyecto inválido');
       const mediaRoot=await fsp.realpath(mediaDir);
       const media=[];
       for(const m of p.media) {
@@ -1880,6 +1908,7 @@ const server=http.createServer(async(req,res)=>{
     if(p==='/api/state'&&req.method==='GET') return json(res,200,project);
     if(p==='/api/clipboard'&&req.method==='POST') {const b=await body(req);return json(res,200,await serial(()=>captureClips(b)));}
     if(p==='/api/stickers'&&req.method==='GET') return json(res,200,stickers);
+    if(p==='/api/text-styles'&&req.method==='GET')return json(res,200,[...builtinTextStyles,...(project.textStyles||[])]);
     if(p==='/api/proxies'&&req.method==='GET')return json(res,200,await proxies.list(u.searchParams.get('profile')??540));
     if(p==='/api/proxies'&&req.method==='POST'){const b=await body(req);return json(res,200,await proxies.enqueue(b.mediaIds,b.profile??540));}
     if(p==='/api/proxies/cancel'&&req.method==='POST')return json(res,200,proxies.cancel());
