@@ -18,5 +18,5 @@ export function adjustmentFilters(a,width,height) {
   return [color,curves,a.blur?'gblur=sigma='+Math.max(.01,Math.min(width,height)*.012*a.blur/100)+':steps=3':''].filter(Boolean).join(',');
 }
 export function visualCompare(order,a,b) {
-  return (order.get(a.trackId)??0)-(order.get(b.trackId)??0)||a.startMs-b.startMs||a.id.localeCompare(b.id);
+  return (order.get(a.trackId)??0)-(order.get(b.trackId)??0)||a.startMs-b.startMs||(a.suborder??0)-(b.suborder??0)||a.id.localeCompare(b.id);
 }

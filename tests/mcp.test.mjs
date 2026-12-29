@@ -41,6 +41,7 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     assert.ok(list.result.tools.find(t=>t.name==='transition_dissolve').inputSchema.properties.transitionType.enum.includes('iris'));
     assert.ok(list.result.tools.find(t=>t.name==='clip_settings').inputSchema.properties.settings.properties.layerEffectKeys);
     assert.ok(list.result.tools.find(t=>t.name==='clip_settings').inputSchema.properties.settings.properties.audioMix);
+    assert.ok(list.result.tools.find(t=>t.name==='clip_settings').inputSchema.properties.settings.properties.canvasBackground);
     for(const name of ['background_remove','background_clear','job_status','job_cancel','audio_detach','clip_link','clip_unlink'])assert.ok(list.result.tools.some(t=>t.name===name));
     for(const name of ['adjustment_add','adjustment_update','adjustment_delete'])assert.ok(list.result.tools.some(t=>t.name===name));
     const adjustment=await rpc('tools/call',{name:'adjustment_add',arguments:{id:'grade',settings:{startMs:0,endMs:1000,look:'mono'}}});
@@ -117,6 +118,9 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     const unlinked=await rpc('tools/call',{name:'clip_unlink',arguments:{clipIds:['av']}});
     assert.ok(!unlinked.result.isError,JSON.stringify(unlinked));
     assert.ok(!JSON.parse(unlinked.result.content[0].text).clips.find(c=>c.id==='av-audio').linkId);
+    const canvasBg=await rpc('tools/call',{name:'clip_settings',arguments:{clipId:'av',settings:{canvasBackground:{mode:'blur',color:'#123456',blur:75}}}});
+    assert.ok(!canvasBg.result.isError,JSON.stringify(canvasBg));
+    assert.equal(JSON.parse(canvasBg.result.content[0].text).clips.find(c=>c.id==='av').canvasBackground.blur,75);
   } finally {
     reader?.close();mcp?.kill();server.kill();
     await new Promise(r=>server.exitCode!==null?r():server.once('close',r));

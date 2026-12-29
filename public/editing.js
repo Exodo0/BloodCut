@@ -7,6 +7,7 @@ import {defaultBezier,validBezier,validMaskKeys} from './bezier.js';
 import {transitionTypes} from './transitions.js';
 import {defaultLayerEffects,validLayerEffects,validLayerEffectKeys} from './layer-effects.js';
 import {defaultAudioMix,validAudioMix} from './audio-mix.js';
+import {defaultCanvasBackground,validCanvasBackground} from './canvas-background.js';
 // Shared timeline calculations for the editor and local service.
 export const canvases = {
   vertical: {width:1080,height:1920,label:'Vertical · 9:16'},
@@ -26,6 +27,7 @@ export const clipDefaults = c => ({
   speedPct:c.speedPct ?? 100, volumePct:c.volumePct ?? 100, muted:c.muted ?? false,
   fadeInMs:c.fadeInMs ?? 0, fadeOutMs:c.fadeOutMs ?? 0, audioTailMs:c.audioTailMs ?? 0, look:c.look ?? 'normal',
   keyColor:c.keyColor ?? 'none',keySimilarity:c.keySimilarity ?? 20,keyBlend:c.keyBlend ?? 10,fit:c.fit ?? 'contain',
+  canvasBackground:c.canvasBackground??defaultCanvasBackground(),
   maskType:c.maskType ?? 'none',maskX:c.maskX ?? 50,maskY:c.maskY ?? 50,
   maskWidth:c.maskWidth ?? 80,maskHeight:c.maskHeight ?? 80,maskFeather:c.maskFeather ?? 0,maskPoints:c.maskPoints ?? defaultPolygon(),speedCurve:c.speedCurve ?? null,
   maskBezier:c.maskBezier??defaultBezier(),maskKeyframes:c.maskKeyframes??[],
@@ -47,7 +49,7 @@ export function validSettings(s, len) {
     transitionTypes.includes(s.transitionType)&&typeof s.flipX==='boolean'&&typeof s.flipY==='boolean'&&
     Number.isInteger(s.rotation)&&s.rotation>=0&&s.rotation<360&&Number.isFinite(s.gainDb)&&s.gainDb>=-24&&s.gainDb<=24&&
     [s.cropX,s.cropY].every(n=>Number.isInteger(n)&&n>=0&&n<=100)&&Object.hasOwn(blendModes,s.blendMode)&&validColorCurves(s.colorCurves)&&validHsl(s.hsl)&&
-    validLayerEffects(s.layerEffects)&&validLayerEffectKeys(s.layerEffectKeys,len)&&validAudioMix(s.audioMix);
+    validLayerEffects(s.layerEffects)&&validLayerEffectKeys(s.layerEffectKeys,len)&&validAudioMix(s.audioMix)&&validCanvasBackground(s.canvasBackground);
 }
 export function colorFilters(c) {
   const s={brightness:c.brightness??0,contrast:c.contrast??100,saturation:c.saturation??100,look:c.look??'normal'},base=looks[s.look]||looks.normal,css=base.css==='none'?'':base.css,ff=base.ffmpeg;

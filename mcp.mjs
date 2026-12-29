@@ -101,6 +101,8 @@ const tools=[
     hsl:{anyOf:[{type:'null'},schema(hslFields)]},
     keyColor:{type:'string',enum:['none','green','blue']},keySimilarity:{type:'integer',minimum:1,maximum:100},keyBlend:{type:'integer',minimum:0,maximum:100},
     fit:{type:'string',enum:['contain','cover']},
+    canvasBackground:schema({mode:{type:'string',enum:['none','color','blur']},color:{type:'string',pattern:'^#[0-9a-fA-F]{6}$'},
+      blur:{type:'integer',minimum:0,maximum:100}},['mode','color','blur']),
     maskType:{type:'string',enum:['none','rectangle','ellipse','polygon','bezier']},
     maskBezier:bezierPoints,maskKeyframes:{type:'array',maxItems:100,items:maskKey},
     maskPoints:{type:'array',minItems:3,maxItems:16,items:{type:'object',properties:{x:{type:'integer',minimum:0,maximum:1000},y:{type:'integer',minimum:0,maximum:1000}},required:['x','y'],additionalProperties:false}},

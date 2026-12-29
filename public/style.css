@@ -326,6 +326,8 @@ button.polygon-handle[aria-pressed="true"] { background: #7656dc; outline: 2px s
 #audio-mix-dialog output { color: var(--muted); font-variant-numeric: tabular-nums; }
 #audio-mix-dialog .dialog-actions { margin-top: 12px; flex-wrap: wrap; }
 .preview-adjustment { position: absolute; inset: 0; pointer-events: none; }
+.preview-canvas-background { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.preview-canvas-background video, .preview-canvas-background img { object-fit: cover; width: 100%; height: 100%; }
 .adjustment-clip { background: #53456c; border-color: #ad91d6; }
 #adjustment-dialog { width: min(380px, calc(100% - 36px)); max-height: 85vh; overflow: auto; }
 #adjustment-dialog label { padding: 8px 0; }

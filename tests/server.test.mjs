@@ -191,6 +191,35 @@ test('Las capas de ajuste afectan solo las pistas inferiores durante su interval
     p=await cmd({type:'undo'});assert.equal(p.adjustments.length,1);
   }finally{await cleanup(s,dir);}
 });
+
+test('El fondo de lienzo sólido y desenfocado se exporta detrás del clip', {timeout:120000},async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-canvas-bg-'));let s;
+  try {
+    const ff=process.env.FFMPEG||'ffmpeg',source=path.join(dir,'red.mp4');
+    await exec(ff,['-v','error','-f','lavfi','-i','color=red:s=320x180:r=24:d=1','-c:v','libx264','-pix_fmt','yuv420p',source]);
+    s=await startServer(dir);
+    const imp=await fetch(s.url+'/api/import?name=red.mp4',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(source)});
+    assert.equal(imp.status,200);const m=await imp.json();
+    const cmd=async c=>{const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
+    await cmd({type:'addClip',clip:{id:'red',mediaId:m.id,trackId:'video-1',startMs:0,inMs:0,outMs:1000}});
+    const render=async mode=>{
+      await cmd({type:'setClipSettings',clipId:'red',settings:{canvasBackground:{mode,color:'#00ff00',blur:60}}});
+      const r=await request(s,'/api/export',{resolution:720,fps:24,quality:'small'});assert.equal(r.status,200);
+      let job;for(let i=0;i<1000;i++){job=(await request(s,'/api/jobs/'+r.value.id)).value;if(job.status!=='running')break;await delay(100);}
+      assert.equal(job.status,'complete',job.error);
+      const out=path.join(dir,mode+'.mp4');await fs.writeFile(out,Buffer.from(await (await fetch(s.url+job.download)).arrayBuffer()));
+      const pixel=async y=>(await exec(ff,['-v','error','-ss','0.2','-i',out,'-frames:v','1','-vf','crop=2:2:iw/2:ih*'+y+',format=rgb24','-f','rawvideo','pipe:1'],{encoding:'buffer'})).stdout.subarray(0,3);
+      return [await pixel(.1),await pixel(.5)];
+    };
+    const [solid,center]=await render('color');
+    assert.ok(solid[1]>solid[0]+100,JSON.stringify([...solid]));
+    assert.ok(center[0]>center[1]+100,JSON.stringify([...center]));
+    const [blurred,foreground]=await render('blur');
+    assert.ok(blurred[0]>blurred[1]+80,JSON.stringify([...blurred]));
+    assert.ok(foreground[0]>foreground[1]+100);
+    assert.equal((await request(s,'/api/command',{type:'setClipSettings',clipId:'red',settings:{canvasBackground:{mode:'color',color:'bad',blur:200}}})).status,400);
+  }finally{await cleanup(s,dir);}
+});
 test('API requires authentication, validates captions and rejects stale revisions', async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bloodcut-api-')); let s;
   try {

@@ -136,6 +136,13 @@
           <option value="vivid">Vívido</option><option value="bright">Luminoso</option><option value="soft">Suave</option>
         </select></label>
         <label>Ajuste al lienzo<select id="clip-fit"><option value="contain">Mostrar completo</option><option value="cover">Rellenar y recortar</option></select></label>
+        <details id="canvas-background-fields" class="effect-group">
+          <summary>Fondo del lienzo</summary>
+          <label>Fondo<select id="canvas-bg-mode"><option value="none">Sin fondo adicional</option><option value="color">Color sólido</option><option value="blur">Video desenfocado</option></select></label>
+          <label id="canvas-bg-color-field">Color<input id="canvas-bg-color" type="color" value="#20242c"></label>
+          <label id="canvas-bg-blur-field">Desenfoque (%)<input id="canvas-bg-blur" type="number" min="0" max="100" step="1" value="60" required></label>
+          <p class="muted">El fondo desenfocado usa el medio de origen y permanece fijo al lienzo.</p>
+        </details>
         <label>Modo de mezcla<select id="blend-mode"></select></label>
         <button type="button" id="layer-effects-open">Efectos de capa animables</button>
         <details class="effect-group">

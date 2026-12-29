@@ -138,6 +138,22 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:60000,skip:!
       const plain=await capturePreview('plain');
       const center=(40*80+40)*3;
       assert.ok(plain[center]>plain[center+1]+50,'La fuente del visor debe ser roja');
+      await evaluate("document.getElementById('canvas-bg-mode').value='color';document.getElementById('canvas-bg-color').value='#00ff00';document.getElementById('effects-form').requestSubmit();true");
+      await waitFor(()=>evaluate("!!document.querySelector('.preview-canvas-background')"));
+      await sleep(250);
+      const countColor=(pixels,channel)=>{
+        let count=0;for(let i=0;i<pixels.length;i+=3)if(pixels[i+channel]>pixels[i+(channel+1)%3]+50&&pixels[i+channel]>pixels[i+(channel+2)%3]+50)count++;
+        return count;
+      };
+      const solid=await capturePreview('canvas-solid');
+      assert.ok(countColor(solid,1)>100,'El fondo sólido aparece en el visor');
+      await evaluate("document.getElementById('canvas-bg-mode').value='blur';document.getElementById('effects-form').requestSubmit();true");
+      await waitFor(()=>evaluate("document.querySelector('.preview-canvas-background video')?.readyState>=2"));
+      await sleep(250);
+      const blur=await capturePreview('canvas-blur');
+      assert.ok(countColor(blur,0)>countColor(plain,0)+100,'El fondo desenfocado aparece en el visor');
+      await evaluate("document.getElementById('canvas-bg-mode').value='none';document.getElementById('effects-form').requestSubmit();true");
+      await waitFor(()=>evaluate("!document.querySelector('.preview-canvas-background')"));
       await evaluate("document.getElementById('add-adjustment').click();document.getElementById('adjustment-look').value='mono';document.getElementById('adjustment-look').dispatchEvent(new Event('input'));document.getElementById('adjustment-form').requestSubmit();true");
       await waitFor(()=>evaluate("!!document.querySelector('.adjustment-clip') && !!document.querySelector('.preview-adjustment')"));
       await sleep(250);
