@@ -1,6 +1,6 @@
 # BloodCut
 
-Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.8 incorpora atajos configurables y cierre automático de huecos por pista.
+Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.9 incorpora pistas magnéticas configurables.
 
 ## Funciones
 
@@ -20,6 +20,7 @@ Editor de video local para Windows x64, con interfaz de escritorio WebView2, mot
 - Guardar y abrir proyectos JSON con extensión `.bloodcut`.
 - Crear proxies de video y audio a 540p o 720p para el visor. El modo automático los prepara al usar medios de alta resolución o frecuencia. La exportación siempre usa los medios originales.
 - Configurar atajos de teclado y activar el cierre automático de huecos al eliminar clips en cada pista. Los cambios de montaje se pueden deshacer.
+- Activar pistas magnéticas para insertar, mover, recortar y eliminar clips desplazando los cortes siguientes. La guía de arrastre muestra el punto de inserción.
 - Consultar y editar el proyecto compartido mediante MCP por stdio.
 
 La transcripción automática local queda para una fase posterior. El reencuadre detecta movimiento y puede seguir elementos ajenos al sujeto deseado. La cobertura y las fases pendientes están en [la revisión de funciones](PARITY.md).
@@ -33,6 +34,8 @@ La curva de velocidad define puntos sobre la duración del archivo de origen. El
 Los atajos principales son Espacio para reproducir, S para dividir, Supr para eliminar, Ctrl+D para duplicar y Ctrl+Z / Ctrl+Mayús+Z para deshacer o rehacer. El visor y la exportación usan filtros equivalentes, aunque la clave de color y el texto pueden presentar pequeñas diferencias de renderizado.
 
 Abre **Atajos** para reasignar o quitar combinaciones y restaurar los valores predeterminados. Las flechas avanzan o retroceden un fotograma según la frecuencia del medio seleccionado, o a 30 fps si no hay selección. El botón ⇤ de cada pista activa el cierre automático al eliminar. Los clips superpuestos conservan su tiempo compartido y las demás pistas permanecen intactas.
+
+El botón ◇ activa el magnetismo y cierra los huecos existentes de esa pista. Al arrastrar, la guía señala el borde de inserción. Los clips superpuestos se desplazan como bloques para conservar las transiciones. Los grupos mantienen sus distancias y, si varias pistas magnéticas no comparten un borde compatible, se solicita moverlas por separado. Los títulos, subtítulos y marcadores mantienen sus tiempos absolutos.
 
 Usa Ctrl o Mayús al pulsar un clip para añadirlo o quitarlo de la selección. Ctrl+A selecciona los clips de pistas desbloqueadas y Escape limpia la selección. Arrastra un clip seleccionado para mover el grupo conservando las distancias. El desplazamiento entre pistas requiere tipos compatibles.
 

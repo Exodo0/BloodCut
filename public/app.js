@@ -17,6 +17,7 @@ import {PreviewCache} from './playback-cache.js';
 import {TimelineIndex} from './timeline-index.js';
 import {transitionMotion} from './transitions.js';
 import {setupShortcuts} from './shortcuts.js';
+import {magneticPlace} from './magnetic.js';
 const $ = id => document.getElementById(id);
 for(const [value,label] of Object.entries(blendModes)){const option=document.createElement('option');option.value=value;option.textContent=label;$('blend-mode').append(option);}
 const el = (tag, cls, text) => {
@@ -27,6 +28,28 @@ const el = (tag, cls, text) => {
 };
 let token = '', project = null, selected = null, position = 0, playing = false;
 const selection=new Set();
+let dragContext=null;
+function clearDropGuide(){document.querySelectorAll('.drop-guide').forEach(n=>n.remove());}
+document.addEventListener('dragend',()=>{dragContext=null;clearDropGuide();});
+function magneticDropTime(track,at) {
+  if(!track.magnetic||!dragContext||!project)return null;
+  const {mediaId,clipId,ids}=dragContext;
+  let moving;
+  if(mediaId) {
+    const m=media(mediaId);if(!m||(track.kind==='video'?!m.hasVideo:!m.hasAudio))return null;
+    moving=[{id:'__drag-preview__',mediaId,trackId:track.id,startMs:at,inMs:0,outMs:m.hasImage?5000:m.durationMs}];
+  } else {
+    const anchor=project.clips.find(c=>c.id===clipId),from=project.tracks.findIndex(t=>t.id===anchor?.trackId),to=project.tracks.findIndex(t=>t.id===track.id);
+    if(!anchor)return null;
+    moving=project.clips.filter(c=>ids.includes(c.id)).map(c=>({ ...c,startMs:c.startMs+at-anchor.startMs,
+      trackId:project.tracks[project.tracks.findIndex(t=>t.id===c.trackId)+to-from]?.id}));
+    if(moving.some(c=>c.startMs<0||!c.trackId))return null;
+  }
+  const map=new Map(moving.map(c=>[c.id,c]));
+  const after={...project,clips:[...project.clips.filter(c=>!map.has(c.id)),...moving]};
+  try{return magneticPlace(project,after,[...map.keys()],mediaId?'__drag-preview__':clipId).clips.find(c=>c.id===(mediaId?'__drag-preview__':clipId))?.startMs;}
+  catch{return null;}
+}
 function selectOnly(id) {selected=id;selection.clear();if(id)selection.add(id);}
 function selectClip(id,extend=false) {
   if(!extend){selectOnly(id);return;}
@@ -160,7 +183,7 @@ function renderMedia() {
   if (!project.media.length) { list.append(el('div','empty','Tu biblioteca está vacía. Importa un archivo de video o audio.')); return; }
   for (const m of project.media.filter(m=>!m.derivedFrom)) {
     const item = el('div','media-item'); item.draggable = true;
-    item.addEventListener('dragstart', e => e.dataTransfer.setData('application/bloodcut-media', m.id));
+    item.addEventListener('dragstart', e => {dragContext={mediaId:m.id};e.dataTransfer.setData('application/bloodcut-media', m.id);});
     const icon = m.hasVideo ? el('img') : el('span','muted','♫');
     if(m.hasVideo){icon.src='/api/thumbnail/'+encodeURIComponent(m.id);icon.alt='';icon.loading='lazy';}
     const info = el('div'); info.style.flex = '1';
@@ -183,7 +206,7 @@ async function addMedia(id, trackId, startMs) {
     throw Error('El medio no es compatible con esta pista');
   const end = Math.max(0, ...project.clips.filter(c => c.trackId === track.id).map(c => c.startMs + duration(c)));
   const clip = {id:uid(), mediaId:id, trackId:track.id, startMs:startMs == null ? end : startMs, inMs:0, outMs:m.hasImage?5000:m.durationMs};
-  if (await command('addClip',{clip})) { selectOnly(clip.id); position = clip.startMs; render(); }
+  if (await command('addClip',{clip})) { selectOnly(clip.id); position = project.clips.find(c=>c.id===clip.id)?.startMs??clip.startMs; render(); }
 }
 function renderTracks() {
   const container = $('tracks'); container.replaceChildren();
@@ -217,15 +240,27 @@ function renderTracks() {
     ripple.title=t.ripple?'Desactivar cierre automático al eliminar':'Cerrar huecos automáticamente al eliminar';
     ripple.setAttribute('aria-pressed',String(!!t.ripple));
     ripple.onclick=()=>command('setTrack',{trackId:t.id,muted:!!t.muted,hidden:!!t.hidden,ripple:!t.ripple});
-    controls.append(mute,hide,lock,ripple);label.append(el('span','',t.name),controls);
+    const magnetic=el('button','track-toggle',t.magnetic?'◆':'◇');
+    magnetic.title=t.magnetic?'Desactivar pista magnética':'Activar pista magnética y cerrar huecos';
+    magnetic.setAttribute('aria-pressed',String(!!t.magnetic));
+    magnetic.onclick=()=>command('setTrack',{trackId:t.id,muted:!!t.muted,hidden:!!t.hidden,magnetic:!t.magnetic});
+    controls.append(mute,hide,lock,ripple,magnetic);label.append(el('span','',t.name),controls);
     const head = el('div','playhead'); head.style.setProperty('--playhead',position / scale * 100 + '%'); lane.append(head);
     lane.addEventListener('click', e => {
       if (e.target !== lane) return;
       seek(Math.round((e.clientX - lane.getBoundingClientRect().left) / lane.clientWidth * scale));
     });
-    lane.addEventListener('dragover', e => e.preventDefault());
+    lane.addEventListener('dragover', e => {
+      e.preventDefault();clearDropGuide();
+      if(!t.magnetic||t.locked)return;
+      const raw=Math.round((e.clientX-lane.getBoundingClientRect().left)/lane.clientWidth*scale);
+      const at=snapTime(raw-(dragContext?.offset||0),dragContext?.clipId,e.altKey);
+      const time=magneticDropTime(t,at);if(time==null)return;
+      const guide=el('div','drop-guide');guide.style.left=time/scale*100+'%';guide.title=clock(time);lane.append(guide);
+    });
+    lane.addEventListener('dragleave',e=>{if(!lane.contains(e.relatedTarget))clearDropGuide();});
     lane.addEventListener('drop', e => {
-      e.preventDefault();
+      e.preventDefault();clearDropGuide();dragContext=null;
       const raw = Math.round((e.clientX-lane.getBoundingClientRect().left)/lane.clientWidth*scale);
       const mid = e.dataTransfer.getData('application/bloodcut-media');
       const cid = e.dataTransfer.getData('application/bloodcut-clip');
@@ -263,9 +298,12 @@ function renderTracks() {
       else if(speed(c)!==1)clip.title='Velocidad '+(c.speedPct||100)+'%';
       clip.draggable = !t.locked; clip.tabIndex = 0; clip.setAttribute('role','button');clip.setAttribute('aria-pressed',String(selection.has(c.id)));
       clip.addEventListener('dragstart', e => {
+        const ids=selection.has(c.id)?[...selection]:[c.id];
+        const offset=Math.round((e.clientX-clip.getBoundingClientRect().left)/lane.clientWidth*scale);
+        dragContext={clipId:c.id,ids,offset};
         e.dataTransfer.setData('application/bloodcut-clip',c.id);
-        e.dataTransfer.setData('application/bloodcut-group',JSON.stringify(selection.has(c.id)?[...selection]:[c.id]));
-        e.dataTransfer.setData('application/bloodcut-offset',String(Math.round((e.clientX-clip.getBoundingClientRect().left)/lane.clientWidth*scale)));
+        e.dataTransfer.setData('application/bloodcut-group',JSON.stringify(ids));
+        e.dataTransfer.setData('application/bloodcut-offset',String(offset));
       });
       const select = e => { e.stopPropagation(); selectClip(c.id,e.ctrlKey||e.metaKey||e.shiftKey); seek(c.startMs); render(); };
       clip.addEventListener('click',select);
@@ -664,7 +702,7 @@ setupPolygonEditor({
 setupColorCurves({getClip:()=>project?.clips.find(c=>c.id===selected),save:curves=>command('setClipSettings',{clipId:selected,settings:{colorCurves:curves}})});
 const proxyController=setupProxies({api,report:status,onChange:()=>{if(project){renderMedia();syncMedia();}}});
 const openSource=setupSourceEditor({getProject:()=>project,getSelected:()=>project?.clips.find(c=>c.id===selected),getPosition:()=>position,prepare:()=>stop(),
-  insert:async args=>{const clipId=uid();if(!await command('insertMedia',{...args,clipId}))return false;selectOnly(clipId);position=args.startMs;render();return true;}});
+  insert:async args=>{const clipId=uid();if(!await command('insertMedia',{...args,clipId}))return false;selectOnly(clipId);position=project.clips.find(c=>c.id===clipId)?.startMs??args.startMs;render();return true;}});
 $('slip-form').onsubmit=async e=>{e.preventDefault();if(selected)await command('slip',{clipId:selected,offsetMs:Math.round(+$('slip-offset').value*1000)});};
 $('new-project').onclick = () => {if(confirm('¿Crear un proyecto vacío? Puedes deshacer este cambio.')) command('newProject');};
 $('open-project').onclick = () => $('project-file').click();

@@ -6,7 +6,7 @@
   font-display: swap;
 }
 :root {
-  --track-label-width: 140px;
+  --track-label-width: 170px;
   color-scheme: dark;
   --bg: #101114;
   --panel: #191a1e;
@@ -160,6 +160,7 @@ input[type="range"], input[type="checkbox"] { accent-color: var(--accent); }
   position: absolute; top: 0; bottom: 0; width: 2px; left: var(--playhead, 0%);
   background: var(--accent); pointer-events: none; z-index: 2;
 }
+.drop-guide { position: absolute; top: 0; bottom: 0; width: 3px; background: var(--accent); z-index: 5; pointer-events: none; }
 .statusbar {
   flex: 0 0 27px; display: flex; align-items: center; gap: 10px; padding: 0 16px;
   border-top: 1px solid var(--line); background: #17181c;
@@ -178,7 +179,7 @@ input[type="range"], input[type="checkbox"] { accent-color: var(--accent); }
   .viewer-panel { min-height: 220px; order: -1; }
   .media-panel, .inspector-panel { max-height: 220px; }
   .timeline-panel { flex-basis: auto; min-height: 210px; }
-  :root { --track-label-width: 120px; }
+  :root { --track-label-width: 145px; }
   .track-controls { gap: 2px; }
   .track-toggle { min-width: 22px; padding: 2px 4px; }
 }

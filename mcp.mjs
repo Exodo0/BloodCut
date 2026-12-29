@@ -100,7 +100,7 @@ const tools=[
   ['marker_add','Añadir un marcador a la línea de tiempo',schema({timeMs:num,label:str,...rev},['timeMs','label'])],
   ['marker_update','Editar un marcador',schema({id:str,timeMs:num,label:str,...rev},['id','timeMs','label'])],
   ['marker_delete','Eliminar un marcador',schema({id:str,...rev},['id'])],
-  ['track_set','Configurar visibilidad, bloqueo y cierre automático de una pista',schema({trackId:str,muted:{type:'boolean'},hidden:{type:'boolean'},locked:{type:'boolean'},ripple:{type:'boolean'},...rev},['trackId','muted','hidden'])],
+  ['track_set','Configurar visibilidad, bloqueo, cierre y magnetismo de una pista',schema({trackId:str,muted:{type:'boolean'},hidden:{type:'boolean'},locked:{type:'boolean'},ripple:{type:'boolean'},magnetic:{type:'boolean'},...rev},['trackId','muted','hidden'])],
   ['caption_import_srt','Importar subtítulos SRT',schema({text:str,...rev},['text'])],
   ['title_add','Añadir un título de texto al lienzo',schema({...titleFields,...titleMotionFields,...rev},Object.keys(titleFields))],
   ['title_update','Editar un título de texto',schema({id:str,...titleFields,...titleMotionFields,...rev},['id',...Object.keys(titleFields)])],

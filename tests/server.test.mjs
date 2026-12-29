@@ -118,6 +118,34 @@ test('FFmpeg exports a vertical video with visible captions', {timeout: 120000},
   } finally {await cleanup(s, dir);}
 });
 const engine = process.env.BLOODCUT_ENGINE || path.join(root,'blood','bloodcut-engine.exe');
+test('Pistas magnéticas integran inserción, movimiento y deshacer en el proyecto', {timeout:30000,skip:!fsSync.existsSync(engine)},async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-magnetic-'));let s;
+  try {
+    const file=path.join(dir,'sample.mp4');
+    await exec(process.env.FFMPEG||'ffmpeg',['-v','error','-f','lavfi','-i','color=red:s=160x90:r=24:d=3','-c:v','libx264',file]);
+    s=await startServer(dir);
+    const imp=await fetch(s.url+'/api/import?name=sample.mp4',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(file)});
+    const m=await imp.json();assert.equal(imp.status,200);
+    const cmd=async c=>{const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
+    const add=(id,startMs)=>cmd({type:'addClip',clip:{id,mediaId:m.id,trackId:'video-1',startMs,inMs:0,outMs:1000}});
+    await add('a',500);await add('b',2000);
+    let state=await cmd({type:'setTrack',trackId:'video-1',muted:false,hidden:false,magnetic:true});
+    const pos=(s,id)=>s.clips.find(c=>c.id===id)?.startMs;
+    assert.equal(pos(state,'a'),0);assert.equal(pos(state,'b'),1000);
+    state=await add('c',800);assert.equal(pos(state,'c'),1000);assert.equal(pos(state,'b'),2000);
+    state=await cmd({type:'move',clipId:'a',trackId:'video-1',startMs:3000});
+    assert.equal(pos(state,'a'),2000);assert.equal(pos(state,'c'),0);assert.equal(pos(state,'b'),1000);
+    state=await cmd({type:'undo'});assert.equal(pos(state,'a'),0);
+    state=await cmd({type:'redo'});assert.equal(pos(state,'a'),2000);
+    state=await cmd({type:'insertMedia',mediaId:m.id,trackId:'video-1',startMs:500,inMs:0,outMs:500,mode:'insert',clipId:'insert'});
+    assert.equal(pos(state,'insert'),500);assert.equal(pos(state,'a'),2500);
+    state=await cmd({type:'delete',clipId:'insert'});assert.equal(pos(state,'a'),2000);
+    state=await cmd({type:'move',clipId:'a',trackId:'video-1',startMs:0});assert.equal(pos(state,'a'),0);
+    state=await cmd({type:'trim',clipId:'a',inMs:0,outMs:700});assert.equal(pos(state,'c'),700);
+    state=await cmd({type:'undo'});assert.equal(pos(state,'c'),1000);
+    state=await cmd({type:'deleteGroup',clipIds:['a','b']});assert.equal(pos(state,'c'),0);
+  }finally{await cleanup(s,dir);}
+});
 test('API y motor Blood: importar, añadir, dividir, mover, recortar y deshacer', {timeout:30000,skip:!fsSync.existsSync(engine)}, async () => {
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-engine-api-'));let s;
   try {

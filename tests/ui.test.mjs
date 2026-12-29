@@ -59,6 +59,12 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:30000,skip:!
       await waitFor(()=>evaluate("document.querySelectorAll('#tracks .clip').length === 0"));
       await evaluate("document.querySelector('#media-list .media-item button').click(); true");
       await waitFor(()=>evaluate("document.querySelectorAll('#tracks .clip').length === 1"));
+      await evaluate("document.querySelector('#tracks button[title=\"Activar pista magnética y cerrar huecos\"]').click();true");
+      await waitFor(()=>evaluate("document.querySelector('#tracks button[title=\"Desactivar pista magnética\"]')?.getAttribute('aria-pressed') === 'true'"));
+      await evaluate("(()=>{const d=new DataTransfer(),item=document.querySelector('#media-list .media-item'),lane=document.querySelector('#tracks .track-lane');item.dispatchEvent(new DragEvent('dragstart',{bubbles:true,dataTransfer:d}));const r=lane.getBoundingClientRect();lane.dispatchEvent(new DragEvent('dragover',{bubbles:true,dataTransfer:d,clientX:r.left+r.width/2}));return true;})()");
+      assert.equal(await evaluate("document.querySelector('#tracks .drop-guide') !== null"),true);
+      await evaluate("document.querySelector('#media-list .media-item').dispatchEvent(new DragEvent('dragend',{bubbles:true}));document.querySelector('#tracks button[title=\"Desactivar pista magnética\"]').click();true");
+      await waitFor(()=>evaluate("document.querySelector('#tracks .track:first-child button[title=\"Activar pista magnética y cerrar huecos\"]') !== null"));
       await evaluate("document.querySelector('#tracks button[title=\"Cerrar huecos automáticamente al eliminar\"]').click();true");
       await waitFor(()=>evaluate("document.querySelector('#tracks button[title=\"Desactivar cierre automático al eliminar\"]')?.getAttribute('aria-pressed') === 'true'"));
       await evaluate("document.querySelector('#tracks button[title=\"Desactivar cierre automático al eliminar\"]').click();true");
