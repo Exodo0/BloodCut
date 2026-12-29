@@ -154,7 +154,18 @@
       <section id="reframe-panel" class="inspector-fields" hidden style="margin-top:12px">
         <h3 class="panel-title">Reencuadre</h3>
         <button type="button" id="reframe-start">Seguir movimiento</button>
+        <button type="button" id="subject-open">Elegir sujeto y seguir</button>
         <button type="button" id="reframe-clear" hidden>Quitar seguimiento</button>
+        <div id="subject-link-panel" class="inspector-fields" hidden>
+          <label>Gráfico superpuesto<select id="subject-overlay"></select></label>
+          <label>Desplazamiento X<input id="subject-offset-x" type="number" min="-1" max="1" step=".01" value="0"></label>
+          <label>Desplazamiento Y<input id="subject-offset-y" type="number" min="-1" max="1" step=".01" value="0"></label>
+          <button type="button" id="subject-link">Vincular gráfico</button>
+        </div>
+        <div id="subject-linked-panel" class="inspector-fields" hidden>
+          <button type="button" id="subject-refresh">Actualizar vínculo</button>
+          <button type="button" id="subject-detach">Desvincular y conservar fotogramas</button>
+        </div>
       </section>
       <section id="duck-panel" class="inspector-fields" hidden style="margin-top:12px">
         <h3 class="panel-title">Atenuar música</h3>
@@ -266,6 +277,23 @@
     <label>Calidad<select id="export-quality"><option value="small">Archivo pequeño</option><option value="balanced" selected>Equilibrada</option><option value="high">Alta</option></select></label>
     <div class="dialog-actions"><button type="button" id="export-close">Cancelar</button><button class="primary" type="submit">Iniciar exportación</button></div>
   </form>
+</dialog>
+<dialog id="subject-dialog" aria-labelledby="subject-heading">
+  <h2 id="subject-heading" class="panel-title">Seguimiento de sujeto</h2>
+  <p class="muted">Dibuja un rectángulo alrededor del sujeto. Puedes añadir referencias en otros momentos para corregir el seguimiento.</p>
+  <label>Resultado<select id="subject-mode"><option value="reframe">Reencuadrar video</option><option value="track">Guardar trayectoria para gráficos</option></select></label>
+  <div id="subject-stage" class="subject-stage"><video id="subject-video" muted playsinline></video><div id="subject-box" aria-hidden="true"></div></div>
+  <label>Tiempo del clip<input id="subject-time" type="range" min="0" max="1" value="0" step="1"></label>
+  <p id="subject-clock" class="muted"></p>
+  <div class="polygon-controls">
+    <label>X<input id="subject-x" type="number" min="0" max="970"></label>
+    <label>Y<input id="subject-y" type="number" min="0" max="970"></label>
+    <label>Ancho<input id="subject-width" type="number" min="30" max="1000"></label>
+    <label>Alto<input id="subject-height" type="number" min="30" max="1000"></label>
+  </div>
+  <div class="dialog-actions"><button type="button" id="subject-add">Guardar referencia</button></div>
+  <div id="subject-anchors"></div><p id="subject-status" class="muted" role="status"></p>
+  <div class="dialog-actions"><button type="button" id="subject-close">Cancelar</button><button type="button" id="subject-run" class="primary">Seguir y reencuadrar</button></div>
 </dialog>
 <dialog id="source-dialog" aria-labelledby="source-heading">
   <h2 id="source-heading" class="panel-title">Visor de origen</h2>

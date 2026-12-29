@@ -670,3 +670,57 @@ test('Transiciones de deslizamiento y zoom mantienen el movimiento al exportar',
     }
   }finally{await cleanup(s,dir);}
 });
+
+test('Seguimiento guiado local usa el sujeto elegido y guarda referencias reutilizables', {timeout:120000,skip:!fsSync.existsSync(engine)},async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-subject-'));let s;
+  try {
+    const ffmpeg=process.env.FFMPEG||'ffmpeg',file=path.join(dir,'subject.mp4');
+    await exec(ffmpeg,['-v','error','-f','lavfi','-i',
+      "nullsrc=s=320x180:r=24:d=2,geq=lum='if(between(X,20+40*T,60+40*T)*between(Y,45,85),80+mod(floor((X-40*T)/3)*17+floor(Y/3)*31,160),if(between(X,200,300)*between(Y,20,150),230,30+mod(X*7+Y*11,40)))':cb=128:cr=128",
+      '-c:v','libx264','-crf','12','-pix_fmt','yuv420p',file]);
+    s=await startServer(dir);
+    const imported=await fetch(s.url+'/api/import?name=subject.mp4',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(file)});
+    const m=await imported.json();assert.equal(imported.status,200);
+    const added=await request(s,'/api/command',{type:'addClip',clip:{id:'c',mediaId:m.id,trackId:'video-1',startMs:0,inMs:0,outMs:2000}});assert.equal(added.status,200);
+    const anchors=[{sourceMs:0,x:63,y:250,width:125,height:222},{sourceMs:1500,x:250,y:250,width:125,height:222}];
+    assert.equal((await request(s,'/api/track-subject',{clipId:'c',anchors:[{...anchors[0],width:1000}]})).status,400);
+    const start=await request(s,'/api/track-subject',{clipId:'c',anchors});assert.equal(start.status,200);
+    let job;for(let i=0;i<1200;i++){job=(await request(s,'/api/jobs/'+start.value.id)).value;if(job.status!=='running')break;await delay(100);}
+    assert.equal(job.status,'complete',job.error);assert.ok(job.quality.frames>=10);
+    const state=(await request(s,'/api/state')).value,clip=state.clips[0];
+    assert.deepEqual(clip.trackingAnchors,anchors);assert.equal(clip.fit,'cover');
+    const cropW=(9/16)/(320/180),center=k=>(cropW/2+(1-cropW)*k.x/100)*320;
+    for(const [key,expected] of [[clip.cropFrames[0],40],[clip.cropFrames.find(k=>k.timeMs>=1000),80],[clip.cropFrames.at(-1),120]])
+      assert.ok(Math.abs(center(key)-Math.max(320*cropW/2,expected))<20,JSON.stringify({key,expected}));
+    const reopened=await request(s,'/api/command',{type:'openProject',project:state});assert.equal(reopened.status,200);
+    const cmd=async c=>{const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
+    await cmd({type:'setClipSettings',clipId:'c',settings:{fit:'contain'}});
+    const trackOnly=await request(s,'/api/track-subject',{clipId:'c',anchors,mode:'track'});assert.equal(trackOnly.status,200);
+    for(let i=0;i<1200;i++){job=(await request(s,'/api/jobs/'+trackOnly.value.id)).value;if(job.status!=='running')break;await delay(100);}
+    assert.equal(job.status,'complete',job.error);
+    const sticker=await cmd({type:'addSticker',stickerId:'arrow',startMs:0,durationMs:2000}),overlay=sticker.clips.at(-1);
+    const linked=await cmd({type:'attachSubject',sourceClipId:'c',overlayClipId:overlay.id});
+    const linkedClip=linked.clips.find(x=>x.id===overlay.id);assert.equal(linkedClip.subjectLink.sourceClipId,'c');
+    assert.ok(linkedClip.keyframes.at(-1).x>linkedClip.keyframes[0].x+.15,'El gráfico sigue al sujeto');
+    const rendered=await request(s,'/api/export',{resolution:720,fps:24,quality:'small'});
+    for(let i=0;i<1200;i++){job=(await request(s,'/api/jobs/'+rendered.value.id)).value;if(job.status!=='running')break;await delay(100);}
+    assert.equal(job.status,'complete',job.error);
+    const out=path.join(dir,'linked.mp4');await fs.writeFile(out,Buffer.from(await (await fetch(s.url+job.download)).arrayBuffer()));
+    const redCenter=async t=>{
+      const pixels=(await exec(ffmpeg,['-v','error','-ss',String(t),'-i',out,'-frames:v','1','-vf','scale=90:160,format=rgb24','-f','rawvideo','pipe:1'],{encoding:'buffer'})).stdout;
+      let sum=0,n=0;for(let i=0;i<pixels.length;i+=3)if(pixels[i]>150&&pixels[i]>pixels[i+1]*1.5&&pixels[i]>pixels[i+2]*1.4){sum+=(i/3)%90;n++;}
+      assert.ok(n>20,'El gráfico debe verse');return sum/n;
+    };
+    assert.ok(await redCenter(1.7)>await redCenter(.2)+10,'El gráfico exportado sigue la trayectoria');
+    const transformed=await cmd({type:'setTransform',clipId:'c',keyframes:[{timeMs:0,scale:1,x:.1,y:0}]});
+    const refreshed=transformed.clips.find(x=>x.id===overlay.id);
+    assert.ok(Math.abs(refreshed.keyframes[0].x-linkedClip.keyframes[0].x-.1)<.001,'El vínculo se actualiza al transformar el origen');
+    await cmd({type:'setTrack',trackId:overlay.trackId,muted:false,hidden:false,locked:true});
+    const locked=await cmd({type:'setTransform',clipId:'c',keyframes:[{timeMs:0,scale:1,x:.2,y:0}]});
+    assert.equal(locked.clips.find(x=>x.id===overlay.id).keyframes[0].x,refreshed.keyframes[0].x);
+    const unlocked=await cmd({type:'setTrack',trackId:overlay.trackId,muted:false,hidden:false,locked:false});
+    assert.ok(Math.abs(unlocked.clips.find(x=>x.id===overlay.id).keyframes[0].x-linkedClip.keyframes[0].x-.2)<.001);
+    const detached=await cmd({type:'detachSubject',clipId:overlay.id});assert.equal(detached.clips.find(x=>x.id===overlay.id).subjectLink,null);
+    const cleared=await request(s,'/api/command',{type:'clearReframe',clipId:'c'});assert.equal(cleared.value.clips[0].trackingAnchors,null);
+  }finally{await cleanup(s,dir);}
+});

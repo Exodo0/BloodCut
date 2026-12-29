@@ -6,6 +6,7 @@ import {fileURLToPath} from 'node:url';
 import {randomBytes, randomUUID, createHash} from 'node:crypto';
 import {spawn, execFile} from 'node:child_process';
 import {promisify} from 'node:util';
+import {Worker} from 'node:worker_threads';
 import {canvases,speed,duration,clipDefaults,validSettings,colorFilters,volumeAt,cropAt} from './public/editing.js';
 import {maskFilter,wipeFilter,rasterizePolygon} from './public/masks.js';
 import {sourceToTime,timeToSource,sliceCurve,validCurve,ptsExpression} from './public/retiming.js';
@@ -16,6 +17,8 @@ import {stickers} from './public/stickers.js';
 import {blendFilter} from './public/blending.js';
 import {colorCurveFilter} from './public/color-curves.js';
 import {transitionTypes,transitionScale,slideOffset,isZoom,isSlide} from './public/transitions.js';
+import {validTrackingAnchors,validTrackingFrames} from './public/subject-tracking.js';
+import {subjectOverlayFrames} from './public/subject-projection.js';
 const exec = promisify(execFile);
 const root = path.dirname(fileURLToPath(import.meta.url));
 const data = path.resolve(process.env.BLOODCUT_DATA || path.join(root,'.bloodcut'));
@@ -85,9 +88,37 @@ function sliceVolume(c,from,to,key='volumeKeyframes') {
 }
 let queue=Promise.resolve();
 const serial = fn => { const next=queue.then(fn); queue=next.catch(()=>{}); return next; };
+function refreshSubjectLinks(next,previous) {
+  const clips=next.clips.map(c=>({...c})),trackIndex=id=>next.tracks.findIndex(t=>t.id===id);
+  const sourceState=c=>c&&[c.trackId,c.mediaId,c.stabilizedId,c.startMs,c.inMs,c.outMs,c.speedPct,c.speedCurve,c.fit,c.cropX,c.cropY,c.cropFrames,
+    c.flipX,c.flipY,c.rotation,c.keyframes,c.fadeInMs,c.transitionType,c.trackingFrames];
+  const targetState=c=>c&&[c.trackId,c.startMs,c.inMs,c.outMs,c.speedPct,c.speedCurve];
+  for(const overlay of [...clips].sort((a,b)=>trackIndex(a.trackId)-trackIndex(b.trackId))) {
+    const link=overlay.subjectLink,track=next.tracks.find(t=>t.id===overlay.trackId);
+    if(!link||track?.locked)continue;
+    const old=previous.clips.find(c=>c.id===overlay.id);
+    if(!old?.subjectLink)continue;
+    const source=clips.find(c=>c.id===link.sourceClipId),oldSource=previous.clips.find(c=>c.id===link.sourceClipId);
+    const wasLocked=previous.tracks.find(t=>t.id===old.trackId)?.locked;
+    const changed=wasLocked||next.canvas!==previous.canvas||JSON.stringify(sourceState(source))!==JSON.stringify(sourceState(oldSource))||
+      JSON.stringify(targetState(overlay))!==JSON.stringify(targetState(old));
+    if(!changed)continue;
+    const medium=next.media.find(m=>m.id===source?.mediaId),canvas=canvases[next.canvas]||canvases.vertical;
+    const usable=source?.trackingFrames?.length&&medium&&track?.kind==='video'&&next.tracks[trackIndex(source.trackId)]?.kind==='video'&&
+      trackIndex(source.trackId)<trackIndex(overlay.trackId)&&overlay.startMs>=source.startMs&&overlay.startMs+duration(overlay)<=source.startMs+duration(source);
+    if(usable) {
+      const keys=subjectOverlayFrames(source,overlay,medium,canvas,link.offsetX,link.offsetY);
+      if(validFrames(keys,duration(overlay))){overlay.keyframes=keys;continue;}
+    }
+    overlay.subjectLink=null;
+  }
+  return {...next,clips};
+}
 async function save(next, remember=true, replaceProject=false) {
+  if(!replaceProject)next=refreshSubjectLinks(next,project);
   if(!replaceProject) {
     for(const track of project.tracks.filter(t=>t.locked)) {
+      if(next.tracks.find(t=>t.id===track.id)?.locked===false)continue;
       const before=project.clips.filter(c=>c.trackId===track.id);
       const after=next.clips.filter(c=>c.trackId===track.id);
       if(JSON.stringify(before)!==JSON.stringify(after))throw Error('La pista está bloqueada: '+track.name);
@@ -178,7 +209,7 @@ async function command(c) {
       }
       if(p.tracks.some(t=>!t||typeof t.id!=='string'||!['video','audio'].includes(t.kind))||
         p.clips.some(x=>!x||typeof x.id!=='string'||!p.tracks.some(t=>t.id===x.trackId)||!media.some(m=>m.id===x.mediaId&&x.outMs<=m.durationMs)||![x.startMs,x.inMs,x.outMs].every(n=>Number.isSafeInteger(n)&&n>=0)||x.outMs<=x.inMs)||
-        p.clips.some(x=>!validSettings(clipDefaults(x),duration(x))||(x.keyframes!=null&&!validFrames(x.keyframes,duration(x)))||(x.cropFrames!=null&&!validCropFrames(x.cropFrames,duration(x)))||['volumeKeyframes','duckKeyframes'].some(k=>x[k]!=null&&!validVolumeFrames(x[k],duration(x))))||
+        p.clips.some(x=>!validSettings(clipDefaults(x),duration(x))||(x.keyframes!=null&&!validFrames(x.keyframes,duration(x)))||(x.cropFrames!=null&&!validCropFrames(x.cropFrames,duration(x)))||(x.trackingAnchors!=null&&!validTrackingAnchors(x.trackingAnchors,0,media.find(m=>m.id===x.mediaId)?.durationMs??0))||(x.trackingFrames!=null&&!validTrackingFrames(x.trackingFrames,media.find(m=>m.id===x.mediaId)?.durationMs??0))||['volumeKeyframes','duckKeyframes'].some(k=>x[k]!=null&&!validVolumeFrames(x[k],duration(x))))||
         (p.canvas!=null&&!Object.hasOwn(canvases,p.canvas))||
         (p.titles!=null&&(!Array.isArray(p.titles)||p.titles.some(t=>typeof t.id!=='string'||!validTitle(t))))||
         (p.markers!=null&&(!Array.isArray(p.markers)||p.markers.some(m=>!m||typeof m.id!=='string'||!Number.isSafeInteger(m.timeMs)||m.timeMs<0||typeof m.label!=='string'||m.label.length>80)))||
@@ -245,8 +276,26 @@ async function command(c) {
       return save({...project,revision:project.revision+1,clips:project.clips.map(x=>x.id===c.clipId?{...x,duckKeyframes:[]}:x)});
     }
     if(c.type==='clearReframe') {
+      const clip=project.clips.find(x=>x.id===c.clipId);if(!clip)throw Error('Clip no encontrado');
+      return save({...project,revision:project.revision+1,clips:project.clips.map(x=>x.id===c.clipId?{...x,
+        ...(x.trackingMode==='track'?{}:{cropFrames:[],cropX:50,cropY:50}),trackingMode:null,trackingAnchors:null,trackingFrames:null,trackingQuality:null}:x)});
+    }
+    if(c.type==='attachSubject') {
+      const source=project.clips.find(x=>x.id===c.sourceClipId),overlay=project.clips.find(x=>x.id===c.overlayClipId);
+      const srcTrack=project.tracks.findIndex(t=>t.id===source?.trackId),dstTrack=project.tracks.findIndex(t=>t.id===overlay?.trackId);
+      const medium=project.media.find(m=>m.id===source?.mediaId),canvas=canvases[project.canvas]||canvases.vertical;
+      const offsetX=c.offsetX??0,offsetY=c.offsetY??0;
+      if(!source?.trackingFrames?.length||!overlay||source.id===overlay.id||!medium||srcTrack<0||dstTrack<=srcTrack||
+        project.tracks[srcTrack].kind!=='video'||project.tracks[dstTrack].kind!=='video'||project.tracks[dstTrack].locked||
+        overlay.startMs<source.startMs||overlay.startMs+duration(overlay)>source.startMs+duration(source)||
+        !Number.isFinite(offsetX)||Math.abs(offsetX)>1||!Number.isFinite(offsetY)||Math.abs(offsetY)>1)throw Error('Selecciona un gráfico superpuesto dentro del clip seguido');
+      const keyframes=subjectOverlayFrames(source,overlay,medium,canvas,offsetX,offsetY);
+      if(!validFrames(keyframes,duration(overlay)))throw Error('La trayectoria queda fuera del lienzo');
+      return save({...project,revision:project.revision+1,clips:project.clips.map(x=>x.id===overlay.id?{...x,keyframes,subjectLink:{sourceClipId:source.id,offsetX,offsetY}}:x)});
+    }
+    if(c.type==='detachSubject') {
       if(!project.clips.some(x=>x.id===c.clipId))throw Error('Clip no encontrado');
-      return save({...project,revision:project.revision+1,clips:project.clips.map(x=>x.id===c.clipId?{...x,cropFrames:[],cropX:50,cropY:50}:x)});
+      return save({...project,revision:project.revision+1,clips:project.clips.map(x=>x.id===c.clipId?{...x,subjectLink:null}:x)});
     }
     if(c.type==='clearReverse') {
       const clip=project.clips.find(x=>x.id===c.clipId),original=clip?.reverseSource;
@@ -290,6 +339,7 @@ async function command(c) {
           cropFrames:clip.cropFrames?.length?[{timeMs:0,...cropAt(clip,cut)}]:[],
           keyframes:sampled?[{...sampled,timeMs:0}]:[]};
         delete frozen.reverseSource;
+        delete frozen.trackingAnchors;delete frozen.trackingFrames;delete frozen.trackingQuality;delete frozen.subjectLink;
         next=await runEngine({type:'addClip',clip:frozen},next);
         return save({...next,revision:project.revision+1});
       } catch(e){await fsp.rm(file,{force:true}).catch(()=>{});throw e;}
@@ -500,10 +550,66 @@ async function autoReframe(clipId) {
         if(job.status==='cancelled')throw Error('Cancelado');
         const current=project.clips.find(c=>c.id===clipId);
         if(JSON.stringify(current)!==JSON.stringify(clip)||(project.canvas||'vertical')!==canvas)throw Error('El clip o el lienzo cambiaron');
-        await save({...project,revision:project.revision+1,clips:project.clips.map(c=>c.id===clipId?{...c,fit:'cover',cropFrames:keys}:c)});
+        await save({...project,revision:project.revision+1,clips:project.clips.map(c=>c.id===clipId?{...c,fit:'cover',cropFrames:keys,trackingMode:null,trackingAnchors:null,trackingFrames:null,trackingQuality:null}:c)});
       });
       job.status='complete';job.progress=1;job.clipId=clipId;
     }catch(e){if(job.status!=='cancelled'){job.status='failed';job.error=e.message;}}
+  });
+  return {id,status:job.status,kind:job.kind};
+}
+async function trackReframe(clipId,anchors,mode='reframe') {
+  const clip=project.clips.find(c=>c.id===clipId),source=project.media.find(m=>m.id===clip?.mediaId);
+  if(!clip||!source?.hasVideo||source.hasImage||project.tracks.find(t=>t.id===clip.trackId)?.kind!=='video'||
+    !['reframe','track'].includes(mode)||!validTrackingAnchors(anchors,clip.inMs,clip.outMs)||clip.outMs-clip.inMs<300)throw Error('Selecciona un video y referencias válidas de al menos 0,3 s');
+  const medium=project.media.find(m=>m.id===clip.stabilizedId&&m.derivedFrom===source.id)||source;
+  const canvas=project.canvas||'vertical',shape=canvases[canvas]||canvases.vertical,aspect=medium.width/medium.height,target=shape.width/shape.height;
+  const cropW=Math.min(1,target/aspect),cropH=Math.min(1,aspect/target);
+  const scale=Math.min(320/medium.width,320/medium.height,1),w=Math.max(2,Math.round(medium.width*scale/2)*2),h=Math.max(2,Math.round(medium.height*scale/2)*2);
+  const len=clip.outMs-clip.inMs,fps=Math.min(6,360000/len);
+  const indices=anchors.map(a=>Math.round((a.sourceMs-clip.inMs)*fps/1000));
+  if(new Set(indices).size!==indices.length)throw Error('Separa más las referencias en el tiempo');
+  const id=randomUUID(),job={id,kind:'subject',status:'running',progress:0};jobs.set(id,job);
+  const child=spawn(process.env.FFMPEG||'ffmpeg',['-v','error','-ss',String(clip.inMs/1000),'-t',String(len/1000),'-i',medium.path,
+    '-an','-vf','fps=fps='+fps+':start_time=0,scale='+w+':'+h+',format=gray','-f','rawvideo','pipe:1'],{windowsHide:true});
+  job.child=child;let pending=Buffer.alloc(0),error='';const frames=[];
+  child.stdout.on('data',chunk=>{
+    pending=Buffer.concat([pending,chunk]);
+    while(pending.length>=w*h&&frames.length<362){frames.push(Uint8Array.from(pending.subarray(0,w*h)));pending=pending.subarray(w*h);}
+    job.progress=Math.min(.24,frames.length/(len*fps/1000)*.24);
+  });
+  child.stderr.on('data',d=>{error=(error+d).slice(-2000);});
+  child.on('error',e=>{job.status='failed';job.error=e.message;});
+  child.on('close',async code=>{
+    if(job.status!=='running')return;
+    try {
+      if(code!==0||!frames.length)throw Error(error||'No se pudieron leer los fotogramas');
+      const seeds=anchors.map((a,i)=>({...a,index:Math.min(frames.length-1,indices[i])}));
+      if(new Set(seeds.map(a=>a.index)).size!==seeds.length)throw Error('Las referencias coinciden en un fotograma de análisis');
+      const worker=new Worker(new URL('./tracking-worker.mjs',import.meta.url),{workerData:{frames,width:w,height:h,anchors:seeds},transferList:frames.map(f=>f.buffer)});
+      job.worker=worker;
+      const result=await new Promise((resolve,reject)=>{
+        worker.on('message',m=>{if(m.progress!=null)job.progress=.25+.7*m.progress;if(m.error)reject(Error(m.error));if(m.result)resolve(m.result);});
+        worker.on('error',reject);worker.on('exit',code=>{if(code!==0)reject(Error('Seguimiento interrumpido'));});
+      });
+      if(job.status!=='running')return;
+      const pos=(center,size)=>size>=.999?50:Math.max(0,Math.min(100,(center-size/2)/(1-size)*100));
+      let keys=result.map((b,i)=>({timeMs:Math.min(duration(clip),Math.round(sourceToTime(clip,Math.min(len,i*1000/fps)))),
+        x:Math.round(pos((b.x+b.width/2)/1000,cropW)),y:Math.round(pos((b.y+b.height/2)/1000,cropH))}));
+      keys.unshift({...keys[0],timeMs:0});keys.push({...keys.at(-1),timeMs:duration(clip)});
+      keys=[...new Map(keys.map(k=>[k.timeMs,k])).values()].sort((a,b)=>a.timeMs-b.timeMs);
+      if(keys.length>100)keys=Array.from({length:100},(_,i)=>keys[Math.round(i*(keys.length-1)/99)]);
+      const quality={lowConfidence:result.filter(b=>b.confidence<.6).length,frames:result.length};
+      let trackingFrames=result.map((b,i)=>({...b,sourceMs:Math.min(clip.outMs-1,clip.inMs+Math.round(i*1000/fps))}));
+      trackingFrames=[...new Map(trackingFrames.map(b=>[b.sourceMs,b])).values()];
+      if(trackingFrames.length>100)trackingFrames=Array.from({length:100},(_,i)=>trackingFrames[Math.round(i*(trackingFrames.length-1)/99)]);
+      await serial(async()=>{
+        if(job.status!=='running')throw Error('Cancelado');
+        const current=project.clips.find(c=>c.id===clipId);
+        if(JSON.stringify(current)!==JSON.stringify(clip)||(project.canvas||'vertical')!==canvas)throw Error('El clip o el lienzo cambiaron');
+        await save({...project,revision:project.revision+1,clips:project.clips.map(c=>c.id===clipId?{...c,...(mode==='reframe'?{fit:'cover',cropFrames:keys}:{}),trackingMode:mode,trackingAnchors:anchors,trackingFrames,trackingQuality:quality}:c)});
+      });
+      job.status='complete';job.progress=1;job.clipId=clipId;job.quality=quality;
+    }catch(e){if(job.status==='running'){job.status='failed';job.error=e.message;}}
   });
   return {id,status:job.status,kind:job.kind};
 }
@@ -605,7 +711,7 @@ async function reverseClip(clipId) {
         const current=project.clips.find(c=>c.id===clipId);
         if(!current||current.mediaId!==clip.mediaId||current.inMs!==clip.inMs||current.outMs!==clip.outMs||
           current.stabilizedId!==clip.stabilizedId)throw Error('El clip cambió durante el procesamiento');
-        const reversed={...current,mediaId, inMs:0,outMs:len,stabilizedId:null,
+        const reversed={...current,mediaId, inMs:0,outMs:len,stabilizedId:null,trackingMode:null,trackingAnchors:null,trackingFrames:null,trackingQuality:null,
           reverseSource:{mediaId:clip.mediaId,inMs:clip.inMs,outMs:clip.outMs,stabilizedId:clip.stabilizedId||null}};
         derived.durationMs=Math.max(derived.durationMs,len);
         await save({...project,revision:project.revision+1,media:[...project.media,derived],
@@ -867,7 +973,7 @@ async function exportVideo(options={}) {
   child.on('close',code=>{for(const [i] of polygonMasks.entries())fsp.rm(path.join(dir,'mask-'+id+'-'+i+'.pgm'),{force:true}).catch(()=>{});if(job.status==='cancelled')return;job.status=code===0?'complete':'failed';job.progress=code===0?1:job.progress;if(code)job.error=err;});
   return {id,status:job.status};
 }
-function publicJob(j){return j&&{id:j.id,kind:j.kind||'export',format:j.format,status:j.status,progress:j.progress,error:j.error,clipId:j.clipId,
+function publicJob(j){return j&&{id:j.id,kind:j.kind||'export',format:j.format,status:j.status,progress:j.progress,error:j.error,clipId:j.clipId,quality:j.quality,
   download:j.status==='complete'&&!j.kind?'/api/export/'+j.id:null};}
 const server=http.createServer(async(req,res)=>{
   try {
@@ -908,8 +1014,9 @@ const server=http.createServer(async(req,res)=>{
     if(p==='/api/normalize'&&req.method==='POST') {const b=await body(req);return json(res,200,await normalizeAudio(b.clipId,b.target));}
     if(p==='/api/duck'&&req.method==='POST') {const b=await body(req);return json(res,200,await duckAudio(b.clipId,b.voiceId,b.depth));}
     if(p==='/api/reframe'&&req.method==='POST') {const b=await body(req);return json(res,200,await autoReframe(b.clipId));}
+    if(p==='/api/track-subject'&&req.method==='POST') {const b=await body(req);return json(res,200,await trackReframe(b.clipId,b.anchors,b.mode));}
     if(p.startsWith('/api/jobs/')&&req.method==='GET') {const j=jobs.get(p.split('/').pop());return json(res,j?200:404,publicJob(j)||{});}
-    if(p.startsWith('/api/cancel/')&&req.method==='POST') {const j=jobs.get(p.split('/').pop());if(!j)return json(res,404,{});if(j.status==='running'){j.status='cancelled';j.child?.kill();}return json(res,200,publicJob(j));}
+    if(p.startsWith('/api/cancel/')&&req.method==='POST') {const j=jobs.get(p.split('/').pop());if(!j)return json(res,404,{});if(j.status==='running'){j.status='cancelled';j.child?.kill();j.worker?.terminate();}return json(res,200,publicJob(j));}
     if(p.startsWith('/api/export/')&&req.method==='GET') {const j=jobs.get(p.split('/').pop());if(j?.status!=='complete')return json(res,404,{});return serveFile(req,res,j.output);}
     const base=p.startsWith('/assets/')?path.join(root,'assets'):path.join(root,'public');const rel=p.startsWith('/assets/')?p.slice(8):p==='/'?'index.html':p.slice(1);
     const f=path.resolve(base,decodeURIComponent(rel));if(!f.startsWith(base+path.sep)||!fs.existsSync(f)||!fs.statSync(f).isFile())return json(res,404,{error:'No encontrado'});return serveFile(req,res,f);

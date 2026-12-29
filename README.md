@@ -1,6 +1,6 @@
 # BloodCut
 
-Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.5 incorpora edición multicapa y lienzos verticales, horizontales y cuadrados.
+Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.6 incorpora edición multicapa y lienzos verticales, horizontales y cuadrados.
 
 ## Funciones
 
@@ -13,6 +13,7 @@ Editor de video local para Windows x64, con interfaz de escritorio WebView2, mot
 - Combinar capas con modos de mezcla normal, multiplicar, trama, superponer, oscurecer, aclarar y diferencia.
 - Estabilizar video localmente con tres intensidades. El análisis crea una copia procesada reutilizable y permite cancelar o quitar el efecto.
 - Invertir video y audio, congelar un fotograma y añadir marcadores. Reencuadrar siguiendo el movimiento de la imagen mediante análisis local.
+- Elegir un sujeto con referencias visuales, corregir su trayectoria y reencuadrar o vincular gráficos mediante seguimiento local.
 - Grabar voz en off desde el micrófono, normalizar sonoridad y atenuar música según la voz de otro clip.
 - Crear títulos animados con posición, tamaño, color y fondo. Añadir gráficos originales editables. Crear y editar subtítulos, importar y exportar SRT.
 - Exportar MP4 o MOV con audio, títulos y subtítulos a 720p, 1080p o 4K, con 24, 30 o 60 fotogramas por segundo. Exportar audio en WAV o MP3. Consultar el progreso y cancelar.
@@ -32,6 +33,8 @@ Los atajos principales son Espacio para reproducir, S para dividir, Supr para el
 Usa Ctrl o Mayús al pulsar un clip para añadirlo o quitarlo de la selección. Ctrl+A selecciona los clips de pistas desbloqueadas y Escape limpia la selección. Arrastra un clip seleccionado para mover el grupo conservando las distancias. El desplazamiento entre pistas requiere tipos compatibles.
 
 Abre el visor de origen con el botón circular de un medio. Marca el tramo y elige la pista de destino. Insertar desplaza los clips posteriores de esa pista, mientras que sobrescribir reemplaza el intervalo elegido. El inspector permite deslizar el contenido de un clip dentro de los límites del medio.
+
+Para seguir un sujeto, selecciona un video y pulsa **Elegir sujeto y seguir**. Dibuja un rectángulo alrededor del sujeto y guarda referencias adicionales en otros instantes si hace falta. El resultado puede reencuadrar el video o guardar la trayectoria para vincular un gráfico de una pista superior que coincida en el tiempo. Los vínculos se recalculan al cambiar la geometría del video. Al desvincular se conservan los fotogramas clave. El seguimiento compara textura local, puede perder el sujeto durante oclusiones y señala los fotogramas de baja confianza. Las referencias manuales ayudan a corregirlos.
 
 ## Requisitos
 
@@ -75,7 +78,7 @@ Para probar también la ventana WebView2, define `BLOODCUT_TEST_DESKTOP=1` antes
 ## Arquitectura
 
 - `blood/main.blood` contiene las operaciones de edición y sus validaciones. El ejecutable Windows incluido se acompaña de su SHA-256.
-- `server.mjs` coordina el proyecto, el historial, FFmpeg, las importaciones y las solicitudes locales.
+- `server.mjs` coordina el proyecto, el historial, FFmpeg, las importaciones y las solicitudes locales. `tracking-worker.mjs` ejecuta el seguimiento de imagen en un hilo de trabajo independiente.
 - `public/` contiene la interfaz web. `desktop/` aloja esa interfaz en WebView2.
 - `mcp.mjs` adapta las herramientas MCP al servicio compartido.
 - `assets/` contiene los iconos y los gráficos originales. Los PNG de gráficos se pueden regenerar con `assets/stickers/render.py` y Pillow.

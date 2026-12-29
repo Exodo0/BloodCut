@@ -11,6 +11,7 @@ import {blendModes} from './blending.js';
 import {colorCurveCss} from './color-curves.js';
 import {setupColorCurves} from './color-curve-editor.js';
 import {setupSourceEditor} from './source-editor.js';
+import {setupSubjectEditor} from './subject-editor.js';
 import {transitionMotion} from './transitions.js';
 const $ = id => document.getElementById(id);
 for(const [value,label] of Object.entries(blendModes)){const option=document.createElement('option');option.value=value;option.textContent=label;$('blend-mode').append(option);}
@@ -320,7 +321,16 @@ function renderInspector() {
   $('transition-form').hidden = !c || project.tracks.find(t=>t.id===c.trackId)?.kind!=='video';
   $('stabilize-panel').hidden=!c||!media(c.mediaId)?.hasVideo||media(c.mediaId)?.hasImage||project.tracks.find(t=>t.id===c.trackId)?.kind!=='video';
   $('reframe-panel').hidden=$('stabilize-panel').hidden;
-  $('reframe-start').disabled=!!stabilizationJob;$('reframe-clear').hidden=!c?.cropFrames?.length;
+  $('reframe-start').disabled=!!stabilizationJob;$('reframe-clear').hidden=!c?.cropFrames?.length&&!c?.trackingFrames?.length;
+  $('subject-open').disabled=!!stabilizationJob;
+  $('subject-link-panel').hidden=!c?.trackingFrames?.length;
+  $('subject-linked-panel').hidden=!c?.subjectLink;
+  const overlays=c?project.clips.filter(x=>x.id!==c.id&&project.tracks.findIndex(t=>t.id===x.trackId)>project.tracks.findIndex(t=>t.id===c.trackId)&&
+    project.tracks.find(t=>t.id===x.trackId)?.kind==='video'&&!project.tracks.find(t=>t.id===x.trackId)?.locked&&x.startMs>=c.startMs&&x.startMs+duration(x)<=c.startMs+duration(c)):[];
+  const overlaySelect=$('subject-overlay'),oldOverlay=overlaySelect.value;overlaySelect.replaceChildren();
+  for(const x of overlays){const o=el('option','',media(x.mediaId)?.name+' · '+clock(x.startMs));o.value=x.id;overlaySelect.append(o);}
+  if(overlays.some(x=>x.id===oldOverlay))overlaySelect.value=oldOverlay;
+  $('subject-link').disabled=!overlays.length;
   $('freeze-form').hidden=$('stabilize-panel').hidden;
   $('slip-form').hidden=!c;$('slip-offset').value='0';
   $('stabilize-clear').hidden=!c?.stabilizedId;
@@ -693,12 +703,22 @@ async function startProcessing(route,options,label) {
         $('processing-status').textContent=label+' · '+Math.round(j.progress*100)+'%';
         if(j.status!=='running') {
           clearInterval(stabilizationPoll);stabilizationJob=null;await refresh();
-          $('processing-status').textContent=j.status==='complete'?'Procesamiento aplicado':j.error||'Procesamiento cancelado';
+          $('processing-status').textContent=j.status==='complete'?(j.quality?.lowConfidence?'Aplicado · '+j.quality.lowConfidence+' fotogramas con baja confianza. Añade referencias para corregir.':'Procesamiento aplicado'):j.error||'Procesamiento cancelado';
         }
       } catch(e){clearInterval(stabilizationPoll);stabilizationJob=null;render();$('processing-status').textContent=e.message;}
     },700);
-  } catch(e){$('processing-status').textContent=e.message;}
+    return true;
+  } catch(e){$('processing-status').textContent=e.message;return false;}
 }
+setupSubjectEditor({getClip:()=>project?.clips.find(c=>c.id===selected),getMedia:c=>media(c.stabilizedId)||media(c.mediaId),prepare:()=>stop(),
+  run:(anchors,mode)=>startProcessing('/api/track-subject',{anchors,mode},'Seguimiento de sujeto')});
+$('subject-link').onclick=()=>selected&&command('attachSubject',{sourceClipId:selected,overlayClipId:$('subject-overlay').value,
+  offsetX:+$('subject-offset-x').value,offsetY:+$('subject-offset-y').value});
+$('subject-refresh').onclick=()=>{
+  const link=project.clips.find(c=>c.id===selected)?.subjectLink;
+  if(link)command('attachSubject',{sourceClipId:link.sourceClipId,overlayClipId:selected,offsetX:link.offsetX,offsetY:link.offsetY});
+};
+$('subject-detach').onclick=()=>selected&&command('detachSubject',{clipId:selected});
 $('stabilize-start').onclick=()=>startProcessing('/api/stabilize',{strength:$('stabilize-strength').value},'Estabilización');
 $('reverse-start').onclick=()=>startProcessing('/api/reverse',{},'Inversión');
 $('normalize-start').onclick=()=>startProcessing('/api/normalize',{target:+$('normalize-target').value},'Sonoridad');

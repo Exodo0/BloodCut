@@ -80,6 +80,11 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:30000,skip:!
       await waitFor(()=>evaluate("!document.getElementById('polygon-dialog').open && document.getElementById('mask-type').value === 'polygon'"));
       await evaluate("document.getElementById('color-curves-open').click();document.getElementById('curve-output').value='20';document.getElementById('curve-output').dispatchEvent(new Event('change'));document.getElementById('curve-save').click();true");
       await waitFor(()=>evaluate("!document.getElementById('color-curves-dialog').open && document.getElementById('color-curve-filters') !== null"));
+      await evaluate("document.getElementById('subject-open').click();true");
+      await waitFor(()=>evaluate("document.getElementById('subject-dialog').open && document.getElementById('subject-box').style.width !== ''"));
+      await evaluate("document.getElementById('subject-x').value='300';document.getElementById('subject-x').dispatchEvent(new Event('change'));document.getElementById('subject-add').click();true");
+      await waitFor(()=>evaluate("document.querySelectorAll('#subject-anchors > div').length === 1"));
+      await evaluate("document.getElementById('subject-close').click();true");
       await evaluate("document.querySelector('#sticker-list button').click();true");
       await waitFor(()=>evaluate("document.querySelectorAll('#tracks .clip').length === 2 && document.querySelector('#tracks').textContent.includes('Gráficos')"));
       await evaluate("document.getElementById('select-all').click();true");

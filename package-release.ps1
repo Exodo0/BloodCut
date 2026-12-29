@@ -7,7 +7,7 @@ $zip = Join-Path $dist "BloodCut-$version-windows-x64.zip"
 if ((Test-Path -LiteralPath $folder) -or (Test-Path -LiteralPath $zip)) { throw 'Ya existe esa versión en dist. Elige una carpeta de salida limpia.' }
 if (!(Test-Path -LiteralPath (Join-Path $PSScriptRoot 'blood/bloodcut-engine.exe'))) { throw 'Compila el motor Blood primero.' }
 New-Item -ItemType Directory -Path $folder -Force | Out-Null
-foreach ($name in @('public','assets','blood','desktop','tests','server.mjs','mcp.mjs','package.json','start-bloodcut.ps1','stop-bloodcut.ps1','install.ps1','package-release.ps1','README.md','PARITY.md','LICENSE','THIRD-PARTY-NOTICES.md')) {
+foreach ($name in @('public','assets','blood','desktop','tests','server.mjs','tracking-worker.mjs','mcp.mjs','package.json','start-bloodcut.ps1','stop-bloodcut.ps1','install.ps1','package-release.ps1','README.md','PARITY.md','LICENSE','THIRD-PARTY-NOTICES.md')) {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination $folder -Recurse
 }
 Compress-Archive -LiteralPath $folder -DestinationPath $zip
