@@ -1,6 +1,6 @@
 # BloodCut
 
-Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.25 incorpora formatos de lienzo adicionales y dimensiones personalizadas.
+Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.26 incorpora opacidad fija y animada por clip.
 
 ## Funciones
 
@@ -11,6 +11,7 @@ Editor de video local para Windows x64, con interfaz de escritorio WebView2, mot
 - Ajustar velocidad fija o mediante curvas, volumen, fundidos, color, ajuste al lienzo y clave de color verde o azul. Animar escala, posición y volumen con fotogramas clave.
 - Usar interpolación lineal o suave, rotar, reflejar y posicionar el recorte. Crear máscaras rectangulares, elípticas o poligonales con suavizado. Ajustar brillo, contraste, saturación y curvas RGB editables.
 - Combinar capas con modos de mezcla normal, multiplicar, trama, superponer, oscurecer, aclarar y diferencia.
+- Ajustar y animar la opacidad del video con interpolación lineal o suave. Las claves se conservan al dividir, recortar y cambiar velocidad.
 - Estabilizar video localmente con tres intensidades. El análisis crea una copia procesada reutilizable y permite cancelar o quitar el efecto.
 - Quitar el fondo de imágenes y videos con un modelo local. El resultado conserva transparencia y audio, y se puede restaurar el origen.
 - Invertir video y audio, congelar un fotograma y añadir marcadores. Reencuadrar siguiendo el movimiento de la imagen mediante análisis local.
@@ -50,6 +51,8 @@ Pulsa **＋ Capa de ajuste** para crear una capa sobre las pistas de video. Elig
 Selecciona un clip de video y abre **Fondo del lienzo** en el inspector. Elige color sólido o video desenfocado y pulsa **Aplicar efectos**. El fondo permanece fijo al lienzo y el desenfoque usa el medio de origen. Codex puede enviar `canvasBackground` mediante `clip_settings`, con `mode`, `color` y `blur`.
 
 En **Formato del lienzo**, elige un formato o pulsa **Editar dimensiones** para ajustar el tamaño personalizado. Las dimensiones deben ser pares, de 160 a 7680 píxeles, con una relación de aspecto entre 1:4 y 4:1. Para conservarlas al exportar, selecciona **Dimensiones del lienzo**. Las opciones 720p, 1080p y 4K escalan el lado corto. Codex puede usar `canvas_set` con `canvas: "custom"` y `canvasSize` con `width` y `height`, y `export_start` con `resolution: "canvas"`.
+
+En el inspector de un clip de video, ajusta **Opacidad fija** y pulsa **Aplicar efectos**. Para animarla, guarda valores y tiempos en **Opacidad animada**. Las claves sustituyen el valor fijo hasta que pulses **Quitar animación**. El fondo adicional del lienzo permanece independiente de la opacidad del clip. Codex puede enviar `opacityPct` y `opacityKeyframes` mediante `clip_settings`.
 
 Activa **Transformar en visor** para seleccionar una capa visible y arrastrarla. Las esquinas cambian su tamaño y el control circular gira el clip. Con **Fotograma clave** activado, la posición, escala y giro se guardan en el cursor. Sin esa opción se ajusta toda la trayectoria. Las flechas mueven la capa enfocada y Mayús aumenta el desplazamiento. El inspector admite giros entre −3600° y 3600°.
 

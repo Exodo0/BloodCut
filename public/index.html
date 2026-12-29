@@ -123,6 +123,17 @@
         <button type="submit">Guardar volumen</button>
         <div id="volume-key-list"></div>
       </form>
+      <form id="opacity-key-form" class="inspector-fields" hidden style="margin-top:12px">
+        <h3 class="panel-title">Opacidad animada</h3>
+        <p class="muted">Los fotogramas clave sustituyen la opacidad fija del clip.</p>
+        <label>Tiempo en clip (s)<input id="opacity-key-time" type="number" min="0" step=".001" value="0" required></label>
+        <label>Opacidad (%)<input id="opacity-key-pct" type="number" min="0" max="100" value="100" required></label>
+        <label>Interpolación al siguiente<select id="opacity-key-easing"><option value="linear">Lineal</option><option value="easeIn">Acelerar</option><option value="easeOut">Desacelerar</option><option value="easeInOut">Suave</option></select></label>
+        <button type="button" id="opacity-key-playhead">Usar cursor</button>
+        <button type="submit">Guardar opacidad</button>
+        <div id="opacity-key-list"></div>
+        <button type="button" id="opacity-key-clear">Quitar animación</button>
+      </form>
       <form id="effects-form" class="inspector-fields" hidden style="margin-top:16px">
         <h3 class="panel-title">Velocidad y efectos</h3>
         <label>Velocidad (%)<input id="speed-pct" type="number" min="25" max="400" step="1" required></label>
@@ -151,6 +162,7 @@
           <p class="muted">El fondo desenfocado usa el medio de origen y permanece fijo al lienzo.</p>
         </details>
         <label>Modo de mezcla<select id="blend-mode"></select></label>
+        <label id="opacity-field">Opacidad fija (%)<input id="opacity-pct" type="number" min="0" max="100" value="100" required></label>
         <button type="button" id="layer-effects-open">Efectos de capa animables</button>
         <details class="effect-group">
           <summary>Posición del recorte</summary>

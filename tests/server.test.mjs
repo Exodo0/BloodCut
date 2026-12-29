@@ -192,6 +192,45 @@ test('Las capas de ajuste afectan solo las pistas inferiores durante su interval
   }finally{await cleanup(s,dir);}
 });
 
+test('La opacidad fija y animada compone capas y conserva claves al editar', {timeout:120000},async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-opacity-'));let s;
+  try {
+    const ff=process.env.FFMPEG||'ffmpeg';
+    for(const color of ['red','blue'])await exec(ff,['-v','error','-f','lavfi','-i','color='+color+':s=160x160:r=24:d=1','-c:v','libx264','-pix_fmt','yuv420p',path.join(dir,color+'.mp4')]);
+    s=await startServer(dir);
+    const cmd=async c=>{const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
+    const media={};
+    for(const color of ['red','blue']){
+      const r=await fetch(s.url+'/api/import?name='+color+'.mp4',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(path.join(dir,color+'.mp4'))});
+      assert.equal(r.status,200);media[color]=(await r.json()).id;
+    }
+    await cmd({type:'setCanvas',canvas:'custom',canvasSize:{width:160,height:160}});
+    await cmd({type:'addClip',clip:{id:'base',mediaId:media.blue,trackId:'video-1',startMs:0,inMs:0,outMs:1000}});
+    const p=await cmd({type:'addTrack',kind:'video'}),top=p.tracks.at(-1).id;
+    await cmd({type:'addClip',clip:{id:'top',mediaId:media.red,trackId:top,startMs:0,inMs:0,outMs:1000}});
+    const render=async()=>{
+      const r=await request(s,'/api/export',{resolution:'canvas',fps:24,quality:'small'});assert.equal(r.status,200);
+      let j;for(let i=0;i<1000;i++){j=(await request(s,'/api/jobs/'+r.value.id)).value;if(j.status!=='running')break;await delay(100);}
+      assert.equal(j.status,'complete',j.error);
+      const out=path.join(dir,'out.mp4');await fs.writeFile(out,Buffer.from(await (await fetch(s.url+j.download)).arrayBuffer()));return out;
+    };
+    const pixel=async (out,t)=>(await exec(ff,['-v','error','-ss',String(t),'-i',out,'-frames:v','1','-vf','scale=2:2,format=rgb24','-f','rawvideo','pipe:1'],{encoding:'buffer'})).stdout.subarray(0,3);
+    await cmd({type:'setClipSettings',clipId:'top',settings:{opacityPct:50}});
+    let out=await render(),v=await pixel(out,.5);assert.ok(v[0]>80&&v[2]>80,JSON.stringify([...v]));
+    const keys=[{timeMs:0,opacityPct:0,easing:'easeInOut'},{timeMs:1000,opacityPct:100}];
+    await cmd({type:'setClipSettings',clipId:'top',settings:{opacityKeyframes:keys}});
+    assert.equal((await request(s,'/api/command',{type:'setClipSettings',clipId:'top',settings:{opacityKeyframes:[{timeMs:0,opacityPct:101}]}})).status,400);
+    out=await render();const early=await pixel(out,.08),late=await pixel(out,.88);
+    assert.ok(early[2]>early[0]+100,JSON.stringify([...early]));assert.ok(late[0]>late[2]+100,JSON.stringify([...late]));
+    let edited=await cmd({type:'split',clipId:'top',atMs:500,newId:'right'});
+    assert.equal(edited.clips.find(c=>c.id==='right').opacityKeyframes[0].opacityPct,50);
+    edited=await cmd({type:'setClipSettings',clipId:'right',settings:{speedPct:200}});
+    assert.equal(edited.clips.find(c=>c.id==='right').opacityKeyframes.at(-1).timeMs,250);
+    edited=await cmd({type:'trim',clipId:'top',inMs:100,outMs:400});
+    assert.equal(edited.clips.find(c=>c.id==='top').opacityKeyframes[0].timeMs,0);
+  }finally{await cleanup(s,dir);}
+});
+
 test('El fondo de lienzo sólido y desenfocado se exporta detrás del clip', {timeout:120000},async()=>{
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-canvas-bg-'));let s;
   try {

@@ -34,6 +34,7 @@ import {magneticPlace,magneticTrim,packTracks} from './public/magnetic.js';
 import {adjustmentDefaults,validAdjustment,adjustmentFilters,visualCompare} from './public/adjustments.js';
 import {canvasBlurSigma,canvasBlurScale} from './public/canvas-background.js';
 import {resolveCanvas,validCanvasSize,validCanvasProject,exportDimensions} from './public/canvas-formats.js';
+import {opacityAt,sliceOpacity,validOpacityKeys} from './public/opacity.js';
 const exec = promisify(execFile);
 const root = path.dirname(fileURLToPath(import.meta.url));
 const data = path.resolve(process.env.BLOODCUT_DATA || path.join(root,'.bloodcut'));
@@ -201,6 +202,7 @@ async function splitProject(input,clip,atMs,newId) {
   right.fadeInMs=0;right.fadeOutMs=Math.min(clip.fadeOutMs||0,duration(right));right.audioTailMs=Math.min(clip.audioTailMs||0,duration(right));
   if(clip.keyframes?.length){left.keyframes=sliceFrames(clip.keyframes,0,cut,clip.rotation);right.keyframes=sliceFrames(clip.keyframes,cut,len,clip.rotation);}
   for(const key of ['volumeKeyframes','duckKeyframes'])if(clip[key]?.length){left[key]=sliceVolume(clip,0,cut,key);right[key]=sliceVolume(clip,cut,len,key);}
+  if(clip.opacityKeyframes?.length){left.opacityKeyframes=sliceOpacity(clip,0,cut);right.opacityKeyframes=sliceOpacity(clip,cut,len);}
   if(clip.cropFrames?.length){left.cropFrames=sliceCrop(clip,0,cut);right.cropFrames=sliceCrop(clip,cut,len);}
   if(clip.maskKeyframes?.length){left.maskKeyframes=sliceMaskKeys(clip,0,cut);right.maskKeyframes=sliceMaskKeys(clip,cut,len);}
   if(clip.layerEffectKeys?.length){left.layerEffectKeys=sliceLayerEffectKeys(clip,0,cut);right.layerEffectKeys=sliceLayerEffectKeys(clip,cut,len);}
@@ -220,6 +222,7 @@ async function trimProject(input,c) {
     const timeMs=Math.max(0,Math.min(len,Math.round(k.timeMs)));return [timeMs,{...k,timeMs}];
   })).values()];
   for(const key of ['volumeKeyframes','duckKeyframes'])if(original[key]?.length)trimmed[key]=sliceVolume(original,a,b,key);
+  if(original.opacityKeyframes?.length)trimmed.opacityKeyframes=[...new Map(sliceOpacity(original,a,b).map(k=>{const timeMs=Math.min(len,k.timeMs);return [timeMs,{...k,timeMs}];})).values()];
   if(original.cropFrames?.length)trimmed.cropFrames=sliceCrop(original,a,b);
   if(original.maskKeyframes?.length)trimmed.maskKeyframes=sliceMaskKeys(original,Math.round(a),Math.round(b));
   if(original.layerEffectKeys?.length)trimmed.layerEffectKeys=sliceLayerEffectKeys(original,Math.round(a),Math.round(b));
@@ -504,6 +507,7 @@ async function command(c) {
         right.audioTailMs=Math.min(clip.audioTailMs||0,duration(right));
         if(clip.keyframes?.length){left.keyframes=sliceFrames(clip.keyframes,0,cut,clip.rotation);right.keyframes=sliceFrames(clip.keyframes,cut,len,clip.rotation);}
         if(clip.volumeKeyframes?.length){left.volumeKeyframes=sliceVolume(clip,0,cut);right.volumeKeyframes=sliceVolume(clip,cut,len);}
+        if(clip.opacityKeyframes?.length){left.opacityKeyframes=sliceOpacity(clip,0,cut);right.opacityKeyframes=sliceOpacity(clip,cut,len);}
         if(clip.duckKeyframes?.length){left.duckKeyframes=sliceVolume(clip,0,cut,'duckKeyframes');right.duckKeyframes=sliceVolume(clip,cut,len,'duckKeyframes');}
         if(clip.cropFrames?.length){left.cropFrames=sliceCrop(clip,0,cut);right.cropFrames=sliceCrop(clip,cut,len);}
         if(clip.maskKeyframes?.length){left.maskKeyframes=sliceMaskKeys(clip,0,cut);right.maskKeyframes=sliceMaskKeys(clip,cut,len);}
@@ -513,6 +517,7 @@ async function command(c) {
         const sampled=sampleFrame(clip.keyframes||[],cut,clip.rotation);
         const frozen={...clip,id:freezeId,mediaId,startMs:c.atMs,inMs:0,outMs:c.durationMs,speedPct:100,speedCurve:null,
           fadeInMs:0,fadeOutMs:0,audioTailMs:0,muted:true,stabilizedId:null,volumeKeyframes:[],duckKeyframes:[],
+          opacityPct:opacityAt(clip,cut),opacityKeyframes:[],
           cropFrames:clip.cropFrames?.length?[{timeMs:0,...cropAt(clip,cut)}]:[],
           maskKeyframes:clip.maskKeyframes?.length?sliceMaskKeys(clip,cut,cut):[],
           layerEffectKeys:clip.layerEffectKeys?.length?sliceLayerEffectKeys(clip,cut,cut):[],
@@ -580,10 +585,15 @@ async function command(c) {
       if(!validCurve(s.speedCurve))throw Error('Curva de velocidad inválida');
       if(clip.speedCurve&&s.speedCurve&&s.speedPct!==(clip.speedPct??100))throw Error('Desactiva la curva para usar velocidad fija');
       const check={...s,maskKeyframes:Object.hasOwn(c.settings,'maskKeyframes')?s.maskKeyframes:[],
-        layerEffectKeys:Object.hasOwn(c.settings,'layerEffectKeys')?s.layerEffectKeys:[]};
+        layerEffectKeys:Object.hasOwn(c.settings,'layerEffectKeys')?s.layerEffectKeys:[],
+        opacityKeyframes:Object.hasOwn(c.settings,'opacityKeyframes')?s.opacityKeyframes:[]};
       if(!validSettings(check,duration({...clip,...s})))throw Error('Ajustes inválidos o fundidos demasiado largos');
       const settings=Object.fromEntries(Object.keys(clipDefaults(clip)).map(k=>[k,s[k]]));
       const updated={...clip,...settings};
+      if(clip.opacityKeyframes?.length&&!Object.hasOwn(c.settings,'opacityKeyframes')&&(speed(clip)!==speed(updated)||JSON.stringify(clip.speedCurve??null)!==JSON.stringify(updated.speedCurve??null))) {
+        updated.opacityKeyframes=[...new Map(clip.opacityKeyframes.map(k=>{const timeMs=Math.max(0,Math.min(duration(updated),Math.round(sourceToTime(updated,timeToSource(clip,k.timeMs)))));return [timeMs,{...k,timeMs}];})).values()];
+      }
+      if(!validOpacityKeys(updated.opacityKeyframes??[],duration(updated)))throw Error('Claves de opacidad incompatibles');
       if(Object.hasOwn(c.settings,'rotation')&&clip.keyframes?.some(k=>k.rotation!=null)) {
         const delta=s.rotation-(clip.rotation||0);
         updated.keyframes=clip.keyframes.map(k=>k.rotation==null?k:{...k,rotation:k.rotation+delta});
@@ -617,8 +627,8 @@ async function command(c) {
           JSON.stringify(other.speedCurve??null)!==JSON.stringify(clip.speedCurve??null))
           throw Error('Las fuentes vinculadas tienen velocidades distintas. Desvincúlalas primero.');
         const copy={...other,speedPct:updated.speedPct,speedCurve:updated.speedCurve};
-        if(!validSettings(clipDefaults(copy),duration(copy)))throw Error('La velocidad excede los ajustes del clip vinculado');
-        for(const key of ['keyframes','volumeKeyframes','duckKeyframes','cropFrames','maskKeyframes','layerEffectKeys']) {
+        if(!validSettings({...clipDefaults(copy),opacityKeyframes:[]},duration(copy)))throw Error('La velocidad excede los ajustes del clip vinculado');
+        for(const key of ['keyframes','volumeKeyframes','duckKeyframes','opacityKeyframes','cropFrames','maskKeyframes','layerEffectKeys']) {
           if(!other[key]?.length)continue;
           copy[key]=[...new Map(other[key].map(k=>{
             const timeMs=Math.max(0,Math.min(duration(copy),Math.round(sourceToTime(copy,timeToSource(other,k.timeMs)))));
@@ -1200,6 +1210,13 @@ async function exportVideo(options={}) {
       const wipe=wipeFilter(settings);if(wipe)vf+=','+wipe;
       else if(fadeIn&&settings.transitionType==='dissolve')vf+=',fade=t=in:st=0:d='+fadeIn+':alpha=1';
       const shape=shapeFilter(settings);if(shape)vf+=','+shape;
+      if(settings.opacityKeyframes.length>1) {
+        const alpha=curve(settings.opacityKeyframes,'opacityPct',0,100).replace(/\bt\b/g,'T');
+        vf+=",format=yuva444p,geq=lum='lum(X,Y)':cb='cb(X,Y)':cr='cr(X,Y)':a='alpha(X,Y)*("+alpha+")/100',format=yuva420p";
+      } else {
+        const opacity=settings.opacityKeyframes[0]?.opacityPct??settings.opacityPct;
+        if(opacity!==100)vf+=",lut=a='val*"+opacity+"/100'";
+      }
       if(fadeIn&&isDip(settings.transitionType))vf+=',fade=t=in:st='+fadeIn/2+':d='+fadeIn/2+':alpha=1';
       const spin=spinFilter(settings);if(spin)vf+=','+spin;
       if(fadeOut)vf+=',fade=t=out:st='+Math.max(0,len/1000-fadeOut)+':d='+fadeOut+':alpha=1';

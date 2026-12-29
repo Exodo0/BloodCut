@@ -65,6 +65,10 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:60000,skip:!
       await waitFor(()=>evaluate("document.querySelectorAll('#tracks .clip').length === 0"));
       await evaluate("document.querySelector('#media-list .media-item button').click(); true");
       await waitFor(()=>evaluate("document.querySelectorAll('#tracks .clip').length === 1"));
+      await evaluate("document.getElementById('opacity-key-pct').value='50';document.getElementById('opacity-key-form').requestSubmit();true");
+      await waitFor(()=>evaluate("document.getElementById('opacity-key-list').textContent.includes('50%') && document.querySelector('#preview-layers .preview-layer')?.style.opacity==='0.5'"));
+      await evaluate("document.getElementById('opacity-key-clear').click();true");
+      await waitFor(()=>evaluate("document.getElementById('opacity-key-list').children.length===0"));
       await evaluate("document.getElementById('visual-enable').checked=true;document.getElementById('visual-enable').dispatchEvent(new Event('change'));document.querySelector('.preview-frame').scrollIntoView({block:'center'});true");
       await waitFor(()=>evaluate("!document.getElementById('visual-overlay').hidden && document.getElementById('visual-box').offsetWidth > 10"));
       const visualPoint=await evaluate("(()=>{const r=document.getElementById('visual-box').getBoundingClientRect();return {x:r.x+r.width*.35,y:r.y+r.height/2}})()");

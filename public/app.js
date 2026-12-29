@@ -1,5 +1,6 @@
 import {speed,duration,clipDefaults,fadeLevel,colorFilters,volumeAt,duckAt,cropAt} from './editing.js';
 import {resolveCanvas,validCanvasSize} from './canvas-formats.js';
+import {opacityAt} from './opacity.js';
 import {drawProcessed} from './chroma.js';
 import {hasHsl} from './hsl.js';
 import {setupHslEditor} from './hsl-editor.js';
@@ -90,6 +91,7 @@ let editingCaption = null;
 let editingTitle = null, titleSignature = '';
 let editingMarker=null;
 let editingKeyClip = null, editingKeyTime = null;
+let editingOpacityTime=null,editingOpacityClip=null;
 let curveDraft=[];
 let stabilizationJob=null,stabilizationPoll=null;
 let recording=null,voiceBusy=false;
@@ -424,9 +426,12 @@ function renderCurveEditor() {
 }
 function renderInspector() {
   const c = project.clips.find(c => c.id === selected);
+  if(editingOpacityClip!==c?.id){editingOpacityClip=c?.id||null;editingOpacityTime=null;}
   $('selection').hidden = !!c; $('trim-form').hidden = !c;
   $('transform-form').hidden = !c;
   $('volume-key-form').hidden=!c||!media(c.mediaId)?.hasAudio;
+  $('opacity-key-form').hidden=!c||trackIndex.get(c.trackId)?.kind!=='video';
+  $('opacity-field').hidden=!c||trackIndex.get(c.trackId)?.kind!=='video';
   $('normalize-panel').hidden=!c||!media(c.mediaId)?.hasAudio;
   $('normalize-start').disabled=!!stabilizationJob;
   const voices=c?project.clips.filter(x=>x.id!==c.id&&media(x.mediaId)?.hasAudio&&x.startMs<c.startMs+duration(c)&&x.startMs+duration(x)>c.startMs):[];
@@ -483,6 +488,7 @@ function renderInspector() {
     $('canvas-bg-mode').value=s.canvasBackground.mode;$('canvas-bg-color').value=s.canvasBackground.color;$('canvas-bg-blur').value=s.canvasBackground.blur;
     updateCanvasBackgroundControls();
     $('blend-mode').value=s.blendMode;
+    $('opacity-pct').value=s.opacityPct;
     $('color-brightness').value=s.brightness;$('color-contrast').value=s.contrast;$('color-saturation').value=s.saturation;
     $('flip-x').checked=s.flipX;$('flip-y').checked=s.flipY;$('rotation').value=s.rotation;
     $('crop-x').value=s.cropX;$('crop-y').value=s.cropY;
@@ -511,6 +517,16 @@ function renderInspector() {
     const del=el('button','','×');del.type='button';del.title='Eliminar volumen';
     del.onclick=()=>command('setVolumeKeyframes',{clipId:c.id,keyframes:c.volumeKeyframes.filter(x=>x.timeMs!==k.timeMs)});
     row.append(label,edit,del);volumeList.append(row);
+  }
+  const opacityList=$('opacity-key-list');opacityList.replaceChildren();
+  $('opacity-key-clear').hidden=!c?.opacityKeyframes?.length;
+  for(const k of c?.opacityKeyframes||[]) {
+    const row=el('div','media-item'),label=el('span','',seconds(k.timeMs)+' s · '+Math.round(k.opacityPct)+'%');
+    const edit=el('button','','✎');edit.type='button';edit.title='Editar opacidad';
+    edit.onclick=()=>{editingOpacityTime=k.timeMs;$('opacity-key-time').value=seconds(k.timeMs);$('opacity-key-pct').value=k.opacityPct;$('opacity-key-easing').value=k.easing||'linear';};
+    const del=el('button','','×');del.type='button';del.title='Eliminar opacidad';
+    del.onclick=()=>command('setClipSettings',{clipId:c.id,settings:{opacityKeyframes:c.opacityKeyframes.filter(x=>x.timeMs!==k.timeMs)}});
+    row.append(label,edit,del);opacityList.append(row);
   }
   const box = $('captions'); box.replaceChildren();
   const titleList=$('title-list');titleList.replaceChildren();
@@ -616,7 +632,7 @@ function syncMedia() {
       const mix=(a,b)=>a+(b-a)*ratio;
       layer.style.transform='translate('+((mix(before.x,after.x)+motion.x)*100)+'%, '+((mix(before.y,after.y)+motion.y)*100)+'%) rotate('+motion.rotation+'deg) scale('+(mix(before.scale,after.scale)*motion.scale)+')';
     } else layer.style.transform='translate('+(motion.x*100)+'%, '+(motion.y*100)+'%) rotate('+motion.rotation+'deg) scale('+motion.scale+')';
-    layer.style.opacity=String(fadeLevel(c,elapsed)*motion.enter);
+    layer.style.opacity=String(fadeLevel(c,elapsed)*motion.enter*opacityAt(c,elapsed)/100);
     if(motion.dip) {
       if(!entry.dip){entry.dip=el('div','transition-dip');$('preview-layers').append(entry.dip);}
       entry.dip.style.zIndex=String(z.get(c.id)-2);entry.dip.style.background=motion.dip.color;entry.dip.style.opacity=String(motion.dip.opacity);
@@ -1000,7 +1016,7 @@ $('canvas-bg-mode').onchange=updateCanvasBackgroundControls;
 $('effects-form').onsubmit = async e => {
   e.preventDefault();if(!selected)return;
   await command('setClipSettings',{clipId:selected,settings:{
-    speedPct:+$('speed-pct').value,volumePct:+$('volume-pct').value,gainDb:+$('gain-db').value,muted:$('clip-muted').checked,blendMode:$('blend-mode').value,
+    speedPct:+$('speed-pct').value,volumePct:+$('volume-pct').value,gainDb:+$('gain-db').value,muted:$('clip-muted').checked,blendMode:$('blend-mode').value,opacityPct:+$('opacity-pct').value,
     look:$('clip-look').value,fadeInMs:Math.round(+$('fade-in').value*1000),fadeOutMs:Math.round(+$('fade-out').value*1000),
     audioTailMs:Math.round(+$('audio-tail').value*1000),keyColor:$('key-color').value,
     keySimilarity:+$('key-similarity').value,keyBlend:+$('key-blend').value,fit:$('clip-fit').value,
@@ -1142,6 +1158,20 @@ $('volume-key-form').onsubmit=async e=>{
   const keyframes=[...(c.volumeKeyframes||[]).filter(k=>k.timeMs!==timeMs),{timeMs,volumePct}];
   await command('setVolumeKeyframes',{clipId:c.id,keyframes});
 };
+$('opacity-key-playhead').onclick=()=>{
+  const c=project.clips.find(x=>x.id===selected);if(!c)return;
+  editingOpacityTime=null;
+  const t=Math.max(0,Math.min(duration(c),Math.round(position-c.startMs)));
+  $('opacity-key-time').value=seconds(t);$('opacity-key-pct').value=Math.round(opacityAt(c,t));
+};
+$('opacity-key-form').onsubmit=async e=>{
+  e.preventDefault();const c=project.clips.find(x=>x.id===selected);if(!c)return;
+  const timeMs=Math.round(+$('opacity-key-time').value*1000),opacityPct=+$('opacity-key-pct').value,easing=$('opacity-key-easing').value;
+  if(timeMs>duration(c))return status('El fotograma está fuera del clip.');
+  const opacityKeyframes=[...(c.opacityKeyframes||[]).filter(k=>k.timeMs!==timeMs&&k.timeMs!==editingOpacityTime),{timeMs,opacityPct,easing}].sort((a,b)=>a.timeMs-b.timeMs);
+  if(await command('setClipSettings',{clipId:c.id,settings:{opacityKeyframes}}))editingOpacityTime=null;
+};
+$('opacity-key-clear').onclick=()=>selected&&command('setClipSettings',{clipId:selected,settings:{opacityKeyframes:[]}});
 $('export').onclick = () => $('export-dialog').showModal();
 $('export-close').onclick = () => $('export-dialog').close();
 $('export-format').onchange=()=>{

@@ -42,6 +42,7 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     assert.ok(list.result.tools.find(t=>t.name==='clip_settings').inputSchema.properties.settings.properties.layerEffectKeys);
     assert.ok(list.result.tools.find(t=>t.name==='clip_settings').inputSchema.properties.settings.properties.audioMix);
     assert.ok(list.result.tools.find(t=>t.name==='clip_settings').inputSchema.properties.settings.properties.canvasBackground);
+    assert.ok(list.result.tools.find(t=>t.name==='clip_settings').inputSchema.properties.settings.properties.opacityKeyframes);
     for(const name of ['background_remove','background_clear','job_status','job_cancel','audio_detach','clip_link','clip_unlink'])assert.ok(list.result.tools.some(t=>t.name===name));
     for(const name of ['adjustment_add','adjustment_update','adjustment_delete'])assert.ok(list.result.tools.some(t=>t.name===name));
     const adjustment=await rpc('tools/call',{name:'adjustment_add',arguments:{id:'grade',settings:{startMs:0,endMs:1000,look:'mono'}}});
@@ -71,6 +72,9 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     const sticker=await rpc('tools/call',{name:'sticker_add',arguments:{stickerId:'arrow',startMs:0,durationMs:500}});
     assert.ok(!sticker.result.isError,JSON.stringify(sticker));
     const clip=JSON.parse(sticker.result.content[0].text).clips[0];
+    const opacity=await rpc('tools/call',{name:'clip_settings',arguments:{clipId:clip.id,settings:{opacityPct:75,opacityKeyframes:[{timeMs:0,opacityPct:25},{timeMs:400,opacityPct:100,easing:'easeIn'}]}}});
+    assert.ok(!opacity.result.isError,JSON.stringify(opacity));
+    assert.equal(JSON.parse(opacity.result.content[0].text).clips.find(c=>c.id===clip.id).opacityPct,75);
     const rotated=await rpc('tools/call',{name:'clip_transform',arguments:{clipId:clip.id,rotation:90}});
     assert.ok(!rotated.result.isError,JSON.stringify(rotated));
     assert.equal(JSON.parse(rotated.result.content[0].text).clips[0].rotation,90);
