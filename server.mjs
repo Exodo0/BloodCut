@@ -33,6 +33,7 @@ import {rippleAfterRemoval} from './public/ripple.js';
 import {magneticPlace,magneticTrim,packTracks} from './public/magnetic.js';
 import {adjustmentDefaults,validAdjustment,adjustmentFilters,visualCompare} from './public/adjustments.js';
 import {canvasBlurSigma,canvasBlurScale} from './public/canvas-background.js';
+import {resolveCanvas,validCanvasSize,validCanvasProject,exportDimensions} from './public/canvas-formats.js';
 const exec = promisify(execFile);
 const root = path.dirname(fileURLToPath(import.meta.url));
 const data = path.resolve(process.env.BLOODCUT_DATA || path.join(root,'.bloodcut'));
@@ -113,10 +114,10 @@ function refreshSubjectLinks(next,previous) {
     if(!old?.subjectLink)continue;
     const source=clips.find(c=>c.id===link.sourceClipId),oldSource=previous.clips.find(c=>c.id===link.sourceClipId);
     const wasLocked=previous.tracks.find(t=>t.id===old.trackId)?.locked;
-    const changed=wasLocked||next.canvas!==previous.canvas||JSON.stringify(sourceState(source))!==JSON.stringify(sourceState(oldSource))||
+    const changed=wasLocked||next.canvas!==previous.canvas||JSON.stringify(next.canvasSize)!==JSON.stringify(previous.canvasSize)||JSON.stringify(sourceState(source))!==JSON.stringify(sourceState(oldSource))||
       JSON.stringify(targetState(overlay))!==JSON.stringify(targetState(old));
     if(!changed)continue;
-    const medium=next.media.find(m=>m.id===source?.mediaId),canvas=canvases[next.canvas]||canvases.vertical;
+    const medium=next.media.find(m=>m.id===source?.mediaId),canvas=resolveCanvas(next);
     const usable=source?.trackingFrames?.length&&medium&&track?.kind==='video'&&next.tracks[trackIndex(source.trackId)]?.kind==='video'&&
       trackIndex(source.trackId)<trackIndex(overlay.trackId)&&overlay.startMs>=source.startMs&&overlay.startMs+duration(overlay)<=source.startMs+duration(source);
     if(usable) {
@@ -312,8 +313,10 @@ async function command(c) {
       return save({...next,revision:project.revision+1});
     }
     if(c.type==='setCanvas') {
-      if(!Object.hasOwn(canvases,c.canvas))throw Error('Formato inválido');
-      return save({...project,canvas:c.canvas,revision:project.revision+1});
+      const size=c.canvasSize??project.canvasSize;
+      if((!Object.hasOwn(canvases,c.canvas)&&c.canvas!=='custom')||(c.canvas==='custom'&&!validCanvasSize(size))||
+        (c.canvasSize!=null&&!validCanvasSize(c.canvasSize)))throw Error('Formato inválido. Usa dimensiones pares entre 160 y 7680 y una proporción entre 1:4 y 4:1.');
+      return save({...project,canvas:c.canvas,...(size?{canvasSize:size}:{}),revision:project.revision+1});
     }
     if(c.type==='marker'||c.type==='updateMarker') {
       const end=Math.max(0,...project.clips.map(x=>x.startMs+duration(x)),...(project.captions||[]).map(x=>x.endMs),...(project.titles||[]).map(x=>x.endMs));
@@ -360,7 +363,7 @@ async function command(c) {
       if(p.tracks.some(t=>!t||typeof t.id!=='string'||!['video','audio'].includes(t.kind))||
         p.clips.some(x=>!x||typeof x.id!=='string'||!p.tracks.some(t=>t.id===x.trackId)||!media.some(m=>m.id===x.mediaId&&x.outMs<=m.durationMs)||![x.startMs,x.inMs,x.outMs].every(n=>Number.isSafeInteger(n)&&n>=0)||x.outMs<=x.inMs)||
         p.clips.some(x=>!validSettings(clipDefaults(x),duration(x))||(x.keyframes!=null&&!validFrames(x.keyframes,duration(x)))||(x.cropFrames!=null&&!validCropFrames(x.cropFrames,duration(x)))||(x.trackingAnchors!=null&&!validTrackingAnchors(x.trackingAnchors,0,media.find(m=>m.id===x.mediaId)?.durationMs??0))||(x.trackingFrames!=null&&!validTrackingFrames(x.trackingFrames,media.find(m=>m.id===x.mediaId)?.durationMs??0))||['volumeKeyframes','duckKeyframes'].some(k=>x[k]!=null&&!validVolumeFrames(x[k],duration(x))))||
-        (p.canvas!=null&&!Object.hasOwn(canvases,p.canvas))||
+        !validCanvasProject(p)||
         (p.titles!=null&&(!Array.isArray(p.titles)||p.titles.some(t=>typeof t.id!=='string'||!validTitle(t))))||
         (p.markers!=null&&(!Array.isArray(p.markers)||p.markers.some(m=>!m||typeof m.id!=='string'||!Number.isSafeInteger(m.timeMs)||m.timeMs<0||typeof m.label!=='string'||m.label.length>80)))||
         p.captions.some(x=>!x||typeof x.text!=='string'||!validTypography(x.typography)||!Number.isSafeInteger(x.startMs)||!Number.isSafeInteger(x.endMs)||x.startMs<0||x.endMs<=x.startMs))throw Error('Estructura de proyecto inválida');
@@ -445,7 +448,7 @@ async function command(c) {
     if(c.type==='attachSubject') {
       const source=project.clips.find(x=>x.id===c.sourceClipId),overlay=project.clips.find(x=>x.id===c.overlayClipId);
       const srcTrack=project.tracks.findIndex(t=>t.id===source?.trackId),dstTrack=project.tracks.findIndex(t=>t.id===overlay?.trackId);
-      const medium=project.media.find(m=>m.id===source?.mediaId),canvas=canvases[project.canvas]||canvases.vertical;
+      const medium=project.media.find(m=>m.id===source?.mediaId),canvas=resolveCanvas(project);
       const offsetX=c.offsetX??0,offsetY=c.offsetY??0;
       if(!source?.trackingFrames?.length||!overlay||source.id===overlay.id||!medium||srcTrack<0||dstTrack<=srcTrack||
         project.tracks[srcTrack].kind!=='video'||project.tracks[dstTrack].kind!=='video'||project.tracks[dstTrack].locked||
@@ -752,7 +755,7 @@ async function autoReframe(clipId) {
   const clip=project.clips.find(c=>c.id===clipId),source=project.media.find(m=>m.id===clip?.mediaId);
   if(!clip||!source?.hasVideo||source.hasImage||project.tracks.find(t=>t.id===clip.trackId)?.kind!=='video')
     throw Error('Selecciona un clip de video');
-  const canvas=project.canvas||'vertical',shape=canvases[canvas]||canvases.vertical;
+  const shape=resolveCanvas(project),canvas=JSON.stringify(shape);
   const aspect=source.width/source.height,target=shape.width/shape.height;
   const cropW=Math.min(1,target/aspect),cropH=Math.min(1,aspect/target);
   const scale=Math.min(160/source.width,160/source.height);
@@ -794,7 +797,7 @@ async function autoReframe(clipId) {
       await serial(async()=>{
         if(job.status==='cancelled')throw Error('Cancelado');
         const current=project.clips.find(c=>c.id===clipId);
-        if(JSON.stringify(current)!==JSON.stringify(clip)||(project.canvas||'vertical')!==canvas)throw Error('El clip o el lienzo cambiaron');
+        if(JSON.stringify(current)!==JSON.stringify(clip)||JSON.stringify(resolveCanvas(project))!==canvas)throw Error('El clip o el lienzo cambiaron');
         await save({...project,revision:project.revision+1,clips:project.clips.map(c=>c.id===clipId?{...c,fit:'cover',cropFrames:keys,trackingMode:null,trackingAnchors:null,trackingFrames:null,trackingQuality:null}:c)});
       });
       job.status='complete';job.progress=1;job.clipId=clipId;
@@ -807,7 +810,7 @@ async function trackReframe(clipId,anchors,mode='reframe') {
   if(!clip||!source?.hasVideo||source.hasImage||project.tracks.find(t=>t.id===clip.trackId)?.kind!=='video'||
     !['reframe','track'].includes(mode)||!validTrackingAnchors(anchors,clip.inMs,clip.outMs)||clip.outMs-clip.inMs<300)throw Error('Selecciona un video y referencias válidas de al menos 0,3 s');
   const medium=project.media.find(m=>m.id===clip.stabilizedId&&m.derivedFrom===source.id)||source;
-  const canvas=project.canvas||'vertical',shape=canvases[canvas]||canvases.vertical,aspect=medium.width/medium.height,target=shape.width/shape.height;
+  const shape=resolveCanvas(project),canvas=JSON.stringify(shape),aspect=medium.width/medium.height,target=shape.width/shape.height;
   const cropW=Math.min(1,target/aspect),cropH=Math.min(1,aspect/target);
   const scale=Math.min(320/medium.width,320/medium.height,1),w=Math.max(2,Math.round(medium.width*scale/2)*2),h=Math.max(2,Math.round(medium.height*scale/2)*2);
   const len=clip.outMs-clip.inMs,fps=Math.min(6,360000/len);
@@ -850,7 +853,7 @@ async function trackReframe(clipId,anchors,mode='reframe') {
       await serial(async()=>{
         if(job.status!=='running')throw Error('Cancelado');
         const current=project.clips.find(c=>c.id===clipId);
-        if(JSON.stringify(current)!==JSON.stringify(clip)||(project.canvas||'vertical')!==canvas)throw Error('El clip o el lienzo cambiaron');
+        if(JSON.stringify(current)!==JSON.stringify(clip)||JSON.stringify(resolveCanvas(project))!==canvas)throw Error('El clip o el lienzo cambiaron');
         await save({...project,revision:project.revision+1,clips:project.clips.map(c=>c.id===clipId?{...c,...(mode==='reframe'?{fit:'cover',cropFrames:keys}:{}),trackingMode:mode,trackingAnchors:anchors,trackingFrames,trackingQuality:quality}:c)});
       });
       job.status='complete';job.progress=1;job.clipId=clipId;job.quality=quality;
@@ -1117,13 +1120,12 @@ function rampAudio(filters,n,clip) {
 async function exportVideo(options={}) {
   if(!project.clips.length) throw Error('No hay clips para exportar');
   const {resolution=1080,fps=30,quality='balanced',format='mp4'}=options;
-  if(![720,1080,2160].includes(resolution)||![24,30,60].includes(fps)||!['small','balanced','high'].includes(quality)||!['mp4','mov','wav','mp3'].includes(format))throw Error('Ajustes de exportación inválidos');
+  if(![720,1080,2160,'canvas'].includes(resolution)||![24,30,60].includes(fps)||!['small','balanced','high'].includes(quality)||!['mp4','mov','wav','mp3'].includes(format))throw Error('Ajustes de exportación inválidos');
   const audioOnly=['wav','mp3'].includes(format);
   const snapshot=structuredClone(project), id=randomUUID(), dir=path.join(data,'exports');await fsp.mkdir(dir,{recursive:true});
   const output=path.join(dir,id+'.'+format), args=['-hide_banner','-y'];
   const filters=[], videos=[],audios=[],polygonMasks=[],animatedMasks=[],hslFiles=[];let n=0, totalDuration=0;
-  const canvas=canvases[snapshot.canvas]||canvases.vertical;
-  const width=Math.round(canvas.width*resolution/1080),height=Math.round(canvas.height*resolution/1080);
+  const {width,height}=exportDimensions(snapshot,resolution);
   const ordered=[...snapshot.clips].sort((a,b)=>snapshot.tracks.findIndex(t=>t.id===a.trackId)-snapshot.tracks.findIndex(t=>t.id===b.trackId)||a.startMs-b.startMs);
   for(const clip of ordered) {
     const source=snapshot.media.find(x=>x.id===clip.mediaId);if(!source) throw Error('Medio ausente');
@@ -1243,7 +1245,7 @@ async function exportVideo(options={}) {
     args.push('-loop','1','-framerate',String(fps),'-i',name);
     for(let j=0;j<filters.length;j++)filters[j]=filters[j].replaceAll('__POLYGON_'+i+'__',String(n+i));
   }
-  const maskSize=resolution>=2160?1024:768;
+  const maskSize=Math.min(width,height)>=2160?1024:768;
   const maskServers=[],maskWorkers=[],maskSockets=[];
   let child,job;
   for(const [i,m] of animatedMasks.entries()) {
@@ -1335,9 +1337,9 @@ async function exportVideo(options={}) {
       if(!Number.isSafeInteger(c.startMs)||!Number.isSafeInteger(c.endMs)||typeof c.text!=='string') continue;
       const name='caption-'+id+'-'+k+'.txt'; await fsp.writeFile(path.join(dir,name),c.text,'utf8');
       const next='captionout'+k++;
-      const size=Math.round((c.style==='bold'?76:60)*resolution/1080),color=c.style==='highlight'?'yellow':'white';
+      const size=Math.round((c.style==='bold'?76:60)*width/1080),color=c.style==='highlight'?'yellow':'white';
       const fontName=await exportFont(c.typography);
-      filters.push('['+last+']drawtext=fontfile='+fontName+':textfile='+name+':expansion=none:fontsize='+size+':fontcolor='+color+':box=1'+typographyFilters(c.typography||{...defaultTypography(),boxOpacity:c.style==='highlight'?80:65},resolution/1080)+':x=(w-tw)/2:y=h-th-'+Math.round(150*resolution/1080)+':enable=between(t\\,'+(c.startMs/1000)+'\\,'+(c.endMs/1000)+')['+next+']');last=next;
+      filters.push('['+last+']drawtext=fontfile='+fontName+':textfile='+name+':expansion=none:fontsize='+size+':fontcolor='+color+':box=1'+typographyFilters(c.typography||{...defaultTypography(),boxOpacity:c.style==='highlight'?80:65},width/1080)+':x=(w-tw)/2:y=h-th-'+Math.round(150*width/1080)+':enable=between(t\\,'+(c.startMs/1000)+'\\,'+(c.endMs/1000)+')['+next+']');last=next;
     }
   }
   args.push('-filter_complex',filters.join(';'),'-map','['+last+']');

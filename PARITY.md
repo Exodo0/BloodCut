@@ -1,8 +1,8 @@
 # Cobertura y próximas fases
 
-BloodCut busca cubrir la edición cotidiana de video corto con una interfaz y gráficos propios. La versión 0.24 no ofrece paridad completa con CapCut. La revisión toma como referencia las funciones descritas en las guías oficiales de [CapCut para PC](https://www.capcut.com/resource/how-to-use-capcut-on-pc) y del [editor de escritorio](https://www.capcut.com/tools/desktop-video-editor). Las funciones de CapCut pueden variar por plataforma y región.
+BloodCut busca cubrir la edición cotidiana de video corto con una interfaz y gráficos propios. La versión 0.25 no ofrece paridad completa con CapCut. La revisión toma como referencia las funciones descritas en las guías oficiales de [CapCut para PC](https://www.capcut.com/resource/how-to-use-capcut-on-pc) y del [editor de escritorio](https://www.capcut.com/tools/desktop-video-editor). Las funciones de CapCut pueden variar por plataforma y región.
 
-## Disponible en 0.24
+## Disponible en 0.25
 
 | Área | Alcance |
 | --- | --- |
@@ -13,7 +13,7 @@ BloodCut busca cubrir la edición cotidiana de video corto con una interfaz y gr
 | Fondo | Segmentación local U²-Net para imágenes y videos, resultado transparente reversible con audio, progreso y cancelación. |
 | Audio | Voz en off, separación de audio en pista independiente, volumen animado, ganancia, fundidos, normalización, atenuación de música según la voz, ecualizador de cinco bandas, panorama y compresor por clip. |
 | Texto y gráficos | Títulos animados, subtítulos manuales y SRT, fuentes Plex Sans, Serif y Mono, peso, alineación, contorno, sombra y fondo editables. Siete gráficos originales transformables. |
-| Salida | MP4, MOV, WAV y MP3. Video hasta 4K y 60 fps. Paquetes portátiles con medios, proyecto local y operaciones MCP para Codex. |
+| Salida | MP4, MOV, WAV y MP3. Video a 24, 30 o 60 fps, formatos de lienzo predefinidos y dimensiones personalizadas. Paquetes portátiles con medios, proyecto local y operaciones MCP para Codex. |
 | Rendimiento | Proxies locales 540p y 720p, selección automática o manual, cola cancelable, caché de archivos e indexación y precarga de clips próximos. Exportación desde originales. |
 
 ## Fases siguientes

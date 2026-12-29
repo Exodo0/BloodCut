@@ -1,4 +1,5 @@
-import {canvases,speed,duration,clipDefaults,fadeLevel,colorFilters,volumeAt,duckAt,cropAt} from './editing.js';
+import {speed,duration,clipDefaults,fadeLevel,colorFilters,volumeAt,duckAt,cropAt} from './editing.js';
+import {resolveCanvas,validCanvasSize} from './canvas-formats.js';
 import {drawProcessed} from './chroma.js';
 import {hasHsl} from './hsl.js';
 import {setupHslEditor} from './hsl-editor.js';
@@ -758,8 +759,10 @@ function render() {
   $('selection-count').textContent=selection.size>1?selection.size+' clips seleccionados':'';
   $('link-clips').disabled=selection.size<2||[...selection].some(id=>project.clips.find(c=>c.id===id)?.linkId);
   $('unlink-clips').disabled=![...selection].some(id=>project.clips.find(c=>c.id===id)?.linkId);
-  const canvas=canvases[project.canvas]||canvases.vertical;
+  const canvas=resolveCanvas(project);
   $('canvas-select').value=project.canvas||'vertical';
+  $('canvas-custom-open').hidden=project.canvas!=='custom';
+  $('export-canvas-size').textContent='Dimensiones del lienzo · '+canvas.width+' × '+canvas.height;
   document.querySelector('.preview-frame').style.aspectRatio=canvas.width+' / '+canvas.height;
   $('revision').textContent = 'Proyecto local · r' + project.revision;
   $('export').disabled = !project.clips.length || !!job;
@@ -834,7 +837,25 @@ $('record-voice').onclick=async()=>{
 $('seek').oninput = e => seek(+e.target.value);
 $('undo').onclick = () => command('undo');
 $('redo').onclick = () => command('redo');
-$('canvas-select').onchange = e => command('setCanvas',{canvas:e.target.value});
+function openCanvasDialog() {
+  const size=project.canvasSize||resolveCanvas(project);
+  $('canvas-width').value=size.width;$('canvas-height').value=size.height;
+  $('canvas-status').textContent='Dimensiones pares entre 160 y 7680 px. Proporción entre 1:4 y 4:1.';
+  $('canvas-dialog').showModal();
+}
+$('canvas-select').onchange=e=>{
+  if(e.target.value==='custom')openCanvasDialog();
+  else command('setCanvas',{canvas:e.target.value});
+};
+$('canvas-custom-open').onclick=openCanvasDialog;
+$('canvas-swap').onclick=()=>{const w=$('canvas-width').value;$('canvas-width').value=$('canvas-height').value;$('canvas-height').value=w;};
+$('canvas-close').onclick=()=>$('canvas-dialog').close();
+$('canvas-dialog').addEventListener('close',()=>{$('canvas-select').value=project.canvas||'vertical';});
+$('canvas-form').onsubmit=async e=>{
+  e.preventDefault();const canvasSize={width:+$('canvas-width').value,height:+$('canvas-height').value};
+  if(!validCanvasSize(canvasSize)){$('canvas-status').textContent='Usa dimensiones pares con una proporción entre 1:4 y 4:1.';return;}
+  if(await command('setCanvas',{canvas:'custom',canvasSize}))$('canvas-dialog').close();
+};
 function updateMaskControls() {
   const polygon=$('mask-type').value==='polygon',bezier=$('mask-type').value==='bezier';
   $('polygon-open').hidden=!polygon;$('bezier-open').hidden=!bezier;$('mask-bounds').hidden=polygon||bezier;$('mask-feather-label').hidden=bezier;
@@ -842,12 +863,12 @@ function updateMaskControls() {
 $('mask-type').onchange=updateMaskControls;
 setupPolygonEditor({
   getClip:()=>project?.clips.find(c=>c.id===selected),
-  getCanvas:()=>canvases[project.canvas]||canvases.vertical,
+  getCanvas:()=>resolveCanvas(project),
   prepare:c=>{stop();seek(c.startMs);},
   getSource:c=>videos.get(c.id)?.video,
   save:points=>command('setClipSettings',{clipId:selected,settings:{maskType:'polygon',maskPoints:points}})
 });
-setupBezierEditor({getClip:()=>project?.clips.find(c=>c.id===selected),getCanvas:()=>canvases[project.canvas]||canvases.vertical,
+setupBezierEditor({getClip:()=>project?.clips.find(c=>c.id===selected),getCanvas:()=>resolveCanvas(project),
   getSource:c=>videos.get(c.id)?.video,getPosition:()=>position,seekTo:ms=>{stop();seek(ms);},
   save:(id,settings)=>command('setClipSettings',{clipId:id,settings})});
 const openCurves=setupColorCurves({getClip:()=>project?.clips.find(c=>c.id===selected),save:curves=>command('setClipSettings',{clipId:selected,settings:{colorCurves:curves}})});
@@ -1131,7 +1152,7 @@ $('export-form').onsubmit = async e => {
   e.preventDefault();$('export-dialog').close();
   try {
     job=await api('/api/export',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
-      resolution:+$('export-resolution').value,fps:+$('export-fps').value,quality:$('export-quality').value,format:$('export-format').value
+      resolution:$('export-resolution').value==='canvas'?'canvas':+$('export-resolution').value,fps:+$('export-fps').value,quality:$('export-quality').value,format:$('export-format').value
     })}); $('cancel').hidden=false; render(); status('Exportando…');
     clearInterval(poll);
     poll=setInterval(async () => {

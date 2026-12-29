@@ -6,6 +6,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {hslBands} from './public/hsl.js';
 import {transitionTypes} from './public/transitions.js';
+import {canvases} from './public/canvas-formats.js';
 const root=path.dirname(fileURLToPath(import.meta.url));
 const version=JSON.parse(fs.readFileSync(path.join(root,'package.json'),'utf8')).version;
 const base='http://127.0.0.1:'+(process.env.BLOODCUT_PORT||4317);
@@ -139,7 +140,10 @@ const tools=[
   ['reverse_clear','Restaurar la dirección original del clip',schema({clipId:str,...rev},['clipId'])],
   ['stabilization_clear','Quitar la estabilización de un clip',schema({clipId:str,...rev},['clipId'])],
   ['transition_dissolve','Aplicar una transición desde el clip anterior y desplazar los clips siguientes',schema({clipId:str,durationMs:num,transitionType:{type:'string',enum:transitionTypes},...rev},['clipId','durationMs'])],
-  ['canvas_set','Cambiar el formato del lienzo',schema({canvas:{type:'string',enum:['vertical','landscape','square']},...rev},['canvas'])],
+  ['canvas_set','Cambiar el formato del lienzo. Para custom indica dimensiones pares.',schema({
+    canvas:{type:'string',enum:[...Object.keys(canvases),'custom']},
+    canvasSize:schema({width:{type:'integer',minimum:160,maximum:7680,multipleOf:2},height:{type:'integer',minimum:160,maximum:7680,multipleOf:2}},['width','height']),...rev
+  },['canvas'])],
   ['marker_add','Añadir un marcador a la línea de tiempo',schema({timeMs:num,label:str,...rev},['timeMs','label'])],
   ['marker_update','Editar un marcador',schema({id:str,timeMs:num,label:str,...rev},['id','timeMs','label'])],
   ['marker_delete','Eliminar un marcador',schema({id:str,...rev},['id'])],
@@ -151,7 +155,7 @@ const tools=[
   ['project_undo','Deshacer el último cambio',schema(rev)],
   ['project_redo','Rehacer el último cambio deshecho',schema(rev)],
   ['export_start','Exportar una copia MP4 con el formato del proyecto',schema({
-    resolution:{type:'integer',enum:[720,1080,2160]},fps:{type:'integer',enum:[24,30,60]},quality:{type:'string',enum:['small','balanced','high']},
+    resolution:{anyOf:[{type:'integer',enum:[720,1080,2160]},{type:'string',enum:['canvas']}]},fps:{type:'integer',enum:[24,30,60]},quality:{type:'string',enum:['small','balanced','high']},
     format:{type:'string',enum:['mp4','mov','wav','mp3']}
   })],
   ['export_status','Consultar progreso de exportación',schema({id:str},['id'])],

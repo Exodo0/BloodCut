@@ -8,12 +8,8 @@ import {transitionTypes} from './transitions.js';
 import {defaultLayerEffects,validLayerEffects,validLayerEffectKeys} from './layer-effects.js';
 import {defaultAudioMix,validAudioMix} from './audio-mix.js';
 import {defaultCanvasBackground,validCanvasBackground} from './canvas-background.js';
+export {canvases} from './canvas-formats.js';
 // Shared timeline calculations for the editor and local service.
-export const canvases = {
-  vertical: {width:1080,height:1920,label:'Vertical · 9:16'},
-  landscape: {width:1920,height:1080,label:'Horizontal · 16:9'},
-  square: {width:1080,height:1080,label:'Cuadrado · 1:1'}
-};
 export const looks = {
   normal: {label:'Original',css:'none',ffmpeg:''},
   mono: {label:'Blanco y negro',css:'grayscale(1)',ffmpeg:'hue=s=0'},

@@ -44,10 +44,17 @@
       <label class="canvas-control">Formato del lienzo
         <select id="canvas-select">
           <option value="vertical">Vertical · 9:16</option>
+          <option value="portrait">Retrato · 4:5</option>
+          <option value="portrait34">Retrato · 3:4</option>
+          <option value="portrait23">Retrato · 2:3</option>
           <option value="landscape">Horizontal · 16:9</option>
+          <option value="landscape43">Horizontal · 4:3</option>
+          <option value="ultrawide">Panorámico · 21:9</option>
           <option value="square">Cuadrado · 1:1</option>
+          <option value="custom">Personalizado</option>
         </select>
       </label>
+      <button id="canvas-custom-open" type="button" hidden>Editar dimensiones</button>
       <details class="proxy-controls">
         <summary>Reproducción y proxies</summary>
         <div class="proxy-fields">
@@ -340,7 +347,7 @@
   <form id="export-form" class="inspector-fields">
     <h2 class="panel-title">Exportar video</h2>
     <label>Formato<select id="export-format"><option value="mp4">MP4 · video</option><option value="mov">MOV · video</option><option value="wav">WAV · audio</option><option value="mp3">MP3 · audio</option></select></label>
-    <label>Resolución<select id="export-resolution"><option value="720">720p</option><option value="1080" selected>1080p</option><option value="2160">4K</option></select></label>
+      <label>Resolución<select id="export-resolution"><option value="720">720p</option><option value="1080" selected>1080p</option><option value="2160">4K</option><option id="export-canvas-size" value="canvas">Dimensiones del lienzo</option></select></label>
     <label>Fotogramas por segundo<select id="export-fps"><option value="24">24</option><option value="30" selected>30</option><option value="60">60</option></select></label>
     <label>Calidad<select id="export-quality"><option value="small">Archivo pequeño</option><option value="balanced" selected>Equilibrada</option><option value="high">Alta</option></select></label>
     <div class="dialog-actions"><button type="button" id="export-close">Cancelar</button><button class="primary" type="submit">Iniciar exportación</button></div>
@@ -438,6 +445,16 @@
   </div>
   <p id="curve-status" class="muted" role="status"></p>
   <div class="dialog-actions"><button type="button" id="curve-close">Cancelar</button><button type="button" id="curve-save" class="primary">Guardar curvas</button></div>
+</dialog>
+<dialog id="canvas-dialog" aria-labelledby="canvas-heading">
+  <h2 id="canvas-heading" class="panel-title">Dimensiones del lienzo</h2>
+  <form id="canvas-form" class="inspector-fields">
+    <label>Ancho (px)<input id="canvas-width" type="number" min="160" max="7680" step="2" required></label>
+    <label>Alto (px)<input id="canvas-height" type="number" min="160" max="7680" step="2" required></label>
+    <button id="canvas-swap" type="button">Intercambiar ancho y alto</button>
+    <p id="canvas-status" class="muted" role="status"></p>
+    <div class="dialog-actions"><button id="canvas-close" type="button">Cancelar</button><button class="primary" type="submit">Aplicar</button></div>
+  </form>
 </dialog>
 <dialog id="adjustment-dialog" aria-labelledby="adjustment-heading">
   <h2 id="adjustment-heading" class="panel-title">Capa de ajuste</h2>

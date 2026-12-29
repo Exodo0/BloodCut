@@ -33,6 +33,11 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:60000,skip:!
     await waitFor(()=>evaluate("document.getElementById('status')?.textContent === 'BloodCut listo'"));
     assert.equal(await evaluate("document.title.includes('BloodCut')"),true);
     assert.equal(await evaluate("document.querySelector('.preview-frame').getBoundingClientRect().width > 30"),true);
+    await evaluate("document.getElementById('canvas-select').value='custom';document.getElementById('canvas-select').dispatchEvent(new Event('change'));document.getElementById('canvas-width').value='800';document.getElementById('canvas-height').value='1000';document.getElementById('canvas-form').requestSubmit();true");
+    await waitFor(()=>evaluate("!document.getElementById('canvas-dialog').open && document.getElementById('canvas-select').value==='custom'"));
+    assert.equal(await evaluate("document.querySelector('.preview-frame').style.aspectRatio"),'800 / 1000');
+    await evaluate("document.getElementById('canvas-custom-open').click();document.getElementById('canvas-swap').click();document.getElementById('canvas-close').click();document.getElementById('canvas-select').value='vertical';document.getElementById('canvas-select').dispatchEvent(new Event('change'));true");
+    await waitFor(()=>evaluate("document.querySelector('.preview-frame').style.aspectRatio==='1080 / 1920'"));
     await evaluate("document.getElementById('shortcuts-open').click();document.querySelectorAll('.shortcut-row')[1].querySelector('button').click();document.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyM',bubbles:true}));true");
     assert.equal(await evaluate("document.getElementById('shortcuts-status').textContent.includes('Ya está asignado')"),true);
     await evaluate("document.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyX',bubbles:true}));document.getElementById('shortcuts-close').click();true");
