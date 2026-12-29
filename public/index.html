@@ -113,6 +113,7 @@
         </details>
         <label>Volumen (%)<input id="volume-pct" type="number" min="0" max="200" step="1" required></label>
         <label>Ganancia (dB)<input id="gain-db" type="number" min="-24" max="24" step=".1" value="0" required></label>
+        <button type="button" id="audio-mix-open">Ecualizador y mezcla</button>
         <label class="check-label"><input id="clip-muted" type="checkbox"> Silenciar clip</label>
         <label>Color<select id="clip-look">
           <option value="normal">Original</option><option value="mono">Blanco y negro</option>
@@ -420,6 +421,21 @@
   <div class="dialog-actions"><button type="button" id="layer-key-add">Añadir fotograma</button><button type="button" id="layer-keys-clear">Quitar animación</button></div>
   <div id="layer-key-list"></div>
   <div class="dialog-actions"><button type="button" id="layer-reset">Restablecer</button><button type="button" id="layer-close">Cancelar</button><button type="button" id="layer-save" class="primary">Guardar</button></div>
+</dialog>
+<dialog id="audio-mix-dialog" aria-labelledby="audio-mix-heading">
+  <h2 id="audio-mix-heading" class="panel-title">Ecualizador y mezcla</h2>
+  <label>Preajuste<select id="audio-eq-preset"><option value="custom" disabled>Personalizado</option></select></label>
+  <div id="audio-eq-bands"></div>
+  <label>Panorama <output id="audio-pan-value"></output><input id="audio-pan" type="range" min="-100" max="100" step="1"></label>
+  <details class="effect-group">
+    <summary>Compresor</summary>
+    <label>Umbral (dB) <output id="audio-threshold-value"></output><input id="audio-threshold" type="range" min="-36" max="0" step="1"></label>
+    <label>Relación <output id="audio-ratio-value"></output><input id="audio-ratio" type="range" min="1" max="12" step="1"></label>
+    <label>Ataque (ms) <output id="audio-attack-value"></output><input id="audio-attack" type="range" min="1" max="100" step="1"></label>
+    <label>Salida (ms) <output id="audio-release-value"></output><input id="audio-release" type="range" min="20" max="1000" step="1"></label>
+  </details>
+  <div class="dialog-actions"><button type="button" id="audio-mix-play">Reproducir vista previa</button><button type="button" id="audio-mix-reset">Restablecer</button></div>
+  <div class="dialog-actions"><button type="button" id="audio-mix-close">Cancelar</button><button type="button" id="audio-mix-save" class="primary">Guardar</button></div>
 </dialog>
 </body>
 </html>

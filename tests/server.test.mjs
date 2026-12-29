@@ -946,6 +946,42 @@ test('Eliminación local de fondo conserva alfa, audio y permite restaurar imág
   }finally{await cleanup(s,dir);}
 });
 
+test('Ecualización, panorama y compresión modifican el audio exportado', {timeout:120000,skip:!fsSync.existsSync(engine)},async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-audio-mix-'));let s;
+  try {
+    const ffmpeg=process.env.FFMPEG||'ffmpeg',file=path.join(dir,'tones.wav');
+    await exec(ffmpeg,['-v','error','-f','lavfi','-i','aevalsrc=0.15*sin(2*PI*100*t)+0.15*sin(2*PI*1000*t)+0.15*sin(2*PI*4000*t):s=48000:d=1','-c:a','pcm_s16le',file]);
+    s=await startServer(dir);
+    const uploaded=await fetch(s.url+'/api/import?name=tones.wav',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(file)});
+    const m=await uploaded.json();assert.equal(uploaded.status,200);
+    const cmd=async c=>{const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
+    await cmd({type:'addClip',clip:{id:'audio',mediaId:m.id,trackId:'audio-1',startMs:0,inMs:0,outMs:1000}});
+    const render=async name=>{
+      const start=await request(s,'/api/export',{format:'wav'});assert.equal(start.status,200);
+      let job;for(let i=0;i<1200;i++){job=(await request(s,'/api/jobs/'+start.value.id)).value;if(job.status!=='running')break;await delay(100);}
+      assert.equal(job.status,'complete',job.error);const out=path.join(dir,name+'.wav');
+      await fs.writeFile(out,Buffer.from(await (await fetch(s.url+job.download)).arrayBuffer()));
+      return out;
+    };
+    const base=await render('base');
+    const mix={eq:[0,0,12,0,0],pan:100,compressor:{thresholdDb:-24,ratio:1,attackMs:5,releaseMs:100}};
+    assert.equal((await request(s,'/api/command',{type:'setClipSettings',clipId:'audio',settings:{audioMix:{...mix,pan:101}}})).status,400);
+    await cmd({type:'setClipSettings',clipId:'audio',settings:{audioMix:mix}});
+    const eqOut=await render('equalized');
+    await cmd({type:'setClipSettings',clipId:'audio',settings:{audioMix:{...mix,compressor:{...mix.compressor,ratio:4}}}});
+    const out=await render('mixed');
+    const samples=async f=>(await exec(ffmpeg,['-v','error','-i',f,'-ar','48000','-ac','2','-f','f32le','pipe:1'],{encoding:'buffer'})).stdout;
+    const raw=await samples(out),original=await samples(base),equalized=await samples(eqOut);
+    const energy=(buf,ch)=>{let s=0;for(let i=ch*4;i<buf.length;i+=8)s+=buf.readFloatLE(i)**2;return Math.sqrt(s/(buf.length/8));};
+    assert.ok(energy(raw,0)<energy(raw,1)*.02,'El panorama desplaza al canal derecho');
+    const tone=(buf,ch,f)=>{let re=0,im=0;for(let n=12000;n<36000;n++){const v=buf.readFloatLE(n*8+ch*4),a=2*Math.PI*f*n/48000;re+=v*Math.cos(a);im+=v*Math.sin(a);}return Math.hypot(re,im);};
+    assert.ok(tone(equalized,1,1000)>tone(original,1,1000)*2,'El ecualizador amplifica la banda elegida');
+    assert.ok(energy(raw,1)<energy(equalized,1)*.8,'El compresor reduce el nivel');
+    const undone=await cmd({type:'undo'});assert.equal(undone.clips[0].audioMix.compressor.ratio,1);
+    const restored=await cmd({type:'undo'});assert.equal(restored.clips[0].audioMix?.pan??0,0);
+  }finally{await cleanup(s,dir);}
+});
+
 test('Seguimiento guiado local usa el sujeto elegido y guarda referencias reutilizables', {timeout:120000,skip:!fsSync.existsSync(engine)},async()=>{
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-subject-'));let s;
   try {

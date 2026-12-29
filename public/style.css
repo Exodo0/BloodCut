@@ -298,3 +298,9 @@ button.polygon-handle[aria-pressed="true"] { background: #7656dc; outline: 2px s
 #layer-effects-dialog output { color: var(--muted); font-variant-numeric: tabular-nums; }
 .layer-key-row { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; align-items: center; padding: 8px 0; }
 #layer-effects-dialog .dialog-actions { margin-top: 12px; flex-wrap: wrap; }
+#audio-mix-dialog { position: fixed; inset: auto 18px 18px auto; margin: 0; width: min(360px, calc(100% - 36px)); max-height: 85vh; overflow: auto; }
+#audio-mix-dialog::backdrop { background: #0003; }
+#audio-mix-dialog label { display: block; margin: 10px 0; }
+#audio-mix-dialog input[type="range"] { display: block; width: 100%; }
+#audio-mix-dialog output { color: var(--muted); font-variant-numeric: tabular-nums; }
+#audio-mix-dialog .dialog-actions { margin-top: 12px; flex-wrap: wrap; }

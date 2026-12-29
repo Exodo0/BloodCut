@@ -25,6 +25,7 @@ import {validTrackingAnchors,validTrackingFrames} from './public/subject-trackin
 import {subjectOverlayFrames} from './public/subject-projection.js';
 import {createProxyCache} from './proxy-cache.mjs';
 import {renderBackground} from './background-removal.mjs';
+import {audioMixFilters} from './public/audio-mix.js';
 import {rippleAfterRemoval} from './public/ripple.js';
 import {magneticPlace,magneticTrim,packTracks} from './public/magnetic.js';
 const exec = promisify(execFile);
@@ -1012,6 +1013,7 @@ async function exportVideo(options={}) {
     }
     if(m.hasAudio&&!settings.muted&&!track?.muted&&(settings.volumePct>0||clip.volumeKeyframes?.some(k=>k.volumePct>0))) {
       let af=clip.speedCurve?rampAudio(filters,n,clip)+'anull':'['+n+':a]aresample=48000,asetpts=PTS-STARTPTS'+tempoFilters(speed(clip));
+      af+=audioMixFilters(settings.audioMix);
       const gain=Math.pow(10,settings.gainDb/20);
       if(clip.volumeKeyframes?.length||clip.duckKeyframes?.length) {
         const v=clip.volumeKeyframes?.length?curve(clip.volumeKeyframes,'volumePct',0,100):String(settings.volumePct);

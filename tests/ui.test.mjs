@@ -181,6 +181,15 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:60000,skip:!
       await evaluate("document.getElementById('record-voice').click();true");
       await waitFor(()=>evaluate("document.getElementById('media-list').textContent.includes('Voz-')"));
       await waitFor(()=>evaluate("document.getElementById('status').textContent === 'Voz en off añadida' && !document.getElementById('record-voice').disabled"));
+      await evaluate("document.getElementById('audio-mix-open').click();true");
+      await waitFor(()=>evaluate("document.getElementById('audio-mix-dialog').open"));
+      await evaluate("document.getElementById('audio-eq-preset').value='voice';document.getElementById('audio-eq-preset').dispatchEvent(new Event('change'));document.getElementById('audio-pan').value='35';document.getElementById('audio-pan').dispatchEvent(new Event('input'));document.getElementById('audio-mix-play').click();true");
+      await waitFor(()=>evaluate("document.getElementById('audio-mix-play').textContent.includes('Pausar')"));
+      await evaluate("document.getElementById('audio-mix-play').click();document.getElementById('audio-mix-save').click();true");
+      await waitFor(()=>evaluate("!document.getElementById('audio-mix-dialog').open"));
+      await evaluate("document.getElementById('audio-mix-open').click();true");
+      await waitFor(()=>evaluate("document.getElementById('audio-mix-dialog').open && document.getElementById('audio-eq-preset').value==='voice' && document.getElementById('audio-pan').value==='35'"));
+      await evaluate("document.getElementById('audio-mix-close').click();true");
       await evaluate("document.querySelector('#tracks button[title=\"Desbloquear pista\"]')?.click();true");
       await waitFor(()=>evaluate("document.querySelector('#tracks button[title=\"Desbloquear pista\"]') === null"));
       const still=path.join(dir,'fondo.png');

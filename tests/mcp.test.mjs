@@ -39,6 +39,7 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     for(const name of ['clip_settings','transition_dissolve','title_add','canvas_set','export_start','sticker_list','sticker_add','clip_reframe','audio_duck','clip_reverse','clip_group_move','clip_group_delete','clip_slip','media_insert','subject_track','subject_attach','subject_detach'])assert.ok(list.result.tools.some(t=>t.name===name));
     assert.ok(list.result.tools.find(t=>t.name==='transition_dissolve').inputSchema.properties.transitionType.enum.includes('iris'));
     assert.ok(list.result.tools.find(t=>t.name==='clip_settings').inputSchema.properties.settings.properties.layerEffectKeys);
+    assert.ok(list.result.tools.find(t=>t.name==='clip_settings').inputSchema.properties.settings.properties.audioMix);
     for(const name of ['background_remove','background_clear','job_status','job_cancel'])assert.ok(list.result.tools.some(t=>t.name===name));
     assert.equal(list.result.tools.find(t=>t.name==='project_inspect').annotations.readOnlyHint,true);
     assert.equal(list.result.tools.find(t=>t.name==='clip_delete').annotations.destructiveHint,true);
@@ -64,6 +65,9 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     await rpc('tools/call',{name:'project_undo',arguments:{}});
     const masked=await rpc('tools/call',{name:'clip_settings',arguments:{clipId:clip.id,settings:{maskType:'polygon',maskPoints:[{x:100,y:100},{x:900,y:100},{x:500,y:900}]}}});
     assert.ok(!masked.result.isError,JSON.stringify(masked));
+    const mixed=await rpc('tools/call',{name:'clip_settings',arguments:{clipId:clip.id,settings:{audioMix:{eq:[0,0,3,0,0],pan:-25,compressor:{thresholdDb:-20,ratio:3,attackMs:10,releaseMs:200}}}}});
+    assert.ok(!mixed.result.isError,JSON.stringify(mixed));
+    assert.equal(JSON.parse(mixed.result.content[0].text).clips.find(c=>c.id===clip.id).audioMix.pan,-25);
     const hsl=await rpc('tools/call',{name:'clip_settings',arguments:{clipId:clip.id,settings:{hsl:{red:{hue:45},blue:{saturation:-20}}}}});
     assert.ok(!hsl.result.isError,JSON.stringify(hsl));
     const partial=await rpc('tools/call',{name:'clip_settings',arguments:{clipId:clip.id,settings:{hsl:{red:{luminance:10}}}}});
