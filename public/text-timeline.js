@@ -6,6 +6,20 @@ export function packTextLanes(items) {
   }
   return lanes;
 }
+// Caption lanes use the same reference width as text sizes in the renderer.
+export function captionOffsets(items) {
+  const lanes=packTextLanes(items),offsets=new Map();let bottom=150;
+  for(const lane of lanes) {
+    let height=0;
+    for(const c of lane) {
+      offsets.set(c.id,bottom);
+      const lines=c.text.split('\n').length,size=c.style==='bold'?76:60;
+      height=Math.max(height,Math.ceil(size*1.2*lines+(c.typography?.spacing||0)*(lines-1)+16));
+    }
+    bottom+=height;
+  }
+  return offsets;
+}
 export function textDragTiming(item,mode,delta,snap=n=>n) {
   const {startMs,endMs}=item,len=endMs-startMs;
   delta=Math.round(delta);

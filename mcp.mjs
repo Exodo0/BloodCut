@@ -61,7 +61,10 @@ const typographyFields={font:{type:'string',enum:['sans','serif','mono']},weight
   shadow:{type:'integer',minimum:0,maximum:20},shadowColor:str,boxOpacity:{type:'integer',minimum:0,maximum:100},spacing:{type:'integer',minimum:0,maximum:24}};
 const typography=schema(typographyFields,Object.keys(typographyFields));
 const titleFields={text:str,startMs:num,endMs:num,size:{type:'integer',minimum:24,maximum:160},x:{type:'number',minimum:0,maximum:1},y:{type:'number',minimum:0,maximum:1},color:str,box:{type:'boolean'}};
-const titleMotionFields={animation:{type:'string',enum:['none','fade','rise','slide']},animationMs:{type:'integer',minimum:100,maximum:5000}};
+const titlePhase=schema({type:{type:'string',enum:['none','fade','up','down','left','right']},
+  durationMs:{type:'integer',minimum:100,maximum:5000},easing:{type:'string',enum:['linear','easeIn','easeOut','easeInOut']}},['type','durationMs','easing']);
+const titleMotionFields={animation:{type:'string',enum:['none','fade','rise','slide']},animationMs:{type:'integer',minimum:100,maximum:5000},
+  motion:{anyOf:[{type:'null'},schema({enter:titlePhase,exit:titlePhase},['enter','exit'])]}};
 const tools=[
   ['project_inspect','Consultar el proyecto activo',schema()],
   ['adjustment_add','Añadir una capa de ajuste sobre las pistas inferiores',schema({settings:schema(adjustmentFields,['startMs','endMs']),id:str,...rev},['settings'])],
@@ -86,8 +89,8 @@ const tools=[
   ['clip_ripple_delete','Eliminar un clip y cerrar el hueco en su pista',schema({clipId:str,...rev},['clipId'])],
   ['clip_add','Añadir un medio importado a una pista',schema({mediaId:str,trackId:str,startMs:num,inMs:num,outMs:num,...rev},['mediaId','trackId','startMs','inMs','outMs'])],
   ['media_import','Importar un archivo dentro de una carpeta autorizada',schema({file:str},['file'])],
-  ['caption_add','Añadir un subtítulo manual',schema({startMs:num,endMs:num,text:str,style,typography,...rev},['startMs','endMs','text'])],
-  ['caption_update','Editar un subtítulo',schema({id:str,startMs:num,endMs:num,text:str,style,typography,...rev},['id','startMs','endMs','text'])],
+  ['caption_add','Añadir un subtítulo manual',schema({startMs:num,endMs:num,text:str,style,typography,motion:titleMotionFields.motion,...rev},['startMs','endMs','text'])],
+  ['caption_update','Editar un subtítulo',schema({id:str,startMs:num,endMs:num,text:str,style,typography,motion:titleMotionFields.motion,...rev},['id','startMs','endMs','text'])],
   ['caption_delete','Eliminar un subtítulo',schema({id:str,...rev},['id'])],
   ['track_add','Añadir una pista de video o audio',schema({kind:str,name:str,...rev},['kind'])],
   ['clip_transform','Definir posición, escala y rotación',schema({clipId:str,keyframes:{type:'array',items:frame,maxItems:100},rotation:{type:'integer',minimum:0,maximum:359},...rev},['clipId'])],

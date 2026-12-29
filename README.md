@@ -1,6 +1,6 @@
 # BloodCut
 
-Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.35 incorpora máscaras invertidas y animación de máscaras rectangulares y elípticas.
+Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.36 incorpora entradas y salidas independientes para títulos y subtítulos.
 
 ## Funciones
 
@@ -88,6 +88,8 @@ En el inspector, abre **Corrección de color → Color selectivo HSL**. Los camb
 En **Máscara**, elige **Bézier animable** y abre el editor. Selecciona un punto para crear o arrastrar sus tangentes. Añade claves en distintos tiempos y ajusta su contorno, suavizado e interpolación. Dividir o quitar puntos modifica la topología de todas las claves. Codex puede usar `maskBezier` y `maskKeyframes` mediante `clip_settings`. La exportación genera las máscaras animadas localmente.
 
 Para rectángulos y elipses, abre **Animar posición y tamaño** y añade claves de centro, dimensiones y suavizado. **Invertir máscara** revela la zona exterior de cualquier forma. Codex puede usar `maskBoundsKeys` y `maskInverted` mediante `clip_settings`.
+
+En títulos y subtítulos, selecciona **Entrada y salida independientes** para configurar dirección, duración e interpolación de cada fase. Las operaciones de dividir, mover y duplicar conservan el intervalo de animación. Codex puede enviar `motion` mediante `title_add`, `title_update`, `caption_add` y `caption_update`.
 
 En **Efectos de capa animables**, ajusta las intensidades y añade un fotograma en el tiempo deseado. Al mover el tiempo y cambiar la intensidad se crea otra clave. Codex puede editar `layerEffects` y `layerEffectKeys` con `clip_settings`. El visor aproxima la textura del grano de la exportación.
 

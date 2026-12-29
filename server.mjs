@@ -12,7 +12,7 @@ import {canvases,speed,duration,clipDefaults,validSettings,colorFilters,volumeAt
 import {maskFilter,wipeFilter,rasterizePolygon} from './public/masks.js';
 import {sourceToTime,timeToSource,sliceCurve,validCurve,ptsExpression} from './public/retiming.js';
 import {validSourceRange,validSourceRanges} from './public/source-range.js';
-import {titleMotionExpr} from './public/title-motion.js';
+import {titleMotionExpr,captionMotionExpr,validTitleMotion} from './public/title-motion.js';
 import {sampleTransform} from './public/visual-transform.js';
 import {validTypography,validTitleColor,titleFfmpegColor,typographyFontFile,typographyFilters,defaultTypography} from './public/typography.js';
 import {duckEnvelope} from './public/ducking.js';
@@ -38,7 +38,7 @@ import {canvasBlurSigma,canvasBlurScale} from './public/canvas-background.js';
 import {resolveCanvas,validCanvasSize,validCanvasProject,exportDimensions} from './public/canvas-formats.js';
 import {opacityAt,sliceOpacity,validOpacityKeys} from './public/opacity.js';
 import {clipKinds,copyAttributes,pasteAttributes,validClipboard} from './public/clip-attributes.js';
-import {titleTimingRange,validMotionRange} from './public/text-timeline.js';
+import {titleTimingRange,validMotionRange,captionOffsets} from './public/text-timeline.js';
 import {timelineExtent,validWorkRange,fitWorkRange} from './public/timeline-range.js';
 const exec = promisify(execFile);
 let graphFileOption;
@@ -63,11 +63,11 @@ function validTitle(t) {
     Number.isInteger(t.size)&&t.size>=24&&t.size<=160&&Number.isFinite(t.x)&&t.x>=0&&t.x<=1&&
     Number.isFinite(t.y)&&t.y>=0&&t.y<=1&&validTitleColor(t.color)&&typeof t.box==='boolean'&&validTypography(t.typography)&&
     (t.animation==null||['none','fade','rise','slide'].includes(t.animation))&&
-    (t.animationMs==null||(Number.isInteger(t.animationMs)&&t.animationMs>=100&&t.animationMs<=5000))&&validMotionRange(t.motionRange,t);
+    (t.animationMs==null||(Number.isInteger(t.animationMs)&&t.animationMs>=100&&t.animationMs<=5000))&&validTitleMotion(t.motion)&&validMotionRange(t.motionRange,t);
 }
 function retimeText(item,kind,startMs,endMs) {
   if(![startMs,endMs].every(Number.isSafeInteger)||startMs<0||endMs<=startMs)throw Error('Tiempo de texto inválido');
-  return {...item,startMs,endMs,...(kind==='title'&&item.animation&&item.animation!=='none'?{motionRange:titleTimingRange(item,startMs,endMs)}:{})};
+  return {...item,startMs,endMs,...((item.motion||kind==='title'&&item.animation&&item.animation!=='none')?{motionRange:titleTimingRange(item,startMs,endMs)}:{})};
 }
 await fsp.mkdir(mediaDir,{recursive:true});
 let project;
@@ -506,7 +506,7 @@ async function command(c) {
         (p.workRange!=null&&!validWorkRange(p.workRange,timelineExtent(p)))||
         (p.titles!=null&&(!Array.isArray(p.titles)||p.titles.some(t=>typeof t.id!=='string'||!validTitle(t))))||
         (p.markers!=null&&(!Array.isArray(p.markers)||p.markers.some(m=>!m||typeof m.id!=='string'||!Number.isSafeInteger(m.timeMs)||m.timeMs<0||typeof m.label!=='string'||m.label.length>80)))||
-        p.captions.some(x=>!x||typeof x.text!=='string'||!validTypography(x.typography)||!Number.isSafeInteger(x.startMs)||!Number.isSafeInteger(x.endMs)||x.startMs<0||x.endMs<=x.startMs))throw Error('Estructura de proyecto inválida');
+        p.captions.some(x=>!x||typeof x.text!=='string'||!validTypography(x.typography)||!validTitleMotion(x.motion)||!validMotionRange(x.motionRange,x)||!Number.isSafeInteger(x.startMs)||!Number.isSafeInteger(x.endMs)||x.startMs<0||x.endMs<=x.startMs))throw Error('Estructura de proyecto inválida');
       return save({...p,media,revision:project.revision+1},true,true);
     }
     if(c.type==='addTrack') {
@@ -703,15 +703,20 @@ async function command(c) {
       const titles=project.titles||[];
       if(c.type==='updateTitle'&&!titles.some(t=>t.id===c.id))throw Error('Título no encontrado');
       const old=c.type==='updateTitle'?titles.find(x=>x.id===c.id):null;
-      const t={id:c.type==='title'?randomUUID():c.id,text:c.text,startMs:c.startMs,endMs:c.endMs,size:c.size,x:c.x,y:c.y,color:c.color,box:c.box,animation:c.animation||'none',animationMs:c.animationMs??500,typography:c.typography??null,
-        ...(old?.motionRange&&old.animation===c.animation&&old.animationMs===c.animationMs?{motionRange:titleTimingRange(old,c.startMs,c.endMs)}:{})};
+      const motion=Object.hasOwn(c,'motion')?c.motion:old?.motion??null,animation=c.animation||'none',animationMs=c.animationMs??500;
+      const t={id:c.type==='title'?randomUUID():c.id,text:c.text,startMs:c.startMs,endMs:c.endMs,size:c.size,x:c.x,y:c.y,color:c.color,box:c.box,animation,animationMs,typography:c.typography??null,
+        ...(motion?{motion}:{}),
+        ...(old?.motionRange&&old.animation===animation&&old.animationMs===animationMs&&JSON.stringify(old.motion??null)===JSON.stringify(motion)?{motionRange:titleTimingRange(old,c.startMs,c.endMs)}:{})};
       return save({...project,revision:project.revision+1,titles:c.type==='title'?[...titles,t]:titles.map(x=>x.id===t.id?t:x)});
     }
     if(c.type==='deleteTitle')return save({...project,revision:project.revision+1,titles:(project.titles||[]).filter(t=>t.id!==c.id)});
     if(c.type==='caption'||c.type==='updateCaption') {
       if(!Number.isSafeInteger(c.startMs)||!Number.isSafeInteger(c.endMs)||c.startMs<0||c.endMs<=c.startMs||typeof c.text!=='string'||c.text.length>2000) throw Error('Subtítulo inválido');
-      if((c.style!=null&&!['classic','bold','highlight'].includes(c.style))||!validTypography(c.typography))throw Error('Estilo inválido');
-      const value={id:c.type==='caption'?randomUUID():c.id,startMs:c.startMs,endMs:c.endMs,text:c.text,style:c.style||'classic',typography:c.typography??null};
+      if((c.style!=null&&!['classic','bold','highlight'].includes(c.style))||!validTypography(c.typography)||!validTitleMotion(c.motion))throw Error('Estilo inválido');
+      const old=c.type==='updateCaption'?project.captions?.find(x=>x.id===c.id):null;
+      const motion=Object.hasOwn(c,'motion')?c.motion:old?.motion??null;
+      const value={id:c.type==='caption'?randomUUID():c.id,startMs:c.startMs,endMs:c.endMs,text:c.text,style:c.style||'classic',typography:c.typography??null,
+        ...(motion?{motion}:{}),...(old?.motionRange&&JSON.stringify(old.motion??null)===JSON.stringify(motion)?{motionRange:titleTimingRange(old,c.startMs,c.endMs)}:{})};
       if(c.type==='updateCaption'&&!(project.captions||[]).some(x=>x.id===c.id)) throw Error('Subtítulo no encontrado');
       const captions=c.type==='caption'?[...(project.captions||[]),value]:project.captions.map(x=>x.id===c.id?value:x);
       return save({...project,revision:project.revision+1,captions});
@@ -1561,14 +1566,16 @@ async function exportVideo(options={}) {
       const fontName=await exportFont(t.typography);
       filters.push('['+last+']drawtext=fontfile='+fontName+':textfile='+name+':expansion=none:fontsize='+size+':fontcolor='+titleFfmpegColor(t.color)+':box='+(t.box?1:0)+typographyFilters(t.typography,width/1080)+':x=\''+motion.x+'\':y=\''+motion.y+'\''+(motion.alpha?':alpha=\''+motion.alpha+'\'':'')+':enable=between(t\\,'+(t.startMs/1000)+'\\,'+(t.endMs/1000)+')['+next+']');last=next;
     }
-    let k=0;
+    let k=0;const captionBottoms=captionOffsets(snapshot.captions||[]);
     for(const c of snapshot.captions) {
       if(!Number.isSafeInteger(c.startMs)||!Number.isSafeInteger(c.endMs)||typeof c.text!=='string') continue;
       const name='caption-'+id+'-'+k+'.txt'; await fsp.writeFile(path.join(dir,name),c.text,'utf8');
       const next='captionout'+k++;
       const size=Math.round((c.style==='bold'?76:60)*width/1080),color=c.style==='highlight'?'yellow':'white';
       const fontName=await exportFont(c.typography);
-      filters.push('['+last+']drawtext=fontfile='+fontName+':textfile='+name+':expansion=none:fontsize='+size+':fontcolor='+color+':box=1'+typographyFilters(c.typography||{...defaultTypography(),boxOpacity:c.style==='highlight'?80:65},width/1080)+':x=(w-tw)/2:y=h-th-'+Math.round(150*width/1080)+':enable=between(t\\,'+(c.startMs/1000)+'\\,'+(c.endMs/1000)+')['+next+']');last=next;
+      const bottom=Math.round((captionBottoms.get(c.id)||150)*width/1080),motion=captionMotionExpr(c,bottom);
+      filters.push('['+last+']drawtext=fontfile='+fontName+':textfile='+name+':expansion=none:fontsize='+size+':fontcolor='+color+':box=1'+typographyFilters(c.typography||{...defaultTypography(),boxOpacity:c.style==='highlight'?80:65},width/1080)+
+        ":x='"+(motion?.x||'(w-tw)/2')+"':y='"+(motion?.y||'h-th-'+bottom)+"'"+(motion?":alpha='"+motion.alpha+"'":'')+':enable=between(t\\,'+(c.startMs/1000)+'\\,'+(c.endMs/1000)+')['+next+']');last=next;
     }
   }
   if(exportRange) {

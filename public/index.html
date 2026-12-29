@@ -85,7 +85,7 @@
           <div id="preview-layers" aria-hidden="true"></div>
           <div id="preview-titles" aria-hidden="true"></div>
           <div id="preview-empty" class="muted">Importa un video para comenzar</div>
-          <div id="preview-caption" hidden style="position:absolute;bottom:8%;left:5%;right:5%;text-align:center;font-size:clamp(16px,2vw,32px);font-weight:800;color:white;text-shadow:0 2px 5px black;pointer-events:none"></div>
+          <div id="preview-caption" hidden aria-hidden="true"></div>
         </div>
       </div>
       <div class="transport">
@@ -286,8 +286,9 @@
           <label id="title-custom-color-row" hidden>Color personalizado<input id="title-custom-color" type="color" value="#ffffff"></label>
           <label class="check-label"><input id="title-box" type="checkbox"> Fondo oscuro</label>
           <details class="effect-group"><summary>Tipografía y apariencia</summary><div id="title-typography" class="type-fields"></div></details>
-          <label>Animación<select id="title-animation"><option value="none">Sin animación</option><option value="fade">Fundido</option><option value="rise">Subir</option><option value="slide">Deslizar</option></select></label>
-          <label>Duración (s)<input id="title-animation-ms" type="number" min=".1" max="5" step=".1" value=".5" required></label>
+          <label>Animación<select id="title-animation"><option value="none">Sin animación</option><option value="fade">Fundido</option><option value="rise">Subir</option><option value="slide">Deslizar</option><option value="custom">Entrada y salida independientes</option></select></label>
+          <label id="title-duration-row">Duración (s)<input id="title-animation-ms" type="number" min=".1" max="5" step=".1" value=".5" required></label>
+          <div id="title-motion-fields" class="inspector-fields" hidden></div>
           <button id="title-submit" type="submit">Añadir título</button>
           <button id="title-reset" type="button" hidden>Cancelar edición</button>
         </form>
@@ -309,6 +310,9 @@
         <label>Texto<textarea id="caption-text" rows="2" required maxlength="2000"></textarea></label>
         <label>Estilo<select id="caption-style"><option value="classic">Clásico</option><option value="bold">Grande</option><option value="highlight">Resaltado</option></select></label>
         <details class="effect-group"><summary>Tipografía y apariencia</summary><div id="caption-typography" class="type-fields"></div></details>
+        <label>Animación<select id="caption-animation"><option value="none">Sin animación</option><option value="custom">Entrada y salida independientes</option></select></label>
+        <label id="caption-duration-row" hidden>Duración (s)<input id="caption-animation-ms" type="number" min=".1" max="5" step=".1" value=".5" required></label>
+        <div id="caption-motion-fields" class="inspector-fields" hidden></div>
         <label>Inicio (s)<input id="caption-start" type="number" min="0" step=".001" value="0" required></label>
         <label>Fin (s)<input id="caption-end" type="number" min="0" step=".001" value="3" required></label>
         <button id="caption-submit" type="submit">Añadir subtítulo</button>

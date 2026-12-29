@@ -258,7 +258,10 @@ test('Los títulos y subtítulos se mueven, dividen y duplican conservando su an
   }finally{await cleanup(s,dir);}
 });
 
-test('La exportación conserva la animación de títulos divididos', {timeout:120000},async()=>{
+for(const [name,animation] of [
+  ['simple',{animation:'fade',animationMs:500}],
+  ['independiente',{animation:'none',motion:{enter:{type:'up',durationMs:400,easing:'easeOut'},exit:{type:'left',durationMs:600,easing:'easeInOut'}}}]
+]) test('La exportación conserva la animación '+name+' de títulos divididos', {timeout:120000},async()=>{
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-title-motion-'));let s;
   try {
     const ff=process.env.FFMPEG||'ffmpeg',file=path.join(dir,'black.mp4');
@@ -269,7 +272,7 @@ test('La exportación conserva la animación de títulos divididos', {timeout:12
     const cmd=async c=>{const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
     await cmd({type:'setCanvas',canvas:'custom',canvasSize:{width:320,height:320}});
     await cmd({type:'addClip',clip:{id:'base',mediaId:m.id,trackId:'video-1',startMs:0,inMs:0,outMs:1000}});
-    const p=await cmd({type:'title',text:'Texto',startMs:0,endMs:1000,size:160,x:.5,y:.5,color:'white',box:false,animation:'fade',animationMs:500});
+    const p=await cmd({type:'title',text:'Texto',startMs:0,endMs:1000,size:160,x:.5,y:.5,color:'white',box:false,...animation});
     const render=async name=>{
       const r=await request(s,'/api/export',{resolution:'canvas',fps:24,quality:'small'});assert.equal(r.status,200);
       let j;for(let i=0;i<1000;i++){j=(await request(s,'/api/jobs/'+r.value.id)).value;if(j.status!=='running')break;await delay(100);}
@@ -288,6 +291,16 @@ test('La exportación conserva la animación de títulos divididos', {timeout:12
     const shifted=(await exec(ff,['-v','error','-ss','0.125','-i',moved,'-frames:v','1','-pix_fmt','rgb24','-f','rawvideo','pipe:1'],{encoding:'buffer',maxBuffer:1024*1024})).stdout;
     diff=0;for(let i=0;i<a.length;i++)diff+=Math.abs(a[i]-shifted[i]);
     assert.ok(diff/a.length<3,'Diferencia al mover '+diff/a.length);
+    if(animation.motion) {
+      await cmd({type:'deleteTitle',id:'right'});
+      const cap=await cmd({type:'caption',text:'Texto',startMs:0,endMs:1000,motion:animation.motion});
+      const capBefore=await render('caption-before');
+      await cmd({type:'splitText',kind:'caption',id:cap.captions[0].id,atMs:250,newId:'cap-right'});
+      const capAfter=await render('caption-after'),ca=await frame(capBefore),cb=await frame(capAfter);
+      let delta=0,light=0;for(let i=0;i<ca.length;i++){delta+=Math.abs(ca[i]-cb[i]);light+=ca[i];}
+      assert.ok(light>10000);assert.ok(delta/ca.length<3,'El subtítulo conserva su animación al dividir');
+      assert.equal((await request(s,'/api/command',{type:'caption',text:'Inválido',startMs:0,endMs:1000,motion:{enter:{type:'bad'}}})).status,400);
+    }
   }finally{await cleanup(s,dir);}
 });
 

@@ -2,7 +2,7 @@ import {speed,duration,clipDefaults,fadeLevel,colorFilters,volumeAt,duckAt,cropA
 import {resolveCanvas,validCanvasSize} from './canvas-formats.js';
 import {opacityAt} from './opacity.js';
 import {attributeGroups,clipKinds,availableGroups,copyAttributes} from './clip-attributes.js';
-import {packTextLanes,textDragTiming} from './text-timeline.js';
+import {packTextLanes,textDragTiming,captionOffsets} from './text-timeline.js';
 import {timelineExtent,validWorkRange} from './timeline-range.js';
 import {drawProcessed} from './chroma.js';
 import {hasHsl} from './hsl.js';
@@ -10,6 +10,7 @@ import {setupHslEditor} from './hsl-editor.js';
 import {maskStyle,previewWipe} from './masks.js';
 import {timeToSource,sourceToTime,rateAtSource,sliceCurve} from './retiming.js';
 import {titleMotion} from './title-motion.js';
+import {setupTitleMotionEditor} from './title-motion-editor.js';
 import {typographyCss,titlePalette,titleCssColor,defaultTypography} from './typography.js';
 import {setupTypographyFields} from './typography-editor.js';
 import {sampleTransform,visualBounds,insideVisualBounds} from './visual-transform.js';
@@ -42,6 +43,8 @@ import {setupAdjustmentEditor} from './adjustment-editor.js';
 import {canvasBlurSigma,canvasBlurScale,defaultCanvasBackground} from './canvas-background.js';
 const $ = id => document.getElementById(id);
 const titleType=setupTypographyFields('title'),captionType=setupTypographyFields('caption');
+const titleMotionEditor=setupTitleMotionEditor();
+const captionMotionEditor=setupTitleMotionEditor('caption');
 $('title-color').onchange=()=>{$('title-custom-color-row').hidden=$('title-color').value!=='custom';};
 for(const [value,label] of Object.entries(blendModes)){const option=document.createElement('option');option.value=value;option.textContent=label;$('blend-mode').append(option);}
 const el = (tag, cls, text) => {
@@ -97,7 +100,7 @@ function selectClip(id,extend=false) {
 }
 let lastTick = 0, frame = 0, job = null, poll = null;
 let editingCaption = null;
-let editingTitle = null, titleSignature = '';
+let editingTitle = null, titleSignature = '',captionSignature='';
 let editingMarker=null;
 let editingKeyClip = null, editingKeyTime = null;
 let editingOpacityTime=null,editingOpacityClip=null;
@@ -141,7 +144,7 @@ function setPlayback(element,shouldPlay) {
   }
 }
 let indexOwner=undefined,timelineIndex=null,captionIndex=null,titleIndex=null,adjustmentIndex=null,
-  mediaIndex=new Map(),trackIndex=new Map(),trackOrder=new Map(),trackClips=new Map(),trackAdjustments=new Map(),projectEnd=0;
+  mediaIndex=new Map(),trackIndex=new Map(),trackOrder=new Map(),trackClips=new Map(),trackAdjustments=new Map(),captionBottoms=new Map(),projectEnd=0;
 function indexProject() {
   if(indexOwner===project)return;
   indexOwner=project;mediaIndex=new Map((project?.media||[]).map(m=>[m.id,m]));
@@ -151,6 +154,7 @@ function indexProject() {
   for(const a of project?.adjustments||[]){if(!trackAdjustments.has(a.trackId))trackAdjustments.set(a.trackId,[]);trackAdjustments.get(a.trackId).push(a);}
   timelineIndex=new TimelineIndex(project?.clips||[]);
   captionIndex=new IntervalIndex(project?.captions||[]);titleIndex=new IntervalIndex(project?.titles||[]);
+  captionBottoms=captionOffsets(project?.captions||[]);
   adjustmentIndex=new IntervalIndex(project?.adjustments||[]);
   projectEnd=Math.max(timelineIndex.end,captionIndex.end,titleIndex.end,adjustmentIndex.end);
   for(const marker of project?.markers||[])projectEnd=Math.max(projectEnd,marker.timeMs);
@@ -283,6 +287,7 @@ async function addMedia(id, trackId, startMs) {
 }
 function editCaption(cap) {
   editingCaption=cap.id;$('caption-text').value=cap.text;$('caption-style').value=cap.style||'classic';
+  captionMotionEditor.set(cap);
   captionType.set(cap.typography||(cap.style==='highlight'?{...defaultTypography(),boxOpacity:80}:null));
   $('caption-start').value=seconds(cap.startMs);$('caption-end').value=seconds(cap.endMs);
   $('caption-submit').textContent='Guardar subtítulo';$('caption-reset').hidden=false;
@@ -494,7 +499,7 @@ function editTitle(t,focus=true) {
   $('title-color').onchange();
   $('title-box').checked=t.box;$('title-submit').textContent='Guardar título';$('title-reset').hidden=false;
   titleType.set(t.typography);
-  $('title-animation').value=t.animation||'none';$('title-animation-ms').value=(t.animationMs??500)/1000;
+  titleMotionEditor.set(t);
   if(focus)$('title-text').focus();visualEditor?.update();
 }
 function fillKeyframe(k) {
@@ -839,16 +844,23 @@ function syncMedia() {
     const motion=titleMotion(t,position);
     node.style.opacity=String(motion.opacity);node.style.left=(t.x+motion.x)*100+'%';node.style.top=(t.y+motion.y)*100+'%';
   });
-  $('preview-caption').textContent = caps.map(c => c.text).join('\n');
-  const captionNode=$('preview-caption'),cap=caps[0];
-  captionNode.removeAttribute('style');
-  if(cap?.typography){typographyCss(captionNode,cap.typography);
-    Object.assign(captionNode.style,{left:'50%',right:'auto',transform:'translateX(-50%)',width:'max-content',maxWidth:'90%',
-      bottom:'13.9cqw',background:'rgba(0,0,0,'+cap.typography.boxOpacity/100+')',padding:'1.5cqw',
-      fontSize:(cap.style==='bold'?76:60)/10.8+'cqw'});}
-  captionNode.style.color=cap?.style==='highlight'?'yellow':'white';captionNode.style.whiteSpace='pre-line';
-  if(!cap?.typography&&cap?.style==='bold')captionNode.style.fontSize='clamp(20px,2.4vw,38px)';
-  $('preview-caption').hidden = !caps.length;
+  const captionNode=$('preview-caption'),capSignature=JSON.stringify(caps);
+  if(capSignature!==captionSignature) {
+    captionSignature=capSignature;captionNode.replaceChildren();
+    for(const cap of caps) {
+      const node=el('div','preview-caption-line',cap.text),type=cap.typography||{...defaultTypography(),boxOpacity:cap.style==='highlight'?80:65};
+      typographyCss(node,type);
+      Object.assign(node.style,{fontSize:(cap.style==='bold'?76:60)/10.8+'cqw',color:cap.style==='highlight'?'yellow':'white',
+        background:'rgba(0,0,0,'+type.boxOpacity/100+')',padding:'0 1cqw'});
+      captionNode.append(node);
+    }
+  }
+  [...captionNode.children].forEach((node,i)=>{
+    const m=titleMotion(caps[i],position);
+    node.style.opacity=String(m.opacity);node.style.left='calc(50% + '+m.x*100+'cqw)';
+    node.style.bottom='calc('+((captionBottoms.get(caps[i].id)||150)/10.8)+'cqw + '+(-m.y*100)+'%)';
+  });
+  captionNode.hidden=!caps.length;
   $('seek').max = Math.max(1,total()); $('seek').value = position; $('time').textContent = clock(position);
   const scale = Math.max(10000,total()*1.08);
   document.querySelectorAll('.playhead').forEach(h => h.style.setProperty('--playhead',position/scale*100+'%'));
@@ -1268,24 +1280,25 @@ $('trim-form').onsubmit = async e => {
 };
 $('caption-form').onsubmit = async e => {
   e.preventDefault();
-  if (await command(editingCaption ? 'updateCaption' : 'caption',{...(editingCaption ? {id:editingCaption} : {}),text:$('caption-text').value,style:$('caption-style').value,typography:captionType.read(),startMs:Math.round(+$('caption-start').value*1000),endMs:Math.round(+$('caption-end').value*1000)})) $('caption-reset').click();
+  if (await command(editingCaption ? 'updateCaption' : 'caption',{...(editingCaption ? {id:editingCaption} : {}),text:$('caption-text').value,style:$('caption-style').value,typography:captionType.read(),motion:captionMotionEditor.read().motion,startMs:Math.round(+$('caption-start').value*1000),endMs:Math.round(+$('caption-end').value*1000)})) $('caption-reset').click();
 };
 $('caption-reset').onclick = () => {
   editingCaption=null; $('caption-text').value=''; $('caption-style').value='classic'; $('caption-submit').textContent='Añadir subtítulo'; $('caption-reset').hidden=true;
   captionType.set();
+  captionMotionEditor.set();
 };
 $('title-form').onsubmit = async e => {
   e.preventDefault();
   const value={text:$('title-text').value,startMs:Math.round(+$('title-start').value*1000),
     endMs:Math.round(+$('title-end').value*1000),size:+$('title-size').value,x:+$('title-x').value,
     y:+$('title-y').value,color:$('title-color').value==='custom'?$('title-custom-color').value:$('title-color').value,box:$('title-box').checked,typography:titleType.read(),
-    animation:$('title-animation').value,animationMs:Math.round(+$('title-animation-ms').value*1000)};
+    ...titleMotionEditor.read()};
   if(await command(editingTitle?'updateTitle':'title',{...value,...(editingTitle?{id:editingTitle}:{})}))$('title-reset').click();
 };
 $('title-reset').onclick = () => {
   editingTitle=null;$('title-text').value='';$('title-submit').textContent='Añadir título';$('title-reset').hidden=true;
   visualTitleId=null;visualEditor?.update();
-  $('title-animation').value='none';$('title-animation-ms').value='.5';
+  titleMotionEditor.set();
   $('title-color').value='white';$('title-color').onchange();titleType.set();
 };
 $('srt-import').onclick = () => $('srt-file').click();
