@@ -968,6 +968,7 @@ function syncMedia() {
     const t=titles[i];if(!t)return;
     const motion=titleMotion(t,position);
     node.style.opacity=String(motion.opacity);node.style.left=(t.x+motion.x)*100+'%';node.style.top=(t.y+motion.y)*100+'%';
+    node.style.transform='translate(-50%, -50%) scale('+(motion.scale??1)+')';
   });
   const captionNode=$('preview-caption'),capSignature=JSON.stringify(caps);
   if(capSignature!==captionSignature) {
@@ -984,6 +985,7 @@ function syncMedia() {
     const m=titleMotion(caps[i],position);
     node.style.opacity=String(m.opacity);node.style.left='calc(50% + '+m.x*100+'cqw)';
     node.style.bottom='calc('+((captionBottoms.get(caps[i].id)||150)/10.8)+'cqw + '+(-m.y*100)+'%)';
+    node.style.transformOrigin='center bottom';node.style.transform='translateX(-50%) scale('+(m.scale??1)+')';
   });
   captionNode.hidden=!caps.length;
   $('seek').max = Math.max(1,total()); $('seek').value = position; $('time').textContent = clock(position);

@@ -12,7 +12,7 @@ import {canvases,speed,duration,clipDefaults,validSettings,colorFilters,volumeAt
 import {maskFilter,wipeFilter,rasterizePolygon} from './public/masks.js';
 import {sourceToTime,timeToSource,sliceCurve,validCurve,ptsExpression} from './public/retiming.js';
 import {validSourceRange,validSourceRanges} from './public/source-range.js';
-import {titleMotionExpr,captionMotionExpr,validTitleMotion} from './public/title-motion.js';
+import {titleMotionExpr,captionMotionExpr,validTitleMotion,textSizeFilter} from './public/title-motion.js';
 import {sampleTransform} from './public/visual-transform.js';
 import {validTypography,validTitleColor,titleFfmpegColor,typographyFontFile,typographyFilters,defaultTypography} from './public/typography.js';
 import {duckEnvelope} from './public/ducking.js';
@@ -1872,7 +1872,7 @@ async function exportVideo(options={}) {
       const size=Math.round(t.size*width/1080);
       const motion=titleMotionExpr(t);
       const fontName=await exportFont(t.typography);
-      filters.push('['+last+']drawtext=fontfile='+fontName+':textfile='+name+':expansion=none:fontsize='+size+':fontcolor='+titleFfmpegColor(t.color)+':box='+(t.box?1:0)+typographyFilters(t.typography,width/1080)+':x=\''+motion.x+'\':y=\''+motion.y+'\''+(motion.alpha?':alpha=\''+motion.alpha+'\'':'')+':enable=between(t\\,'+(t.startMs/1000)+'\\,'+(t.endMs/1000)+')['+next+']');last=next;
+      filters.push('['+last+']drawtext=fontfile='+fontName+':textfile='+name+':expansion=none'+textSizeFilter(size,motion)+':fontcolor='+titleFfmpegColor(t.color)+':box='+(t.box?1:0)+typographyFilters(t.typography,width/1080)+':x=\''+motion.x+'\':y=\''+motion.y+'\''+(motion.alpha?':alpha=\''+motion.alpha+'\'':'')+':enable=between(t\\,'+(t.startMs/1000)+'\\,'+(t.endMs/1000)+')['+next+']');last=next;
     }
     let k=0;const captionBottoms=captionOffsets(snapshot.captions||[]);
     for(const c of snapshot.captions) {
@@ -1882,7 +1882,7 @@ async function exportVideo(options={}) {
       const size=Math.round((c.style==='bold'?76:60)*width/1080),color=c.style==='highlight'?'yellow':'white';
       const fontName=await exportFont(c.typography);
       const bottom=Math.round((captionBottoms.get(c.id)||150)*width/1080),motion=captionMotionExpr(c,bottom);
-      filters.push('['+last+']drawtext=fontfile='+fontName+':textfile='+name+':expansion=none:fontsize='+size+':fontcolor='+color+':box=1'+typographyFilters(c.typography||{...defaultTypography(),boxOpacity:c.style==='highlight'?80:65},width/1080)+
+      filters.push('['+last+']drawtext=fontfile='+fontName+':textfile='+name+':expansion=none'+textSizeFilter(size,motion)+':fontcolor='+color+':box=1'+typographyFilters(c.typography||{...defaultTypography(),boxOpacity:c.style==='highlight'?80:65},width/1080)+
         ":x='"+(motion?.x||'(w-tw)/2')+"':y='"+(motion?.y||'h-th-'+bottom)+"'"+(motion?":alpha='"+motion.alpha+"'":'')+':enable=between(t\\,'+(c.startMs/1000)+'\\,'+(c.endMs/1000)+')['+next+']');last=next;
     }
   }

@@ -1,6 +1,6 @@
 # BloodCut
 
-Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.54 incorpora censura animada por zona.
+Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.55 incorpora animaciones tipográficas de escala y rebote.
 
 ## Funciones
 
@@ -42,6 +42,7 @@ Editor de video local para Windows x64, con interfaz de escritorio WebView2, mot
 - Reordenar pistas de video y audio mediante arrastre o botones. El orden de video determina qué capas quedan delante.
 - Cruzar clips de audio consecutivos desde el inspector o con `audio_crossfade` en MCP. El cruce desplaza los clips posteriores de la pista. Los clips vinculados deben desvincularse primero.
 - Crear títulos animados con posición, tamaño, color y fondo. Añadir gráficos originales editables. Crear y editar subtítulos, importar y exportar SRT.
+- Animar títulos y subtítulos con impulso, zoom o rebote. Aplicar preajustes de entrada y salida y ajustar la duración y la interpolación.
 - Mover y recortar títulos y subtítulos en la línea de tiempo. Dividirlos o duplicarlos y ver los textos solapados en carriles separados.
 - Personalizar títulos y subtítulos con Plex Sans, Serif o Mono, peso, alineación, contorno, sombra, fondo y espacio entre líneas. Los títulos admiten colores personalizados.
 - Mover y escalar clips y títulos desde el visor. Girar clips y crear fotogramas clave de posición, escala y giro, incluidas varias vueltas.
@@ -130,7 +131,7 @@ En **Máscara**, elige **Bézier animable** y abre el editor. Selecciona un punt
 
 Para rectángulos y elipses, abre **Animar posición y tamaño** y añade claves de centro, dimensiones y suavizado. **Invertir máscara** revela la zona exterior de cualquier forma. Codex puede usar `maskBoundsKeys` y `maskInverted` mediante `clip_settings`.
 
-En títulos y subtítulos, selecciona **Entrada y salida independientes** para configurar dirección, duración e interpolación de cada fase. Las operaciones de dividir, mover y duplicar conservan el intervalo de animación. Codex puede enviar `motion` mediante `title_add`, `title_update`, `caption_add` y `caption_update`.
+En títulos y subtítulos, selecciona **Entrada y salida independientes** para configurar dirección, escala, duración e interpolación de cada fase. Elige un preajuste de impulso, rebote, zoom o deslizamiento y pulsa **Aplicar preajuste**. Las operaciones de dividir, mover y duplicar conservan el intervalo de animación. Codex puede enviar `motion` mediante `title_add`, `title_update`, `caption_add` y `caption_update`. Los tipos de fase incluyen `pop`, `zoom` y `bounce`.
 
 En **Exportar**, elige GIF para generar una animación del proyecto o del rango de trabajo. Puedes ajustar frecuencia, calidad y repetición. La conversión utiliza archivos temporales locales y puede requerir bastante espacio. Para guardar una imagen del montaje, elige PNG y selecciona el tiempo y la frecuencia de muestreo. Codex puede usar `export_start` con `format: "gif"` o `format: "png"`, además de `gifLoop` o `frameMs` según corresponda.
 

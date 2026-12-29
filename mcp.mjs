@@ -70,7 +70,7 @@ const typographyFields={font:{type:'string',enum:['sans','serif','mono']},weight
   shadow:{type:'integer',minimum:0,maximum:20},shadowColor:str,boxOpacity:{type:'integer',minimum:0,maximum:100},spacing:{type:'integer',minimum:0,maximum:24}};
 const typography=schema(typographyFields,Object.keys(typographyFields));
 const titleFields={text:str,startMs:num,endMs:num,size:{type:'integer',minimum:24,maximum:160},x:{type:'number',minimum:0,maximum:1},y:{type:'number',minimum:0,maximum:1},color:str,box:{type:'boolean'}};
-const titlePhase=schema({type:{type:'string',enum:['none','fade','up','down','left','right']},
+const titlePhase=schema({type:{type:'string',enum:['none','fade','up','down','left','right','pop','zoom','bounce']},
   durationMs:{type:'integer',minimum:100,maximum:5000},easing:{type:'string',enum:['linear','easeIn','easeOut','easeInOut']}},['type','durationMs','easing']);
 const titleMotionFields={animation:{type:'string',enum:['none','fade','rise','slide']},animationMs:{type:'integer',minimum:100,maximum:5000},
   motion:{anyOf:[{type:'null'},schema({enter:titlePhase,exit:titlePhase},['enter','exit'])]}};

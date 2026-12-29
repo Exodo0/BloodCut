@@ -511,7 +511,8 @@ test('Los títulos y subtítulos se mueven, dividen y duplican conservando su an
 
 for(const [name,animation] of [
   ['simple',{animation:'fade',animationMs:500}],
-  ['independiente',{animation:'none',motion:{enter:{type:'up',durationMs:400,easing:'easeOut'},exit:{type:'left',durationMs:600,easing:'easeInOut'}}}]
+  ['independiente',{animation:'none',motion:{enter:{type:'up',durationMs:400,easing:'easeOut'},exit:{type:'left',durationMs:600,easing:'easeInOut'}}}],
+  ['de escala',{animation:'none',motion:{enter:{type:'pop',durationMs:400,easing:'linear'},exit:{type:'bounce',durationMs:600,easing:'linear'}}}]
 ]) test('La exportación conserva la animación '+name+' de títulos divididos', {timeout:120000},async()=>{
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-title-motion-'));let s;
   try {
@@ -530,6 +531,15 @@ for(const [name,animation] of [
       assert.equal(j.status,'complete',j.error);const out=path.join(dir,name+'.mp4');await fs.writeFile(out,Buffer.from(await (await fetch(s.url+j.download)).arrayBuffer()));return out;
     };
     const before=await render('before');
+    if(name==='de escala') {
+      const extent=async time=>{
+        const data=(await exec(ff,['-v','error','-ss',time,'-i',before,'-frames:v','1','-pix_fmt','gray','-f','rawvideo','pipe:1'],
+          {encoding:'buffer',maxBuffer:1024*1024})).stdout;
+        let left=320,right=-1;for(let i=0;i<data.length;i++)if(data[i]>8){left=Math.min(left,i%320);right=Math.max(right,i%320);}
+        return right-left;
+      };
+      assert.ok(await extent('0.375')>await extent('0.04')*1.1,'El tamaño cambia durante la entrada');
+    }
     await cmd({type:'splitText',kind:'title',id:p.titles[0].id,atMs:250,newId:'right'});
     const after=await render('after');
     const frame=async f=>(await exec(ff,['-v','error','-ss','0.375','-i',f,'-frames:v','1','-pix_fmt','rgb24','-f','rawvideo','pipe:1'],{encoding:'buffer',maxBuffer:1024*1024})).stdout;
