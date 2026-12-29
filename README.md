@@ -1,6 +1,6 @@
 # BloodCut
 
-Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.36 incorpora entradas y salidas independientes para títulos y subtítulos.
+Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.37 incorpora exportación GIF y captura de fotogramas PNG.
 
 ## Funciones
 
@@ -90,6 +90,8 @@ En **Máscara**, elige **Bézier animable** y abre el editor. Selecciona un punt
 Para rectángulos y elipses, abre **Animar posición y tamaño** y añade claves de centro, dimensiones y suavizado. **Invertir máscara** revela la zona exterior de cualquier forma. Codex puede usar `maskBoundsKeys` y `maskInverted` mediante `clip_settings`.
 
 En títulos y subtítulos, selecciona **Entrada y salida independientes** para configurar dirección, duración e interpolación de cada fase. Las operaciones de dividir, mover y duplicar conservan el intervalo de animación. Codex puede enviar `motion` mediante `title_add`, `title_update`, `caption_add` y `caption_update`.
+
+En **Exportar**, elige GIF para generar una animación del proyecto o del rango de trabajo. Puedes ajustar frecuencia, calidad y repetición. La conversión utiliza archivos temporales locales y puede requerir bastante espacio. Para guardar una imagen del montaje, elige PNG y selecciona el tiempo y la frecuencia de muestreo. Codex puede usar `export_start` con `format: "gif"` o `format: "png"`, además de `gifLoop` o `frameMs` según corresponda.
 
 En **Efectos de capa animables**, ajusta las intensidades y añade un fotograma en el tiempo deseado. Al mover el tiempo y cambiar la intensidad se crea otra clave. Codex puede editar `layerEffects` y `layerEffectKeys` con `clip_settings`. El visor aproxima la textura del grano de la exportación.
 

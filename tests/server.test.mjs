@@ -768,6 +768,39 @@ test('Las imágenes fijas se importan y exportan como clips', {timeout:120000,sk
   }finally{await cleanup(s,dir);}
 });
 
+test('GIF y PNG exportan la composición en el intervalo o fotograma elegido', {timeout:120000,skip:!fsSync.existsSync(engine)},async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-stills-'));let s;
+  try {
+    const ff=process.env.FFMPEG||'ffmpeg';s=await startServer(dir);
+    const cmd=async c=>{const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
+    await cmd({type:'setCanvas',canvas:'custom',canvasSize:{width:320,height:320}});
+    for(const [color,startMs] of [['red',0],['blue',500]]) {
+      const file=path.join(dir,color+'.png');
+      await exec(ff,['-v','error','-f','lavfi','-i','color=c='+color+':s=160x160','-frames:v','1','-threads','1',file]);
+      const r=await fetch(s.url+'/api/import?name='+color+'.png',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(file)});
+      assert.equal(r.status,200);const m=await r.json();
+      await cmd({type:'addClip',clip:{id:color,mediaId:m.id,trackId:'video-1',startMs,inMs:0,outMs:500,fit:'cover'}});
+    }
+    const render=async (options,name)=>{
+      const r=await request(s,'/api/export',{resolution:'canvas',...options});assert.equal(r.status,200,JSON.stringify(r.value));
+      let job;for(let i=0;i<1000;i++){job=(await request(s,'/api/jobs/'+r.value.id)).value;if(job.status!=='running')break;await delay(100);}
+      assert.equal(job.status,'complete',job.error);
+      const file=path.join(dir,name);await fs.writeFile(file,Buffer.from(await (await fetch(s.url+job.download)).arrayBuffer()));return file;
+    };
+    const png=await render({format:'png',frameMs:750},'frame.png');
+    const gif=await render({format:'gif',fps:15,quality:'high',gifLoop:false,range:{startMs:250,endMs:950}},'animation.gif');
+    const pixel=async(file,time=0)=>(await exec(ff,['-v','error','-i',file,'-frames:v','1','-vf',"select='gte(t,"+time+")',crop=2:2:160:160,format=rgb24",'-fps_mode','passthrough','-f','rawvideo','pipe:1'],{encoding:'buffer'})).stdout;
+    const still=await pixel(png),first=await pixel(gif),last=await pixel(gif,.5);
+    assert.ok(still[2]>150&&still[0]<80,'PNG del segundo clip');
+    assert.ok(first[0]>150&&first[2]<80,'GIF comienza en rojo');
+    assert.ok(last[2]>150&&last[0]<80,'GIF termina en azul');
+    assert.equal((await fs.readFile(gif)).subarray(0,6).toString(),'GIF89a');
+    assert.equal((await request(s,'/api/export',{format:'png',frameMs:1000})).status,400);
+    assert.equal((await request(s,'/api/export',{format:'png',frameMs:0,range:'work'})).status,400);
+    assert.equal((await request(s,'/api/export',{format:'mp4',fps:15})).status,400);
+  } finally {await cleanup(s,dir);}
+});
+
 test('Curva de velocidad: exportación con audio, división y recorte', {timeout:120000,skip:!fsSync.existsSync(engine)}, async()=>{
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-ramp-'));let s;
   try {

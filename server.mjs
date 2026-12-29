@@ -958,6 +958,7 @@ async function importMedia(req,name) {
 function json(res,status,obj) {res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(obj));}
 async function body(req) {let s='';for await(const chunk of req){s+=chunk;if(s.length>1024*1024) throw Error('Solicitud demasiado grande');}return JSON.parse(s||'{}');}
 const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.webp':'image/webp','.ico':'image/x-icon','.ttf':'font/ttf','.mp4':'video/mp4','.webm':'video/webm','.mp3':'audio/mpeg','.wav':'audio/wav','.mov':'video/quicktime'};
+mime['.gif']='image/gif';
 function serveFile(req,res,file) {
   const st=fs.statSync(file);const headers={'Content-Type':mime[path.extname(file).toLowerCase()]||'application/octet-stream','Accept-Ranges':'bytes','X-Content-Type-Options':'nosniff'};
   const range=req.headers.range;
@@ -1338,10 +1339,13 @@ function rampAudio(filters,n,clip) {
 }
 async function exportVideo(options={}) {
   if(!project.clips.length) throw Error('No hay clips para exportar');
-  const {resolution=1080,fps=30,quality='balanced',format='mp4',range}=options;
-  if(![720,1080,2160,'canvas'].includes(resolution)||![24,30,60].includes(fps)||!['small','balanced','high'].includes(quality)||!['mp4','mov','wav','mp3'].includes(format))throw Error('Ajustes de exportación inválidos');
+  const {resolution=1080,fps=30,quality='balanced',format='mp4',range,frameMs=0,gifLoop=true}=options;
+  if(![480,720,1080,2160,'canvas'].includes(resolution)||!(format==='gif'?[10,15,24,30,60]:[24,30,60]).includes(fps)||
+    !['small','balanced','high'].includes(quality)||!['mp4','mov','wav','mp3','gif','png'].includes(format)||typeof gifLoop!=='boolean')throw Error('Ajustes de exportación inválidos');
   const audioOnly=['wav','mp3'].includes(format);
+  const videoOnly=['gif','png'].includes(format);
   const snapshot=structuredClone(project), id=randomUUID(), dir=path.join(data,'exports');await fsp.mkdir(dir,{recursive:true});
+  if(format==='png'&&(range!=null||!Number.isSafeInteger(frameMs)||frameMs<0||frameMs>=timelineExtent(snapshot)))throw Error('Fotograma fuera del proyecto');
   const exportRange=range==='work'?snapshot.workRange:range;
   if((range!=null&&!validWorkRange(exportRange,timelineExtent(snapshot))))throw Error('Rango de exportación inválido');
   const output=path.join(dir,id+'.'+format), args=['-hide_banner','-y'];
@@ -1453,7 +1457,7 @@ async function exportVideo(options={}) {
       }
       filters.push(vf+'[v'+n+']');videos.push({n,id:clip.id,label:'v'+n,trackId:clip.trackId,startMs:clip.startMs,start,end,keyframes:clip.keyframes,blendMode:settings.blendMode,settings});
     }
-    if(m.hasAudio&&!settings.muted&&!track?.muted&&(settings.volumePct>0||clip.volumeKeyframes?.some(k=>k.volumePct>0))) {
+    if(!videoOnly&&m.hasAudio&&!settings.muted&&!track?.muted&&(settings.volumePct>0||clip.volumeKeyframes?.some(k=>k.volumePct>0))) {
       let af=clip.speedCurve?rampAudio(filters,n,clip)+'anull':'['+n+':a]aresample=48000,asetpts=PTS-STARTPTS'+tempoFilters(speed(clip));
       af+=audioMixFilters(settings.audioMix);
       const gain=Math.pow(10,settings.gainDb/20);
@@ -1499,7 +1503,7 @@ async function exportVideo(options={}) {
     args.push('-f','rawvideo','-pixel_format','gray','-video_size',maskSize+'x'+maskSize,'-framerate',String(fps),'-i','tcp://127.0.0.1:'+server.address().port);
     for(let j=0;j<filters.length;j++)filters[j]=filters[j].replaceAll('__ANIMASK_'+i+'__',String(n+polygonMasks.length+i));
   }
-  if(exportRange&&!audios.length&&anyAudio) {
+  if(!videoOnly&&exportRange&&!audios.length&&anyAudio) {
     filters.push('anullsrc=r=48000:cl=stereo,atrim=duration='+Math.max(totalDuration,exportRange.endMs/1000)+'[silentaudio]');audios.push('silentaudio');
   }
   if(!audioOnly&&!videos.length&&!(exportRange&&anyVideo)) throw Error('Se requiere al menos un clip de video');
@@ -1581,6 +1585,9 @@ async function exportVideo(options={}) {
   if(exportRange) {
     filters.push('['+last+']trim=start='+exportRange.startMs/1000+':end='+exportRange.endMs/1000+',setpts=PTS-STARTPTS[rangevideo]');last='rangevideo';
   }
+  if(format==='png') {
+    filters.push('['+last+']trim=start='+(Math.floor(frameMs*fps/1000)/fps)+',setpts=PTS-STARTPTS[stillframe]');last='stillframe';
+  }
   args.push('-filter_complex',filters.join(';'),'-map','['+last+']');
   }
   if(audios.length) { // Audio mixing needs to be in the same filter graph.
@@ -1593,8 +1600,11 @@ async function exportVideo(options={}) {
   }
   const outputDuration=exportRange?(exportRange.endMs-exportRange.startMs)/1000:totalDuration;
   args.push('-t',String(outputDuration));
-  if(!audioOnly)args.push('-r',String(fps),'-c:v','libx264','-preset','veryfast','-crf',String({small:28,balanced:23,high:18}[quality]),'-pix_fmt','yuv420p','-movflags','+faststart');
-  if(!audioOnly&&snapshot.clips.some(c=>effectPasses(c).includes('grain')))args.push('-tune','grain');
+  const gifSource=path.join(dir,id+'-source.mkv'),gifPalette=path.join(dir,id+'-palette.png');
+  if(format==='gif')args.push('-r',String(fps),'-an','-c:v','ffv1','-level','3','-pix_fmt','bgr0');
+  else if(format==='png')args.push('-an','-frames:v','1','-c:v','png','-threads','1');
+  else if(!audioOnly)args.push('-r',String(fps),'-c:v','libx264','-preset','veryfast','-crf',String({small:28,balanced:23,high:18}[quality]),'-pix_fmt','yuv420p','-movflags','+faststart');
+  if(!audioOnly&&!videoOnly&&snapshot.clips.some(c=>effectPasses(c).includes('grain')))args.push('-tune','grain');
   if(format==='mp3')args.push('-b:a',quality==='high'?'320k':quality==='small'?'128k':'192k');
   // Keep large filter graphs within Windows command-line limits.
   const filterIndex=args.indexOf('-filter_complex'),filterScript='filters-'+id+'.txt';
@@ -1602,13 +1612,41 @@ async function exportVideo(options={}) {
     await fsp.writeFile(path.join(dir,filterScript),args[filterIndex+1],'utf8');
     args.splice(filterIndex,2,await filterGraphFileOption(),filterScript);
   }
-  args.push('-progress','pipe:1',output);
+  args.push('-progress','pipe:1',format==='gif'?gifSource:output);
   child=spawn(process.env.FFMPEG||'ffmpeg',args,{windowsHide:true,cwd:dir});
   job={id,status:'running',progress:0,output,child,format};jobs.set(id,job);
-  child.stdout.on('data',d=>{for(const match of d.toString().matchAll(/out_time_us=(\d+)/g)) job.progress=Math.min(.99,+match[1]/1e6/outputDuration);});
+  child.stdout.on('data',d=>{for(const match of d.toString().matchAll(/out_time_us=(\d+)/g)) job.progress=Math.min(.99,+match[1]/1e6/outputDuration*(format==='gif' ? .65 : 1));});
   let err='';child.stderr.on('data',d=>{err=(err+d).slice(-4000);});
   child.on('error',e=>{job.status='failed';job.error=e.message;});
-  child.on('close',code=>{for(const w of maskWorkers)void w.terminate();for(const s of maskSockets)s.destroy();for(const s of maskServers)s.close();for(const name of [filterScript,...hslFiles,...polygonMasks.map((_,i)=>'mask-'+id+'-'+i+'.pgm')])fsp.rm(path.join(dir,name),{force:true}).catch(()=>{});if(job.status==='cancelled')return;job.status=code===0?'complete':'failed';job.progress=code===0?1:job.progress;if(code&&!job.error)job.error=err;});
+  child.on('close',async code=>{
+    for(const w of maskWorkers)void w.terminate();for(const s of maskSockets)s.destroy();for(const s of maskServers)s.close();
+    for(const name of [filterScript,...hslFiles,...polygonMasks.map((_,i)=>'mask-'+id+'-'+i+'.pgm')])void fsp.rm(path.join(dir,name),{force:true}).catch(()=>{});
+    if(format==='gif') {
+      try {
+        if(code!==0)throw Error(err||'Falló la composición del GIF');
+        const stage=(argv,lo,hi)=>new Promise((resolve,reject)=>{
+          if(job.status==='cancelled'){reject(Error('Exportación cancelada'));return;}
+          const proc=spawn(process.env.FFMPEG||'ffmpeg',['-hide_banner','-y',...argv,'-progress','pipe:1'],{windowsHide:true});
+          job.child=proc;let error='';
+          proc.stdout.on('data',d=>{for(const m of d.toString().matchAll(/out_time_us=(\d+)/g))job.progress=Math.max(job.progress,Math.min(hi,lo+(hi-lo)*Number(m[1])/1e6/outputDuration));});
+          proc.stderr.on('data',d=>{error=(error+d).slice(-4000);});
+          proc.on('error',reject);proc.on('close',c=>c===0?resolve():reject(Error(error||'Falló la conversión GIF')));
+        });
+        const colors={small:128,balanced:192,high:256}[quality];
+        await stage(['-i',gifSource,'-vf','palettegen=stats_mode=full:max_colors='+colors,'-frames:v','1','-threads','1',gifPalette],.65,.8);
+        job.progress=.8;
+        await stage(['-i',gifSource,'-i',gifPalette,'-filter_complex_threads','1','-filter_complex',
+          '[0:v][1:v]paletteuse=dither='+(quality==='small'?'bayer':'sierra2_4a')+':diff_mode=rectangle',
+          '-loop',gifLoop?'0':'-1',output],.8,.99);
+        code=0;
+      } catch(e){code=1;if(!job.error)job.error=e.message;}
+      finally {
+        await Promise.all([gifSource,gifPalette,...(code!==0||job.status==='cancelled'?[output]:[])].map(f=>fsp.rm(f,{force:true}).catch(()=>{})));
+      }
+    }
+    if(job.status==='cancelled')return;
+    job.status=code===0?'complete':'failed';job.progress=code===0?1:job.progress;if(code&&!job.error)job.error=err;
+  });
   return {id,status:job.status};
 }
 function publicJob(j){return j&&{id:j.id,kind:j.kind||'export',format:j.format,status:j.status,progress:j.progress,error:j.error,clipId:j.clipId,quality:j.quality,mediaId:j.mediaId,profile:j.profile,

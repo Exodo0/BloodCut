@@ -34,6 +34,11 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:120000,skip:
     await send('Page.navigate',{url:'http://127.0.0.1:'+p});
     await waitFor(()=>evaluate("document.getElementById('status')?.textContent === 'BloodCut listo'"));
     assert.equal(await evaluate("document.title.includes('BloodCut')"),true);
+    await evaluate("document.getElementById('export').click();document.getElementById('export-format').value='gif';document.getElementById('export-format').dispatchEvent(new Event('change'));true");
+    assert.equal(await evaluate("!document.getElementById('export-loop-row').hidden && document.getElementById('export-fps').value==='15'"),true);
+    await evaluate("document.getElementById('export-format').value='png';document.getElementById('export-format').dispatchEvent(new Event('change'));true");
+    assert.equal(await evaluate("!document.getElementById('export-frame-row').hidden && document.getElementById('export-range').disabled"),true);
+    await evaluate("document.getElementById('export-format').value='mp4';document.getElementById('export-format').dispatchEvent(new Event('change'));document.getElementById('export-close').click();true");
     assert.equal(await evaluate("document.querySelector('.preview-frame').getBoundingClientRect().width > 30"),true);
     await evaluate("document.getElementById('canvas-select').value='custom';document.getElementById('canvas-select').dispatchEvent(new Event('change'));document.getElementById('canvas-width').value='800';document.getElementById('canvas-height').value='1000';document.getElementById('canvas-form').requestSubmit();true");
     await waitFor(()=>evaluate("!document.getElementById('canvas-dialog').open && document.getElementById('canvas-select').value==='custom'"));

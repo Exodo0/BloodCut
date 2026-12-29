@@ -177,9 +177,9 @@ const tools=[
   ['title_delete','Eliminar un título de texto',schema({id:str,...rev},['id'])],
   ['project_undo','Deshacer el último cambio',schema(rev)],
   ['project_redo','Rehacer el último cambio deshecho',schema(rev)],
-  ['export_start','Exportar una copia MP4 con el formato del proyecto',schema({
-    resolution:{anyOf:[{type:'integer',enum:[720,1080,2160]},{type:'string',enum:['canvas']}]},fps:{type:'integer',enum:[24,30,60]},quality:{type:'string',enum:['small','balanced','high']},
-    format:{type:'string',enum:['mp4','mov','wav','mp3']},range:{anyOf:[timeRange,{type:'string',enum:['work']}]}
+  ['export_start','Exportar video, GIF, fotograma PNG o audio',schema({
+    resolution:{anyOf:[{type:'integer',enum:[480,720,1080,2160]},{type:'string',enum:['canvas']}]},fps:{type:'integer',enum:[10,15,24,30,60]},quality:{type:'string',enum:['small','balanced','high']},
+    format:{type:'string',enum:['mp4','mov','wav','mp3','gif','png']},frameMs:num,gifLoop:{type:'boolean'},range:{anyOf:[timeRange,{type:'string',enum:['work']}]}
   })],
   ['export_status','Consultar progreso de exportación',schema({id:str},['id'])],
   ['export_cancel','Cancelar una exportación',schema({id:str},['id'])]

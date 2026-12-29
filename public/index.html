@@ -21,7 +21,7 @@
     <button id="undo" class="button">↶ Deshacer</button>
     <button id="redo" class="button">↷ Rehacer</button>
     <button id="shortcuts-open" type="button" title="Configurar atajos de teclado">Atajos</button>
-    <button id="export" class="button primary">Exportar MP4</button>
+    <button id="export" class="button primary">Exportar</button>
   </header>
   <section class="workspace">
     <aside class="media-panel">
@@ -400,9 +400,11 @@
   <form id="export-form" class="inspector-fields">
     <h2 class="panel-title">Exportar video</h2>
     <label>Intervalo<select id="export-range"><option value="full">Proyecto completo</option><option value="work">Rango de trabajo</option></select></label>
-    <label>Formato<select id="export-format"><option value="mp4">MP4 · video</option><option value="mov">MOV · video</option><option value="wav">WAV · audio</option><option value="mp3">MP3 · audio</option></select></label>
-      <label>Resolución<select id="export-resolution"><option value="720">720p</option><option value="1080" selected>1080p</option><option value="2160">4K</option><option id="export-canvas-size" value="canvas">Dimensiones del lienzo</option></select></label>
-    <label>Fotogramas por segundo<select id="export-fps"><option value="24">24</option><option value="30" selected>30</option><option value="60">60</option></select></label>
+    <label>Formato<select id="export-format"><option value="mp4">MP4 · video</option><option value="mov">MOV · video</option><option value="gif">GIF · animación</option><option value="png">PNG · fotograma</option><option value="wav">WAV · audio</option><option value="mp3">MP3 · audio</option></select></label>
+    <label>Resolución<select id="export-resolution"><option value="480">480p</option><option value="720">720p</option><option value="1080" selected>1080p</option><option value="2160">4K</option><option id="export-canvas-size" value="canvas">Dimensiones del lienzo</option></select></label>
+    <label>Fotogramas por segundo<select id="export-fps"><option value="10">10</option><option value="15">15</option><option value="24">24</option><option value="30" selected>30</option><option value="60">60</option></select></label>
+    <label id="export-loop-row" class="check-label" hidden><input id="export-loop" type="checkbox" checked> Repetir GIF en bucle</label>
+    <label id="export-frame-row" hidden>Tiempo del fotograma (s)<input id="export-frame-time" type="number" min="0" step=".001" value="0" required disabled></label>
     <label>Calidad<select id="export-quality"><option value="small">Archivo pequeño</option><option value="balanced" selected>Equilibrada</option><option value="high">Alta</option></select></label>
     <div class="dialog-actions"><button type="button" id="export-close">Cancelar</button><button class="primary" type="submit">Iniciar exportación</button></div>
   </form>

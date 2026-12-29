@@ -1363,19 +1363,33 @@ $('export').onclick = () => {
   const option=$('export-range').querySelector('[value="work"]');option.disabled=!project.workRange;
   $('export-range').value=project.workRange?'work':'full';
   if(project.workRange)option.textContent='Rango de trabajo · '+clock(project.workRange.startMs)+' – '+clock(project.workRange.endMs);
+  $('export-frame-time').max=seconds(Math.max(0,total()-1));
+  $('export-frame-time').value=seconds(Math.max(0,Math.min(total()-1,Math.round(position))));
+  updateExportControls();
   $('export-dialog').showModal();
 };
 $('export-close').onclick = () => $('export-dialog').close();
-$('export-format').onchange=()=>{
-  const audioOnly=['wav','mp3'].includes($('export-format').value);
+function updateExportControls() {
+  const format=$('export-format').value,audioOnly=['wav','mp3'].includes(format),gif=format==='gif',png=format==='png';
   $('export-resolution').disabled=audioOnly;$('export-fps').disabled=audioOnly;
+  $('export-range').disabled=png;$('export-quality').disabled=png;
+  $('export-loop-row').hidden=!gif;$('export-frame-row').hidden=!png;$('export-frame-time').disabled=!png;
+  for(const option of $('export-fps').options)if([10,15].includes(+option.value)){option.disabled=!gif;option.hidden=!gif;}
+  if(gif&&![10,15,24,30,60].includes(+$('export-fps').value))$('export-fps').value='15';
+  if(!gif&&[10,15].includes(+$('export-fps').value))$('export-fps').value='30';
+}
+$('export-format').onchange=()=>{
+  if($('export-format').value==='gif')$('export-fps').value='15';
+  updateExportControls();
 };
 $('export-form').onsubmit = async e => {
   e.preventDefault();$('export-dialog').close();
   try {
     job=await api('/api/export',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
       resolution:$('export-resolution').value==='canvas'?'canvas':+$('export-resolution').value,fps:+$('export-fps').value,quality:$('export-quality').value,format:$('export-format').value,
-      ...($('export-range').value==='work'?{range:'work'}:{})
+      ...($('export-format').value==='png'?{frameMs:Math.round(+$('export-frame-time').value*1000)}:
+        $('export-range').value==='work'?{range:'work'}:{}),
+      ...($('export-format').value==='gif'?{gifLoop:$('export-loop').checked}:{})
     })}); $('cancel').hidden=false; render(); status('Exportando…');
     clearInterval(poll);
     poll=setInterval(async () => {
