@@ -1764,6 +1764,38 @@ test('La automatización de panorama y EQ se exporta y conserva al dividir', {ti
   } finally {await cleanup(s,dir);}
 });
 
+test('Ordenar pistas cambia la composición exportada y respeta bloqueos', {timeout:120000,skip:!fsSync.existsSync(engine)},async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-track-order-'));let s;
+  try {
+    const ff=process.env.FFMPEG||'ffmpeg';s=await startServer(dir);
+    const cmd=async c=>{const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
+    await cmd({type:'setCanvas',canvas:'custom',canvasSize:{width:320,height:320}});
+    const image=async color=>{
+      const file=path.join(dir,color+'.png');await exec(ff,['-v','error','-f','lavfi','-i','color=c='+color+':s=160x160','-frames:v','1','-threads','1',file]);
+      const r=await fetch(s.url+'/api/import?name='+color+'.png',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(file)});
+      assert.equal(r.status,200);return r.json();
+    };
+    const red=await image('red'),blue=await image('blue');
+    const v2=(await cmd({type:'addTrack',kind:'video'})).tracks.at(-1).id;
+    for(const [id,mediaId,trackId] of [['red',red.id,'video-1'],['blue',blue.id,v2]])
+      await cmd({type:'addClip',clip:{id,mediaId,trackId,startMs:0,inMs:0,outMs:500,fit:'cover'}});
+    const pixel=async name=>{
+      const r=await request(s,'/api/export',{format:'png',resolution:'canvas',frameMs:100});assert.equal(r.status,200,JSON.stringify(r.value));
+      let job;for(let i=0;i<1000;i++){job=(await request(s,'/api/jobs/'+r.value.id)).value;if(job.status!=='running')break;await delay(100);}
+      assert.equal(job.status,'complete',job.error);const out=path.join(dir,name+'.png');
+      await fs.writeFile(out,Buffer.from(await (await fetch(s.url+job.download)).arrayBuffer()));
+      const {stdout}=await exec(ff,['-v','error','-i',out,'-vf','scale=1:1,format=rgb24','-frames:v','1','-f','rawvideo','pipe:1'],{encoding:'buffer'});return stdout;
+    };
+    const before=await pixel('before');assert.ok(before[2]>before[0]+100);
+    const order=[v2,'audio-1','video-1'];await cmd({type:'setTrackOrder',trackIds:order});
+    const after=await pixel('after');assert.ok(after[0]>after[2]+100);
+    await cmd({type:'undo'});const restored=await pixel('restored');assert.ok(restored[2]>restored[0]+100);
+    await cmd({type:'setTrack',trackId:'video-1',muted:false,hidden:false,locked:true});
+    assert.equal((await request(s,'/api/command',{type:'setTrackOrder',trackIds:order})).status,400);
+    assert.equal((await request(s,'/api/command',{type:'setTrackOrder',trackIds:['video-1','video-1',v2]})).status,400);
+  } finally {await cleanup(s,dir);}
+});
+
 test('Mezclador de pistas exporta solo, ganancia y panorama', {timeout:120000,skip:!fsSync.existsSync(engine)},async()=>{
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-track-mix-'));let s;
   try {

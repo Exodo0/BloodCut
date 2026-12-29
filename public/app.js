@@ -30,6 +30,7 @@ import {setupLayerEffectEditor} from './layer-effect-editor.js';
 import {createAudioMixChain} from './audio-mix.js';
 import {trackAudio,hasTrackSolo,trackAudible,trackGain} from './track-audio.js';
 import {setupTrackMixer} from './track-mixer.js';
+import {setupTrackOrderEditor} from './track-order-editor.js';
 import {setupAudioMixEditor} from './audio-mix-editor.js';
 import {setupSourceEditor} from './source-editor.js';
 import {setupSubjectEditor} from './subject-editor.js';
@@ -1482,6 +1483,7 @@ $('cancel').hidden=true;
 $('cancel').onclick = () => job && api('/api/cancel/'+job.id,{method:'POST'}).catch(fail);
 trackMixer=setupTrackMixer({getProject:()=>project,preview:()=>syncMedia(),
   commit:tracks=>command('setTrackAudio',{tracks}),isPlaying:()=>playing,togglePlay:()=>$('play').click(),stop});
+setupTrackOrderEditor({getProject:()=>project,commit:(trackIds,expectedRevision)=>command('setTrackOrder',{trackIds,expectedRevision})});
 setupShortcuts({run:action=>{
   if(!project)return;
   if(action==='range-mark-in'||action==='range-mark-out'){markWorkRange(action==='range-mark-in'?'in':'out');return;}

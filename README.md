@@ -1,6 +1,6 @@
 # BloodCut
 
-Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.41 incorpora un mezclador de pistas.
+Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.42 permite ordenar las pistas de composición.
 
 ## Funciones
 
@@ -30,6 +30,7 @@ Editor de video local para Windows x64, con interfaz de escritorio WebView2, mot
 - Elegir entre ocho formatos de lienzo o definir dimensiones personalizadas. Exportar con el tamaño exacto del lienzo.
 - Ajustar cinco bandas de ecualización, panorama y compresión por clip. El inspector ofrece preajustes y escucha previa.
 - Mezclar pistas con ganancia, panorama y solo, con escucha previa y exportación. Los controles de silencio y visibilidad siguen aplicándose.
+- Reordenar pistas de video y audio mediante arrastre o botones. El orden de video determina qué capas quedan delante.
 - Cruzar clips de audio consecutivos desde el inspector o con `audio_crossfade` en MCP. El cruce desplaza los clips posteriores de la pista. Los clips vinculados deben desvincularse primero.
 - Crear títulos animados con posición, tamaño, color y fondo. Añadir gráficos originales editables. Crear y editar subtítulos, importar y exportar SRT.
 - Mover y recortar títulos y subtítulos en la línea de tiempo. Dividirlos o duplicarlos y ver los textos solapados en carriles separados.
@@ -55,6 +56,8 @@ La transcripción automática local queda para una fase posterior. El reencuadre
 **Trasladar un proyecto.** Pulsa **Guardar** y copia el archivo `.bloodcut` al otro equipo. En BloodCut, pulsa **Abrir** y elige el paquete. Los medios se copian a la biblioteca del equipo de destino y conservan sus identificadores de edición. El paquete incluye toda la biblioteca del proyecto, aunque haya archivos sin usar. La apertura sustituye el proyecto activo y se puede deshacer. Los proxies se regeneran localmente. El límite del paquete es 32 GiB de medios y 10 000 archivos.
 
 ## Flujo de edición
+
+Abre **Orden de pistas** para mover las pistas de video de fondo a frente. Las pistas bloqueadas y los gráficos vinculados a un sujeto conservan su orden relativo. Codex puede usar `track_order_set` con los identificadores de todas las pistas.
 
 Abre **Mezclador** para ajustar la ganancia y el panorama por pista. Marca **Solo** para escuchar únicamente las pistas elegidas. El botón S de cada pista cambia el solo directamente. Guarda para aplicar los cambios o cancela para descartarlos. Codex puede usar `track_audio_set`.
 

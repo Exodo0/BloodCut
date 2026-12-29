@@ -123,6 +123,17 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:120000,skip:
       await waitFor(()=>evaluate("document.querySelectorAll('#tracks .clip').length === 0"));
       await evaluate("document.querySelector('#media-list .media-item button').click(); true");
       await waitFor(()=>evaluate("document.querySelectorAll('#tracks .clip').length === 1"));
+      await evaluate("document.getElementById('add-video-track').click();true");
+      await waitFor(()=>evaluate("document.querySelectorAll('#tracks .track').length===3"));
+      await evaluate("document.getElementById('track-order-open').click();true");
+      await evaluate("document.querySelectorAll('#track-order-list section')[0].querySelectorAll('.track-order-row')[1].querySelector('button').click();document.getElementById('track-order-save').click();true");
+      await waitFor(()=>evaluate("!document.getElementById('track-order-dialog').open"));
+      assert.equal(await evaluate("document.querySelector('#tracks .track-label > span').textContent"),'Video 2');
+      const orderRevision=await evaluate("document.getElementById('revision').textContent");
+      await evaluate("document.getElementById('undo').click();true");
+      await waitFor(()=>evaluate("document.getElementById('revision').textContent!=="+JSON.stringify(orderRevision)));
+      await evaluate("document.getElementById('undo').click();true");
+      await waitFor(()=>evaluate("document.querySelectorAll('#tracks .track').length===2"));
       await evaluate("document.getElementById('track-mixer-open').click();true");
       assert.equal(await evaluate("document.querySelectorAll('#track-mixer-rows .track-mixer-row').length>=2"),true);
       await evaluate("(()=>{const x=document.querySelector('#track-mixer-rows input[type=range]');x.value='-6';x.dispatchEvent(new Event('input'));document.getElementById('track-mixer-save').click();return true})()");

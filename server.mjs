@@ -32,6 +32,7 @@ import {streamProjectBundle,receiveProjectBundle,importProjectBundle} from './pr
 import {renderBackground} from './background-removal.mjs';
 import {audioMixFilters} from './public/audio-mix.js';
 import {trackAudio,validTrackAudio,hasTrackSolo,trackAudible,trackGain,trackPanFilters} from './public/track-audio.js';
+import {validateTrackOrder} from './public/track-order.js';
 import {keyHex,spillFilter} from './public/chroma-key.js';
 import {planClipPaste} from './public/timeline-clipboard.js';
 import {sliceAudioMixKeys,validAudioMixKeys,audioMixCommands} from './public/audio-automation.js';
@@ -566,6 +567,10 @@ async function command(c) {
         changes.set(track.id,audio);
       }
       return save({...project,revision:project.revision+1,tracks:project.tracks.map(t=>changes.has(t.id)?{...t,audio:changes.get(t.id)}:t)});
+    }
+    if(c.type==='setTrackOrder') {
+      const tracks=validateTrackOrder(project,c.trackIds);
+      return save({...project,tracks,revision:project.revision+1});
     }
     if(c.type==='moveGroup'||c.type==='deleteGroup') {
       if(!Array.isArray(c.clipIds)||!c.clipIds.length||c.clipIds.length>200||new Set(c.clipIds).size!==c.clipIds.length)throw Error('Selección inválida');

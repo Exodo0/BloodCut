@@ -101,6 +101,13 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     assert.ok(!trackMix.result.isError,JSON.stringify(trackMix));
     assert.equal(JSON.parse(trackMix.result.content[0].text).tracks.find(t=>t.id===clip.trackId).audio.pan,25);
     await rpc('tools/call',{name:'project_undo',arguments:{}});
+    assert.ok(list.result.tools.some(t=>t.name==='track_order_set'));
+    const originalTracks=JSON.parse(opacity.result.content[0].text).tracks;
+    const orderedIds=originalTracks.map(t=>t.id===clip.trackId?'video-1':t.id==='video-1'?clip.trackId:t.id);
+    const reordered=await rpc('tools/call',{name:'track_order_set',arguments:{trackIds:orderedIds}});
+    assert.ok(!reordered.result.isError,JSON.stringify(reordered));
+    assert.deepEqual(JSON.parse(reordered.result.content[0].text).tracks.map(t=>t.id),orderedIds);
+    await rpc('tools/call',{name:'project_undo',arguments:{}});
     const capture=await rpc('tools/call',{name:'clips_copy',arguments:{clipIds:[clip.id],anchorId:clip.id}});
     assert.ok(!capture.result.isError,JSON.stringify(capture));
     const clipboardId=JSON.parse(capture.result.content[0].text).id;

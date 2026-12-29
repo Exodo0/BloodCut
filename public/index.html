@@ -22,6 +22,7 @@
     <button id="redo" class="button">↷ Rehacer</button>
     <button id="shortcuts-open" type="button" title="Configurar atajos de teclado">Atajos</button>
     <button id="track-mixer-open" type="button" title="Mezclar audio de las pistas">Mezclador</button>
+    <button id="track-order-open" type="button" title="Cambiar el orden de las capas">Orden de pistas</button>
     <button id="export" class="button primary">Exportar</button>
   </header>
   <section class="workspace">
@@ -622,6 +623,13 @@
   <div class="dialog-actions"><button type="button" id="layer-key-add">Añadir fotograma</button><button type="button" id="layer-keys-clear">Quitar animación</button></div>
   <div id="layer-key-list"></div>
   <div class="dialog-actions"><button type="button" id="layer-reset">Restablecer</button><button type="button" id="layer-close">Cancelar</button><button type="button" id="layer-save" class="primary">Guardar</button></div>
+</dialog>
+<dialog id="track-order-dialog" aria-labelledby="track-order-heading">
+  <h2 id="track-order-heading" class="panel-title">Orden de pistas</h2>
+  <p class="muted">Arrastra las pistas o usa los botones. En video, las últimas pistas quedan delante.</p>
+  <div id="track-order-list"></div>
+  <p id="track-order-status" class="muted" role="status"></p>
+  <div class="dialog-actions"><button id="track-order-close" type="button">Cancelar</button><button id="track-order-save" type="button" class="primary">Guardar</button></div>
 </dialog>
 <dialog id="track-mixer-dialog" aria-labelledby="track-mixer-heading">
   <h2 id="track-mixer-heading" class="panel-title">Mezclador de pistas</h2>
