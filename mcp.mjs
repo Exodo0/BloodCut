@@ -9,6 +9,7 @@ import {transitionTypes} from './public/transitions.js';
 import {clipMotionTypes} from './public/clip-motion.js';
 import {canvases} from './public/canvas-formats.js';
 import {attributeGroups} from './public/clip-attributes.js';
+import {videoRates,gifRates,videoCodecs,audioBitrates} from './public/export-settings.js';
 const root=path.dirname(fileURLToPath(import.meta.url));
 const version=JSON.parse(fs.readFileSync(path.join(root,'package.json'),'utf8')).version;
 const base='http://127.0.0.1:'+(process.env.BLOODCUT_PORT||4317);
@@ -225,8 +226,10 @@ const tools=[
   ['title_delete','Eliminar un título de texto',schema({id:str,...rev},['id'])],
   ['project_undo','Deshacer el último cambio',schema(rev)],
   ['project_redo','Rehacer el último cambio deshecho',schema(rev)],
+  ['export_encoders','Consultar códecs de video disponibles en FFmpeg',schema()],
   ['export_start','Exportar video, GIF, fotograma PNG o audio',schema({
-    resolution:{anyOf:[{type:'integer',enum:[480,720,1080,2160]},{type:'string',enum:['canvas']}]},fps:{type:'integer',enum:[10,15,24,30,60]},quality:{type:'string',enum:['small','balanced','high']},
+    resolution:{anyOf:[{type:'integer',enum:[480,720,1080,2160]},{type:'string',enum:['canvas']}]},fps:{type:'number',enum:[...new Set([...gifRates,...videoRates])]},quality:{type:'string',enum:['small','balanced','high']},
+    codec:{type:'string',enum:videoCodecs},videoKbps:{type:'integer',minimum:0,maximum:200000},audioKbps:{type:'integer',enum:[0,...audioBitrates]},
     format:{type:'string',enum:['mp4','mov','wav','mp3','gif','png']},frameMs:num,gifLoop:{type:'boolean'},range:{anyOf:[timeRange,{type:'string',enum:['work']}]}
   })],
   ['export_status','Consultar progreso de exportación',schema({id:str},['id'])],
@@ -276,6 +279,7 @@ async function call(name,a={}) {
   if(name==='scene_detect')return api('/api/scenes','POST',a);
   if(name==='beat_detect')return api('/api/beats','POST',a);
   if(name==='beat_markers')return api('/api/command','POST',{type:'addBeatMarkers',...a});
+  if(name==='export_encoders')return api('/api/encoders');
   if(name==='export_start')return api('/api/export','POST',a);
   if(name==='clip_stabilize')return api('/api/stabilize','POST',a);
   if(name==='background_remove')return api('/api/remove-background','POST',a);

@@ -562,10 +562,19 @@
 <dialog id="export-dialog">
   <form id="export-form" class="inspector-fields">
     <h2 class="panel-title">Exportar video</h2>
+    <label>Preajuste de video<select id="export-preset"><option value="">Personalizado</option></select></label>
+    <label id="export-preset-name-row" hidden>Nombre del preajuste<input id="export-preset-name" maxlength="60"></label>
+    <div class="dialog-actions"><button type="button" id="export-preset-save">Guardar preajuste</button><button type="button" id="export-preset-delete" hidden>Eliminar preajuste</button></div>
+    <p id="export-preset-status" class="muted" role="status"></p>
     <label>Intervalo<select id="export-range"><option value="full">Proyecto completo</option><option value="work">Rango de trabajo</option></select></label>
     <label>Formato<select id="export-format"><option value="mp4">MP4 · video</option><option value="mov">MOV · video</option><option value="gif">GIF · animación</option><option value="png">PNG · fotograma</option><option value="wav">WAV · audio</option><option value="mp3">MP3 · audio</option></select></label>
     <label>Resolución<select id="export-resolution"><option value="480">480p</option><option value="720">720p</option><option value="1080" selected>1080p</option><option value="2160">4K</option><option id="export-canvas-size" value="canvas">Dimensiones del lienzo</option></select></label>
-    <label>Fotogramas por segundo<select id="export-fps"><option value="10">10</option><option value="15">15</option><option value="24">24</option><option value="30" selected>30</option><option value="60">60</option></select></label>
+    <label>Fotogramas por segundo<select id="export-fps"><option value="10">10</option><option value="15">15</option><option value="23.976">23.976</option><option value="24">24</option><option value="25">25</option><option value="29.97">29.97</option><option value="30" selected>30</option><option value="50">50</option><option value="59.94">59.94</option><option value="60">60</option></select></label>
+    <label id="export-codec-row">Códec de video<select id="export-codec"><option value="h264">H.264</option><option value="hevc">H.265 / HEVC</option><option value="av1">AV1</option></select></label>
+    <label id="export-video-rate-row">Tasa de video (kb/s, 0 automática)<input id="export-video-rate" type="number" min="0" max="200000" step="1" value="0" required></label>
+    <label id="export-audio-rate-row">Tasa de audio<select id="export-audio-rate"><option value="0">Automática</option><option value="96">96 kb/s</option><option value="128">128 kb/s</option><option value="160">160 kb/s</option><option value="192">192 kb/s</option><option value="256">256 kb/s</option><option value="320">320 kb/s</option></select></label>
+    <p id="export-encoder-status" class="muted" role="status"></p>
+    <output id="export-size-estimate" class="muted" aria-live="polite"></output>
     <label id="export-loop-row" class="check-label" hidden><input id="export-loop" type="checkbox" checked> Repetir GIF en bucle</label>
     <label id="export-frame-row" hidden>Tiempo del fotograma (s)<input id="export-frame-time" type="number" min="0" step=".001" value="0" required disabled></label>
     <label>Calidad<select id="export-quality"><option value="small">Archivo pequeño</option><option value="balanced" selected>Equilibrada</option><option value="high">Alta</option></select></label>

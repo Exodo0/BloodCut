@@ -1,8 +1,8 @@
 # Cobertura y próximas fases
 
-BloodCut busca cubrir la edición cotidiana de video corto con una interfaz y gráficos propios. La versión 0.55 no ofrece paridad completa con CapCut. La revisión toma como referencia las funciones descritas en las guías oficiales de [CapCut para PC](https://www.capcut.com/resource/how-to-use-capcut-on-pc) y del [editor de escritorio](https://www.capcut.com/tools/desktop-video-editor). Las funciones de CapCut pueden variar por plataforma y región.
+BloodCut busca cubrir la edición cotidiana de video corto con una interfaz y gráficos propios. La versión 0.56 no ofrece paridad completa con CapCut. La revisión toma como referencia las funciones descritas en las guías oficiales de [CapCut para PC](https://www.capcut.com/resource/how-to-use-capcut-on-pc) y del [editor de escritorio](https://www.capcut.com/tools/desktop-video-editor). Las funciones de CapCut pueden variar por plataforma y región.
 
-## Disponible en 0.55
+## Disponible en 0.56
 
 | Área | Alcance |
 | --- | --- |
@@ -18,7 +18,7 @@ BloodCut busca cubrir la edición cotidiana de video corto con una interfaz y gr
 | Fondo | Segmentación local U²-Net para imágenes y videos, resultado transparente reversible con audio, progreso y cancelación. |
 | Audio | Voz en off, separación de audio en pista independiente, volumen animado, ganancia, fundidos y cruces lineales o de potencia constante, normalización, atenuación de música según la voz, ecualizador de cinco bandas, panorama y compresor por clip. Panorama y ecualización admiten claves interpoladas. Mezclador de pistas con ganancia, panorama y solo. Detección local de pulsos con revisión, estimación de tempo y marcadores para ajustar cortes. |
 | Texto y gráficos | Títulos y subtítulos con entradas y salidas independientes, dirección, escala, impulso, zoom y rebote. Preajustes editables de movimiento. Subtítulos manuales y SRT, movimiento, recorte, división y duplicado directo en la línea de tiempo. Carriles para textos solapados y animación conservada al dividir. Fuentes Plex Sans, Serif y Mono, peso, alineación, contorno, sombra y fondo editables. Estilos incluidos y personalizados aplicables en lote. Siete gráficos originales transformables. |
-| Salida | MP4, MOV, GIF, PNG, WAV y MP3. Exportación completa o por rango de trabajo con entrada y salida editables. GIF con paleta y repetición configurables, captura PNG por tiempo. Video a 24, 30 o 60 fps y GIF también a 10 o 15 fps. Formatos de lienzo predefinidos y dimensiones personalizadas. Paquetes portátiles con medios, proyecto local y operaciones MCP para Codex. |
+| Salida | MP4, MOV, GIF, PNG, WAV y MP3. H.264, HEVC y AV1 según FFmpeg, tasas de audio y video configurables, estimación de tamaño y preajustes locales. AV1 disponible en MP4. Exportación completa o por rango de trabajo con entrada y salida editables. GIF con paleta y repetición configurables, captura PNG por tiempo. Video a 23.976, 24, 25, 29.97, 30, 50, 59.94 o 60 fps y GIF también a 10 o 15 fps. Formatos de lienzo predefinidos y dimensiones personalizadas. Paquetes portátiles con medios, proyecto local y operaciones MCP para Codex. |
 | Rendimiento | Proxies locales 540p y 720p, selección automática o manual, cola cancelable, precarga de clips próximos, índices de intervalos y caché limitada de fotogramas procesados en pausa. Medición sintética del visor y de búsquedas en líneas de tiempo largas. Exportación desde originales. |
 
 ## Fases siguientes

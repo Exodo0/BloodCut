@@ -35,6 +35,9 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     assert.equal(init.result.serverInfo.name,'BloodCut');
     mcp.stdin.write(JSON.stringify({jsonrpc:'2.0',method:'notifications/initialized'})+'\n');
     const list=await rpc('tools/list');assert.ok(list.result.tools.some(t=>t.name==='clip_split'));
+    const encoderTool=list.result.tools.find(t=>t.name==='export_encoders');assert.ok(encoderTool);
+    const encoders=await rpc('tools/call',{name:'export_encoders',arguments:{}});
+    assert.equal(JSON.parse(encoders.result.content[0].text).h264,'libx264');
     for(const name of ['media_bin_add','media_bin_update','media_bin_delete','media_info_set','media_check','media_relink'])assert.ok(list.result.tools.some(t=>t.name===name));
     assert.equal(list.result.tools.find(t=>t.name==='media_remove').annotations.destructiveHint,true);
     const bin=await rpc('tools/call',{name:'media_bin_add',arguments:{id:'test-bin',name:'Rodaje'}});
@@ -218,6 +221,11 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     assert.ok(!exportedRange.result.isError,JSON.stringify(exportedRange));
     const exportId=JSON.parse(exportedRange.result.content[0].text).id;let exportJob;
     for(let i=0;i<100;i++){const r=await rpc('tools/call',{name:'export_status',arguments:{id:exportId}});exportJob=JSON.parse(r.result.content[0].text);if(exportJob.status!=='running')break;await sleep(50);}
+    assert.equal(exportJob.status,'complete',exportJob.error);
+    const encoded=await rpc('tools/call',{name:'export_start',arguments:{format:'mp4',resolution:'canvas',fps:25,codec:'h264',videoKbps:500,audioKbps:128}});
+    assert.ok(!encoded.result.isError,JSON.stringify(encoded));
+    const encodedId=JSON.parse(encoded.result.content[0].text).id;
+    for(let i=0;i<200;i++){const r=await rpc('tools/call',{name:'export_status',arguments:{id:encodedId}});exportJob=JSON.parse(r.result.content[0].text);if(exportJob.status!=='running')break;await sleep(50);}
     assert.equal(exportJob.status,'complete',exportJob.error);
     const detached=await rpc('tools/call',{name:'audio_detach',arguments:{clipId:'av',audioClipId:'av-audio'}});
     assert.ok(!detached.result.isError,JSON.stringify(detached));

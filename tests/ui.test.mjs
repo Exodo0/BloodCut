@@ -35,7 +35,11 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:120000,skip:
     await waitFor(()=>evaluate("document.getElementById('status')?.textContent === 'BloodCut listo'"));
     assert.equal(await evaluate("document.title.includes('BloodCut')"),true);
     assert.equal(await evaluate("document.getElementById('layout-open').disabled && document.getElementById('layout-preset').options.length===4"),true);
-    await evaluate("document.getElementById('export').click();document.getElementById('export-format').value='gif';document.getElementById('export-format').dispatchEvent(new Event('change'));true");
+    await evaluate("document.getElementById('export').click();document.getElementById('export-preset').value='social';document.getElementById('export-preset').dispatchEvent(new Event('change'));true");
+    assert.equal(await evaluate("document.getElementById('export-video-rate').value==='12000' && document.getElementById('export-codec').value==='h264'"),true);
+    await evaluate("document.getElementById('export-preset-save').click();document.getElementById('export-preset-name').value='Mi salida';document.getElementById('export-preset-save').click();true");
+    assert.equal(await evaluate("JSON.parse(localStorage.getItem('bloodcut-export-presets')).length"),1);
+    await evaluate("document.getElementById('export-preset-delete').click();document.getElementById('export-video-rate').value='0';document.getElementById('export-video-rate').dispatchEvent(new Event('input'));document.getElementById('export').focus();document.getElementById('export-format').value='gif';document.getElementById('export-format').dispatchEvent(new Event('change'));true");
     assert.equal(await evaluate("!document.getElementById('export-loop-row').hidden && document.getElementById('export-fps').value==='15'"),true);
     await evaluate("document.getElementById('export-format').value='png';document.getElementById('export-format').dispatchEvent(new Event('change'));true");
     assert.equal(await evaluate("!document.getElementById('export-frame-row').hidden && document.getElementById('export-range').disabled"),true);

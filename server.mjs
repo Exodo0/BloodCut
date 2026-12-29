@@ -54,7 +54,15 @@ import {clipKinds,copyAttributes,pasteAttributes,validClipboard} from './public/
 import {titleTimingRange,validMotionRange,captionOffsets} from './public/text-timeline.js';
 import {timelineExtent,validWorkRange,fitWorkRange} from './public/timeline-range.js';
 import {createFilmFrameCache} from './film-frame.mjs';
+import {videoRates,gifRates,frameRateExpression,validEncoding,availableVideoEncoders,videoEncoderArgs} from './public/export-settings.js';
 const exec = promisify(execFile);
+let encoderCache;
+function exportEncoders() {
+  return encoderCache??=(async()=>{
+    const {stdout}=await exec(process.env.FFMPEG||'ffmpeg',['-hide_banner','-encoders'],{windowsHide:true,maxBuffer:4*1024*1024});
+    return availableVideoEncoders(stdout);
+  })().catch(e=>{encoderCache=null;throw Error('No se pudieron consultar los codificadores de FFmpeg: '+e.message);});
+}
 let graphFileOption;
 function filterGraphFileOption() {
   return graphFileOption??=(async()=>{
@@ -1625,9 +1633,12 @@ function rampAudio(filters,n,clip) {
 }
 async function exportVideo(options={}) {
   if(!project.clips.length) throw Error('No hay clips para exportar');
-  const {resolution=1080,fps=30,quality='balanced',format='mp4',range,frameMs=0,gifLoop=true}=options;
-  if(![480,720,1080,2160,'canvas'].includes(resolution)||!(format==='gif'?[10,15,24,30,60]:[24,30,60]).includes(fps)||
-    !['small','balanced','high'].includes(quality)||!['mp4','mov','wav','mp3','gif','png'].includes(format)||typeof gifLoop!=='boolean')throw Error('Ajustes de exportación inválidos');
+  const {resolution=1080,fps=30,quality='balanced',format='mp4',range,frameMs=0,gifLoop=true,codec='h264',videoKbps=0,audioKbps=0}=options;
+  if(![480,720,1080,2160,'canvas'].includes(resolution)||!(format==='gif'?gifRates:videoRates).includes(fps)||
+    !['small','balanced','high'].includes(quality)||!['mp4','mov','wav','mp3','gif','png'].includes(format)||typeof gifLoop!=='boolean'||
+    !validEncoding({format,codec,videoKbps,audioKbps}))throw Error('Ajustes de exportación inválidos');
+  const rate=frameRateExpression(fps),encoder=['mp4','mov'].includes(format)?(await exportEncoders())[codec]:null;
+  if(['mp4','mov'].includes(format)&&!encoder)throw Error('El codificador '+codec+' no está disponible en FFmpeg');
   const audioOnly=['wav','mp3'].includes(format);
   const videoOnly=['gif','png'].includes(format);
   const snapshot=structuredClone(project), id=randomUUID(), dir=path.join(data,'exports');await fsp.mkdir(dir,{recursive:true});
@@ -1778,7 +1789,7 @@ async function exportVideo(options={}) {
     const factor=Math.min(1,2048/Math.max(width,height)),w=Math.max(1,Math.round(width*factor)),h=Math.max(1,Math.round(height*factor));
     const pixels=(m.bezier?rasterizeBezier:rasterizePolygon)(m.points,m.feather,w,h),name='mask-'+id+'-'+i+'.pgm';
     await fsp.writeFile(path.join(dir,name),Buffer.concat([Buffer.from('P5\n'+w+' '+h+'\n255\n'),Buffer.from(pixels)]));
-    args.push('-loop','1','-framerate',String(fps),'-i',name);
+    args.push('-loop','1','-framerate',rate,'-i',name);
     for(let j=0;j<filters.length;j++)filters[j]=filters[j].replaceAll('__POLYGON_'+i+'__',String(n+i));
   }
   const maskSize=Math.min(width,height)>=2160?1024:768;
@@ -1801,7 +1812,7 @@ async function exportVideo(options={}) {
       worker.on('error',e=>{if(job)job.error=e.message;child?.kill();});
       worker.postMessage('next');
     });
-    args.push('-f','rawvideo','-pixel_format','gray','-video_size',maskSize+'x'+maskSize,'-framerate',String(fps),'-i','tcp://127.0.0.1:'+server.address().port);
+    args.push('-f','rawvideo','-pixel_format','gray','-video_size',maskSize+'x'+maskSize,'-framerate',rate,'-i','tcp://127.0.0.1:'+server.address().port);
     for(let j=0;j<filters.length;j++)filters[j]=filters[j].replaceAll('__ANIMASK_'+i+'__',String(n+polygonMasks.length+i));
   }
   if(!videoOnly&&exportRange&&!audios.length&&anyAudio) {
@@ -1812,7 +1823,7 @@ async function exportVideo(options={}) {
   if(!audioOnly) {
   for(const text of [...(snapshot.captions||[]),...(snapshot.titles||[])])totalDuration=Math.max(totalDuration,text.endMs/1000);
   for(const a of snapshot.adjustments||[])totalDuration=Math.max(totalDuration,a.endMs/1000);
-  filters.unshift('color=c=black:s='+width+'x'+height+':r='+fps+':d='+totalDuration+'[base]');
+  filters.unshift('color=c=black:s='+width+'x'+height+':r='+rate+':d='+totalDuration+'[base]');
   const order=new Map(snapshot.tracks.map((t,i)=>[t.id,i]));
   const adjustments=(snapshot.adjustments||[]).filter(a=>a.enabled&&!snapshot.tracks.find(t=>t.id===a.trackId)?.hidden)
     .map(a=>({...a,adjustment:true}));
@@ -1837,14 +1848,14 @@ async function exportVideo(options={}) {
     const blend=blendFilter(v.blendMode),enable='enable=between(t\\,'+v.start+'\\,'+v.end+')';
     if(v.settings.fadeInMs&&isDip(v.settings.transitionType)) {
       const k=v.n,half=v.settings.fadeInMs/2000,finish=v.start+half*2;
-      filters.push('color=c='+(v.settings.transitionType==='dipBlack'?'black':'white')+':s='+width+'x'+height+':r='+fps+':d='+totalDuration+',format=yuva420p,fade=t=in:st='+v.start+':d='+half+':alpha=1[dip'+k+']');
+      filters.push('color=c='+(v.settings.transitionType==='dipBlack'?'black':'white')+':s='+width+'x'+height+':r='+rate+':d='+totalDuration+',format=yuva420p,fade=t=in:st='+v.start+':d='+half+':alpha=1[dip'+k+']');
       filters.push('['+last+'][dip'+k+']overlay=enable=between(t\\,'+v.start+'\\,'+finish+'):eof_action=pass[withdip'+k+']');
       last='withdip'+k;
     }
     if(!blend)filters.push('['+last+']['+v.label+']overlay='+pos+enable+':eof_action=pass['+next+']');
     else {
       const k=v.n;
-      filters.push('color=c=black@0:s='+width+'x'+height+':r='+fps+':d='+totalDuration+',format=yuva420p[transparent'+k+']');
+      filters.push('color=c=black@0:s='+width+'x'+height+':r='+rate+':d='+totalDuration+',format=yuva420p[transparent'+k+']');
       filters.push('[transparent'+k+'][v'+k+']overlay='+pos+'format=auto:'+enable+':eof_action=pass[aligned'+k+']');
       filters.push('[aligned'+k+']split=2[foreground'+k+'][alpha'+k+']');
       filters.push('[alpha'+k+']alphaextract,format=gbrp[maskblend'+k+']');
@@ -1905,11 +1916,12 @@ async function exportVideo(options={}) {
   const outputDuration=exportRange?(exportRange.endMs-exportRange.startMs)/1000:totalDuration;
   args.push('-t',String(outputDuration));
   const gifSource=path.join(dir,id+'-source.mkv'),gifPalette=path.join(dir,id+'-palette.png');
-  if(format==='gif')args.push('-r',String(fps),'-an','-c:v','ffv1','-level','3','-pix_fmt','bgr0');
+  if(format==='gif')args.push('-r',rate,'-an','-c:v','ffv1','-level','3','-pix_fmt','bgr0');
   else if(format==='png')args.push('-an','-frames:v','1','-c:v','png','-threads','1');
-  else if(!audioOnly)args.push('-r',String(fps),'-c:v','libx264','-preset','veryfast','-crf',String({small:28,balanced:23,high:18}[quality]),'-pix_fmt','yuv420p','-movflags','+faststart');
-  if(!audioOnly&&!videoOnly&&snapshot.clips.some(c=>effectPasses(c).includes('grain')))args.push('-tune','grain');
-  if(format==='mp3')args.push('-b:a',quality==='high'?'320k':quality==='small'?'128k':'192k');
+  else if(!audioOnly)args.push('-r',rate,...videoEncoderArgs(codec,encoder,quality,videoKbps));
+  if(!audioOnly&&!videoOnly&&codec!=='av1'&&snapshot.clips.some(c=>effectPasses(c).includes('grain')))args.push('-tune','grain');
+  if(audioKbps)args.push('-b:a',audioKbps+'k');
+  else if(format==='mp3')args.push('-b:a',quality==='high'?'320k':quality==='small'?'128k':'192k');
   // Keep large filter graphs within Windows command-line limits.
   const filterIndex=args.indexOf('-filter_complex'),filterScript='filters-'+id+'.txt';
   if(filterIndex>=0) {
@@ -2029,6 +2041,7 @@ const server=http.createServer(async(req,res)=>{
       if(!m||m.offline||!fs.existsSync(m.path))return json(res,404,{error:'Medio sin conexión'});
       return json(res,200,await waveform(m));
     }
+    if(p==='/api/encoders'&&req.method==='GET') return json(res,200,await exportEncoders());
     if(p==='/api/export'&&req.method==='POST') return json(res,200,await exportVideo(await body(req)));
     if(p==='/api/stabilize'&&req.method==='POST') {const b=await body(req);return json(res,200,await stabilize(b.clipId,b.strength));}
     if(p==='/api/remove-background'&&req.method==='POST') {const b=await body(req);return json(res,200,await removeBackground(b.clipId));}

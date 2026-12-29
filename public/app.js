@@ -1,5 +1,5 @@
 import {speed,duration,clipDefaults,fadeLevel,colorFilters,volumeAt,duckAt,cropAt} from './editing.js';
-import {resolveCanvas,validCanvasSize} from './canvas-formats.js';
+import {resolveCanvas,validCanvasSize,exportDimensions} from './canvas-formats.js';
 import {opacityAt} from './opacity.js';
 import {attributeGroups,clipKinds,availableGroups,copyAttributes} from './clip-attributes.js';
 import {packTextLanes,textDragTiming,captionOffsets} from './text-timeline.js';
@@ -12,6 +12,8 @@ import {maskStyle,previewWipe} from './masks.js';
 import {timeToSource,sourceToTime,rateAtSource,sliceCurve} from './retiming.js';
 import {titleMotion} from './title-motion.js';
 import {setupTitleMotionEditor} from './title-motion-editor.js';
+import {gifRates,estimatedMegabytes} from './export-settings.js';
+import {setupExportPresets} from './export-presets-editor.js';
 import {typographyCss,titlePalette,titleCssColor,defaultTypography} from './typography.js';
 import {setupTypographyFields} from './typography-editor.js';
 import {sampleTransform,visualBounds,insideVisualBounds} from './visual-transform.js';
@@ -1583,6 +1585,7 @@ $('opacity-key-form').onsubmit=async e=>{
   if(await command('setClipSettings',{clipId:c.id,settings:{opacityKeyframes}}))editingOpacityTime=null;
 };
 $('opacity-key-clear').onclick=()=>selected&&command('setClipSettings',{clipId:selected,settings:{opacityKeyframes:[]}});
+let exportEncoders=null,exportPresetEditor=null;
 $('export').onclick = () => {
   const option=$('export-range').querySelector('[value="work"]');option.disabled=!project.workRange;
   $('export-range').value=project.workRange?'work':'full';
@@ -1591,17 +1594,49 @@ $('export').onclick = () => {
   $('export-frame-time').value=seconds(Math.max(0,Math.min(total()-1,Math.round(position))));
   updateExportControls();
   $('export-dialog').showModal();
+  api('/api/encoders').then(encoders=>{exportEncoders=encoders;updateExportControls();}).catch(()=>{
+    $('export-encoder-status').textContent='No se pudieron consultar los codificadores de FFmpeg.';
+  });
 };
 $('export-close').onclick = () => $('export-dialog').close();
 function updateExportControls() {
   const format=$('export-format').value,audioOnly=['wav','mp3'].includes(format),gif=format==='gif',png=format==='png';
+  const encoded=['mp4','mov'].includes(format);
   $('export-resolution').disabled=audioOnly;$('export-fps').disabled=audioOnly;
   $('export-range').disabled=png;$('export-quality').disabled=png;
+  $('export-quality').disabled=png||(encoded&&Number($('export-video-rate').value)>0);
+  $('export-codec-row').hidden=!encoded;$('export-codec').disabled=!encoded;
+  $('export-video-rate-row').hidden=!encoded;$('export-video-rate').disabled=!encoded;
+  $('export-audio-rate-row').hidden=gif||png||format==='wav';$('export-audio-rate').disabled=gif||png||format==='wav';
+  $('export-encoder-status').hidden=!encoded;
+  const codec=$('export-codec');
+  for(const o of codec.options)o.disabled=(format==='mov'&&o.value==='av1')||(exportEncoders&&!exportEncoders[o.value]);
+  if(codec.selectedOptions[0]?.disabled)codec.value=[...codec.options].find(o=>!o.disabled)?.value||'h264';
+  $('export-encoder-status').textContent=exportEncoders?
+    (Object.values(exportEncoders).some(Boolean)?'Codificadores disponibles según FFmpeg.':'No hay codificadores de video compatibles.'):'';
   $('export-loop-row').hidden=!gif;$('export-frame-row').hidden=!png;$('export-frame-time').disabled=!png;
-  for(const option of $('export-fps').options)if([10,15].includes(+option.value)){option.disabled=!gif;option.hidden=!gif;}
-  if(gif&&![10,15,24,30,60].includes(+$('export-fps').value))$('export-fps').value='15';
-  if(!gif&&[10,15].includes(+$('export-fps').value))$('export-fps').value='30';
+  for(const option of $('export-fps').options){const allowed=gif?gifRates.includes(+option.value):![10,15].includes(+option.value);option.disabled=!allowed;option.hidden=!allowed;}
+  if($('export-fps').selectedOptions[0]?.disabled)$('export-fps').value=gif?'15':'30';
+  updateExportEstimate();
+  exportPresetEditor?.refresh();
 }
+function updateExportEstimate() {
+  const out=$('export-size-estimate'),format=$('export-format').value;
+  out.hidden=!project||!['mp4','mov'].includes(format);if(out.hidden)return;
+  const resolution=$('export-resolution').value,d=exportDimensions(project,resolution==='canvas'?'canvas':+resolution);
+  const range=$('export-range').value==='work'?project.workRange:null,ms=range?range.endMs-range.startMs:total();
+  const audioIds=new Set(project.media.filter(m=>m.hasAudio).map(m=>m.id));
+  const hasAudio=project.clips.some(c=>!c.muted&&audioIds.has(c.mediaId));
+  const audio=+$('export-audio-rate').value,estimate=estimatedMegabytes(ms,+$('export-video-rate').value,hasAudio?(audio||null):0);
+  out.textContent=d.width+' × '+d.height+' px · '+(estimate==null?'Tamaño variable': 'Aprox. '+estimate.toFixed(1)+' MB'+(hasAudio&&!audio?' con audio estimado a 192 kb/s':''));
+}
+exportPresetEditor=setupExportPresets({getEncoders:()=>exportEncoders,update:updateExportControls});
+for(const k of ['export-resolution','export-range','export-audio-rate'])$(k).addEventListener('change',updateExportEstimate);
+$('export-video-rate').oninput=()=>{
+  const input=$('export-video-rate'),n=Number(input.value);
+  input.setCustomValidity(n>0&&n<100?'Usa 0 o al menos 100 kb/s.':'');
+  updateExportControls();
+};
 $('export-format').onchange=()=>{
   if($('export-format').value==='gif')$('export-fps').value='15';
   updateExportControls();
@@ -1611,6 +1646,8 @@ $('export-form').onsubmit = async e => {
   try {
     job=await api('/api/export',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
       resolution:$('export-resolution').value==='canvas'?'canvas':+$('export-resolution').value,fps:+$('export-fps').value,quality:$('export-quality').value,format:$('export-format').value,
+      ...(['mp4','mov'].includes($('export-format').value)?{codec:$('export-codec').value,videoKbps:+$('export-video-rate').value}:{}),
+      ...(['mp4','mov','mp3'].includes($('export-format').value)?{audioKbps:+$('export-audio-rate').value}:{}),
       ...($('export-format').value==='png'?{frameMs:Math.round(+$('export-frame-time').value*1000)}:
         $('export-range').value==='work'?{range:'work'}:{}),
       ...($('export-format').value==='gif'?{gifLoop:$('export-loop').checked}:{})

@@ -56,6 +56,37 @@ async function cleanup(s, dir) {
   await fs.rm(dir, {recursive: true, force: true, maxRetries: 5, retryDelay: 100});
 }
 
+test('La exportación respeta códec, frecuencia y opciones de audio disponibles', {timeout:120000},async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-encoding-'));let s;
+  try {
+    const ff=process.env.FFMPEG||'ffmpeg',probe=process.env.FFPROBE||'ffprobe',source=path.join(dir,'source.mp4');
+    await exec(ff,['-v','error','-f','lavfi','-i','color=red:s=320x180:r=30:d=0.5','-f','lavfi','-i','sine=frequency=440:duration=0.5',
+      '-c:v','libx264','-pix_fmt','yuv420p','-c:a','aac','-shortest',source]);
+    s=await startServer(dir);
+    const caps=await request(s,'/api/encoders');assert.equal(caps.status,200);assert.equal(caps.value.h264,'libx264');
+    const cmd=async c=>{const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
+    await cmd({type:'setCanvas',canvas:'custom',canvasSize:{width:320,height:180}});
+    const imp=await fetch(s.url+'/api/import?name=source.mp4',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(source)});
+    assert.equal(imp.status,200);const m=await imp.json();
+    await cmd({type:'addClip',clip:{id:'c',mediaId:m.id,trackId:'video-1',startMs:0,inMs:0,outMs:500}});
+    for(const [codec,expected,format='mp4'] of [['h264','h264'],['hevc','hevc'],['av1','av1'],['hevc','hevc','mov']]) {
+      if(!caps.value[codec])continue;
+      const r=await request(s,'/api/export',{resolution:'canvas',fps:29.97,format,codec,videoKbps:codec==='h264'?500:0,audioKbps:128});
+      assert.equal(r.status,200,JSON.stringify(r.value));
+      let job;for(let i=0;i<1000;i++){job=(await request(s,'/api/jobs/'+r.value.id)).value;if(job.status!=='running')break;await delay(100);}
+      assert.equal(job.status,'complete',job.error);
+      const out=path.join(dir,codec+'.'+format);await fs.writeFile(out,Buffer.from(await (await fetch(s.url+job.download)).arrayBuffer()));
+      const info=JSON.parse((await exec(probe,['-v','error','-show_streams','-of','json',out])).stdout);
+      assert.equal(info.streams.find(x=>x.codec_type==='video').codec_name,expected);
+      if(codec==='hevc')assert.equal(info.streams.find(x=>x.codec_type==='video').codec_tag_string,'hvc1');
+      assert.equal(info.streams.find(x=>x.codec_type==='video').r_frame_rate,'30000/1001');
+      assert.equal(info.streams.find(x=>x.codec_type==='audio').codec_name,'aac');
+    }
+    for(const options of [{codec:'av1',format:'mov'},{videoKbps:50},{audioKbps:42},{codec:'bad'},{format:'gif',codec:'hevc'}])
+      assert.equal((await request(s,'/api/export',options)).status,400,JSON.stringify(options));
+  }finally{await cleanup(s,dir);}
+});
+
 test('La censura animada se exporta en su zona y conserva el movimiento al extraer', {timeout:120000},async()=>{
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-censor-'));let s;
   try {

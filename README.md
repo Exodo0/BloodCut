@@ -1,6 +1,6 @@
 # BloodCut
 
-Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.55 incorpora animaciones tipográficas de escala y rebote.
+Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.56 incorpora códecs y preajustes de exportación.
 
 ## Funciones
 
@@ -47,6 +47,7 @@ Editor de video local para Windows x64, con interfaz de escritorio WebView2, mot
 - Personalizar títulos y subtítulos con Plex Sans, Serif o Mono, peso, alineación, contorno, sombra, fondo y espacio entre líneas. Los títulos admiten colores personalizados.
 - Mover y escalar clips y títulos desde el visor. Girar clips y crear fotogramas clave de posición, escala y giro, incluidas varias vueltas.
 - Exportar MP4 o MOV con audio, títulos y subtítulos a 720p, 1080p o 4K, con 24, 30 o 60 fotogramas por segundo. Exportar audio en WAV o MP3. Consultar el progreso y cancelar.
+- Elegir H.264, HEVC o AV1 según los codificadores instalados en FFmpeg. Configurar tasas de video y audio, frecuencias fraccionarias y preajustes de exportación.
 - Definir un rango de entrada y salida para exportar una parte del montaje en video o audio.
 - Guardar y abrir paquetes `.bloodcut` con el proyecto y todos los medios de la biblioteca, incluidos los derivados. También se pueden abrir proyectos JSON antiguos si sus medios siguen en la biblioteca local.
 - Crear proxies de video y audio a 540p o 720p para el visor. El modo automático los prepara al usar medios de alta resolución o frecuencia. La exportación siempre usa los medios originales.
@@ -74,6 +75,8 @@ La transcripción automática local queda para una fase posterior. El reencuadre
 **Pantalla dividida.** Selecciona de dos a cuatro clips de video superpuestos en pistas distintas y pulsa **Pantalla dividida**. Elige el diseño, ordena las celdas y ajusta la separación. La confirmación reemplaza el encuadre, las máscaras, la opacidad y el fondo de los clips seleccionados. Los tiempos y el audio se conservan. Puedes deshacer el diseño. MCP ofrece `layout_apply`.
 
 **Estilos de texto.** Abre **Estilos de subtítulos** o **Estilos de texto** dentro de Títulos. Elige un estilo, marca los textos y aplica. En **Mis estilos** puedes guardar la apariencia de un texto existente, renombrarla o eliminarla. El estilo conserva tipografía y apariencia, mientras el texto, los tiempos y la animación se mantienen. Los estilos propios viajan con el proyecto. MCP ofrece `text_style_list`, `text_style_save`, `text_style_rename`, `text_style_delete` y `text_style_apply`.
+
+**Exportar video.** Elige un preajuste o configura el formato, códec, resolución, frecuencia y tasas. Los preajustes conservan la relación de aspecto del lienzo. Una tasa de video de 0 usa la calidad seleccionada. Con una tasa explícita se muestra un tamaño aproximado. Puedes guardar preajustes propios en este equipo. FFmpeg debe incluir el codificador elegido. AV1 se ofrece en MP4 y puede tardar más en exportar. MCP permite consultar `export_encoders` y enviar `codec`, `videoKbps` y `audioKbps` con `export_start`.
 
 **Animación del clip.** Selecciona un clip de video y abre **Animación del clip** en el inspector. Configura entrada y salida con fundido, desplazamiento o zoom, duración y curva independientes. La animación se conserva al dividir y recortar dentro del intervalo original. Cambiar la velocidad reinicia su intervalo. El fondo adicional del lienzo permanece fijo. Codex puede usar `clip_settings` con `clipMotion`, por ejemplo `{"enter":{"type":"left","durationMs":500,"easing":"easeInOut"},"exit":{"type":"fade","durationMs":400,"easing":"linear"}}`.
 
