@@ -139,6 +139,10 @@ input[type="range"], input[type="checkbox"] { accent-color: var(--accent); }
 }
 .ruler-tick { position: absolute; top: 0; color: var(--muted); font-size: 10px; font-variant-numeric: tabular-nums; }
 .ruler-tick:last-child { transform: translateX(-100%); }
+.work-range { position: absolute; bottom: 0; height: 7px; background: #e8a45b90; border-top: 1px solid #e8a45b; pointer-events: none; }
+.work-range-handle { position: absolute; bottom: 0; width: 10px; height: 13px; background: #e8a45b; border-radius: 2px; cursor: ew-resize; pointer-events: auto; touch-action: none; z-index: 3; }
+.work-range-handle.in { left: 0; }
+.work-range-handle.out { right: 0; }
 .track {
   display: flex; min-height: 54px; border-bottom: 1px solid var(--line);
   background: #15161a;

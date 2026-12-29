@@ -3,6 +3,7 @@ import {resolveCanvas,validCanvasSize} from './canvas-formats.js';
 import {opacityAt} from './opacity.js';
 import {attributeGroups,clipKinds,availableGroups,copyAttributes} from './clip-attributes.js';
 import {packTextLanes,textDragTiming} from './text-timeline.js';
+import {timelineExtent,validWorkRange} from './timeline-range.js';
 import {drawProcessed} from './chroma.js';
 import {hasHsl} from './hsl.js';
 import {setupHslEditor} from './hsl-editor.js';
@@ -143,7 +144,8 @@ const total = () => {indexProject();return Math.max(projectEnd,recording?positio
 function snapTime(at,ignore,disabled=false) {
   if(disabled||!$('snap').checked)return Math.max(0,at);
   const points=[0,position,...project.clips.filter(c=>c.id!==ignore).flatMap(c=>[c.startMs,c.startMs+duration(c)]),
-    ...[...(project.titles||[]),...(project.captions||[])].filter(c=>c.id!==ignore).flatMap(c=>[c.startMs,c.endMs])];
+    ...[...(project.titles||[]),...(project.captions||[])].filter(c=>c.id!==ignore).flatMap(c=>[c.startMs,c.endMs]),
+    ...(project.workRange&&ignore!=='work-range'?[project.workRange.startMs,project.workRange.endMs]:[])];
   const nearest=points.reduce((a,b)=>Math.abs(b-at)<Math.abs(a-at)?b:a);
   return Math.max(0,Math.round(Math.abs(nearest-at)<=100?nearest:at));
 }
@@ -310,6 +312,27 @@ function renderTracks() {
     const tick=el('button','ruler-marker','◆');tick.title=m.label+' · '+clock(m.timeMs);
     tick.style.left=m.timeMs/scale*100+'%';
     tick.onclick=e=>{e.stopPropagation();seek(m.timeMs);};ruler.append(tick);
+  }
+  if(project.workRange) {
+    const range=project.workRange,bar=el('div','work-range');
+    const place=r=>{bar.style.left=r.startMs/scale*100+'%';bar.style.width=(r.endMs-r.startMs)/scale*100+'%';};
+    place(range);
+    for(const side of ['in','out']) {
+      const handle=el('span','work-range-handle '+side);handle.title=side==='in'?'Entrada del rango':'Salida del rango';
+      handle.onclick=e=>e.stopPropagation();
+      handle.onpointerdown=e=>{
+        if(e.button!==0)return;e.preventDefault();e.stopPropagation();handle.setPointerCapture(e.pointerId);let draft=range;
+        const move=ev=>{const r=ruler.getBoundingClientRect(),at=snapTime(Math.round((ev.clientX-r.left)/r.width*scale),'work-range',ev.altKey);
+          draft=side==='in'?{...range,startMs:Math.max(0,Math.min(range.endMs-1,at))}:{...range,endMs:Math.max(range.startMs+1,Math.min(timelineExtent(project),at))};place(draft);};
+        const finish=ev=>{handle.removeEventListener('pointermove',move);handle.removeEventListener('pointerup',finish);handle.removeEventListener('pointercancel',cancel);
+          if(handle.hasPointerCapture(ev.pointerId))handle.releasePointerCapture(ev.pointerId);
+          if(draft.startMs!==range.startMs||draft.endMs!==range.endMs)command('setWorkRange',{range:draft});};
+        const cancel=()=>{handle.removeEventListener('pointermove',move);handle.removeEventListener('pointerup',finish);handle.removeEventListener('pointercancel',cancel);place(range);};
+        handle.addEventListener('pointermove',move);handle.addEventListener('pointerup',finish);handle.addEventListener('pointercancel',cancel);
+      };
+      bar.append(handle);
+    }
+    ruler.append(bar);
   }
   ruler.onclick=e=>seek(Math.round((e.clientX-ruler.getBoundingClientRect().left)/ruler.clientWidth*scale));
   for (const t of project.tracks) {
@@ -1072,6 +1095,26 @@ $('marker-form').onsubmit=async e=>{
   if(await command(editingMarker?'updateMarker':'marker',{...(editingMarker?{id:editingMarker}:{}),label:$('marker-label').value,timeMs:Math.round(+$('marker-time').value*1000)}))$('marker-reset').click();
 };
 $('marker-reset').onclick=()=>{editingMarker=null;$('marker-submit').textContent='Añadir marcador';$('marker-reset').hidden=true;};
+function markWorkRange(side) {
+  const end=timelineExtent(project),at=Math.round(position),range=project.workRange||{startMs:0,endMs:end};
+  const next=side==='in'?{...range,startMs:at}:{...range,endMs:at};
+  if(!validWorkRange(next,end))return status('La entrada debe ser anterior a la salida y estar dentro del montaje.');
+  command('setWorkRange',{range:next});
+}
+$('range-open').onclick=()=>{
+  const range=project.workRange||{startMs:0,endMs:timelineExtent(project)};
+  $('range-start').value=seconds(range.startMs);$('range-end').value=seconds(range.endMs);
+  $('range-status').textContent='';$('range-clear').disabled=!project.workRange;$('range-dialog').showModal();
+};
+$('range-in').onclick=()=>$('range-start').value=seconds(Math.round(position));
+$('range-out').onclick=()=>$('range-end').value=seconds(Math.round(position));
+$('range-close').onclick=()=>$('range-dialog').close();
+$('range-clear').onclick=async()=>{if(await command('setWorkRange',{range:null}))$('range-dialog').close();};
+$('range-form').onsubmit=async e=>{
+  e.preventDefault();const range={startMs:Math.round(+$('range-start').value*1000),endMs:Math.round(+$('range-end').value*1000)};
+  if(!validWorkRange(range,timelineExtent(project))){$('range-status').textContent='El rango debe estar dentro del montaje y tener una duración positiva.';return;}
+  if(await command('setWorkRange',{range}))$('range-dialog').close();else $('range-status').textContent=$('status').textContent;
+};
 $('timeline-zoom').oninput = e => {
   $('timeline-content').style.width=(+e.target.value*100)+'%';
 };
@@ -1250,7 +1293,12 @@ $('opacity-key-form').onsubmit=async e=>{
   if(await command('setClipSettings',{clipId:c.id,settings:{opacityKeyframes}}))editingOpacityTime=null;
 };
 $('opacity-key-clear').onclick=()=>selected&&command('setClipSettings',{clipId:selected,settings:{opacityKeyframes:[]}});
-$('export').onclick = () => $('export-dialog').showModal();
+$('export').onclick = () => {
+  const option=$('export-range').querySelector('[value="work"]');option.disabled=!project.workRange;
+  $('export-range').value=project.workRange?'work':'full';
+  if(project.workRange)option.textContent='Rango de trabajo · '+clock(project.workRange.startMs)+' – '+clock(project.workRange.endMs);
+  $('export-dialog').showModal();
+};
 $('export-close').onclick = () => $('export-dialog').close();
 $('export-format').onchange=()=>{
   const audioOnly=['wav','mp3'].includes($('export-format').value);
@@ -1260,7 +1308,8 @@ $('export-form').onsubmit = async e => {
   e.preventDefault();$('export-dialog').close();
   try {
     job=await api('/api/export',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
-      resolution:$('export-resolution').value==='canvas'?'canvas':+$('export-resolution').value,fps:+$('export-fps').value,quality:$('export-quality').value,format:$('export-format').value
+      resolution:$('export-resolution').value==='canvas'?'canvas':+$('export-resolution').value,fps:+$('export-fps').value,quality:$('export-quality').value,format:$('export-format').value,
+      ...($('export-range').value==='work'?{range:'work'}:{})
     })}); $('cancel').hidden=false; render(); status('Exportando…');
     clearInterval(poll);
     poll=setInterval(async () => {
@@ -1280,6 +1329,7 @@ $('cancel').hidden=true;
 $('cancel').onclick = () => job && api('/api/cancel/'+job.id,{method:'POST'}).catch(fail);
 setupShortcuts({run:action=>{
   if(!project)return;
+  if(action==='range-mark-in'||action==='range-mark-out'){markWorkRange(action==='range-mark-in'?'in':'out');return;}
   if(action==='deselect'){selectOnly(null);render();return;}
   if(action==='previous-frame'||action==='next-frame'){
     const fps=media(project.clips.find(c=>c.id===selected)?.mediaId)?.fps||30;

@@ -321,6 +321,7 @@
       <span id="selection-count" class="muted" aria-live="polite"></span>
       <button id="ripple-delete" title="Eliminar y cerrar el espacio en esta pista">Cerrar hueco</button>
       <button id="marker-add">＋ Marcador</button>
+      <button id="range-open" title="Configurar entrada y salida de la línea de tiempo">Rango de trabajo</button>
       <button id="add-video-track">＋ Vídeo</button>
       <button id="add-audio-track">＋ Audio</button>
         <button id="add-adjustment">＋ Capa de ajuste</button>
@@ -366,9 +367,22 @@
   <p id="shortcuts-status" class="muted" role="status"></p>
   <div class="dialog-actions"><button id="shortcuts-reset" type="button">Restaurar</button><button id="shortcuts-close" type="button">Cerrar</button></div>
 </dialog>
+<dialog id="range-dialog" aria-labelledby="range-heading">
+  <h2 id="range-heading" class="panel-title">Rango de trabajo</h2>
+  <p class="muted">Define la entrada y salida para exportar una parte del montaje.</p>
+  <form id="range-form" class="inspector-fields">
+    <label>Entrada (s)<input id="range-start" type="number" min="0" step=".001" required></label>
+    <button id="range-in" type="button">Entrada en cursor</button>
+    <label>Salida (s)<input id="range-end" type="number" min=".001" step=".001" required></label>
+    <button id="range-out" type="button">Salida en cursor</button>
+    <p id="range-status" class="muted" role="status"></p>
+    <div class="dialog-actions"><button id="range-clear" type="button">Quitar rango</button><button id="range-close" type="button">Cancelar</button><button class="primary" type="submit">Guardar rango</button></div>
+  </form>
+</dialog>
 <dialog id="export-dialog">
   <form id="export-form" class="inspector-fields">
     <h2 class="panel-title">Exportar video</h2>
+    <label>Intervalo<select id="export-range"><option value="full">Proyecto completo</option><option value="work">Rango de trabajo</option></select></label>
     <label>Formato<select id="export-format"><option value="mp4">MP4 · video</option><option value="mov">MOV · video</option><option value="wav">WAV · audio</option><option value="mp3">MP3 · audio</option></select></label>
       <label>Resolución<select id="export-resolution"><option value="720">720p</option><option value="1080" selected>1080p</option><option value="2160">4K</option><option id="export-canvas-size" value="canvas">Dimensiones del lienzo</option></select></label>
     <label>Fotogramas por segundo<select id="export-fps"><option value="24">24</option><option value="30" selected>30</option><option value="60">60</option></select></label>

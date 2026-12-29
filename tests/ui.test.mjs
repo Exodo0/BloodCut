@@ -68,6 +68,13 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:60000,skip:!
     await evaluate("document.getElementById('undo').click();true");
     await waitFor(()=>evaluate("document.querySelectorAll('#caption-track .text-block').length===1"));
     await evaluate("document.getElementById('seek').value='0';document.getElementById('seek').dispatchEvent(new Event('input'));true");
+    await evaluate("document.getElementById('range-open').click();document.getElementById('range-start').value='.5';document.getElementById('range-end').value='1.5';document.getElementById('range-form').requestSubmit();true");
+    await waitFor(()=>evaluate("!document.getElementById('range-dialog').open && !!document.querySelector('#ruler .work-range')"));
+    await evaluate("document.getElementById('seek').value='750';document.getElementById('seek').dispatchEvent(new Event('input'));document.body.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyI',bubbles:true}));true");
+    await waitFor(()=>evaluate("document.querySelector('#ruler .work-range').style.left !== '' && parseFloat(document.querySelector('#ruler .work-range').style.left)>7"));
+    await evaluate("document.getElementById('range-open').click();true");
+    assert.equal(await evaluate("Number(document.getElementById('range-start').value)"),.75);
+    await evaluate("document.getElementById('range-close').click();true");
     assert.equal(await evaluate("document.querySelectorAll('.track').length >= 2"),true);
     const engine=process.env.BLOODCUT_ENGINE||path.join(root,'blood','bloodcut-engine.exe');
     if(fsSync.existsSync(engine)) {
@@ -89,6 +96,10 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:60000,skip:!
       await waitFor(()=>evaluate("document.querySelectorAll('#tracks .clip').length === 0"));
       await evaluate("document.querySelector('#media-list .media-item button').click(); true");
       await waitFor(()=>evaluate("document.querySelectorAll('#tracks .clip').length === 1"));
+      await evaluate("document.getElementById('export').click();true");
+      assert.equal(await evaluate("document.getElementById('export-range').value"),'work');
+      await evaluate("document.getElementById('export-close').click();document.getElementById('range-open').click();document.getElementById('range-clear').click();true");
+      await waitFor(()=>evaluate("!document.getElementById('range-dialog').open && !document.querySelector('#ruler .work-range')"));
       await evaluate("document.getElementById('opacity-key-pct').value='50';document.getElementById('opacity-key-form').requestSubmit();true");
       await waitFor(()=>evaluate("document.getElementById('opacity-key-list').textContent.includes('50%') && document.querySelector('#preview-layers .preview-layer')?.style.opacity==='0.5'"));
       await evaluate("document.getElementById('attributes-copy').click();document.getElementById('opacity-key-clear').click();true");

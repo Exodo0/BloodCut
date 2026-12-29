@@ -70,6 +70,7 @@ test('Los paquetes portátiles conservan medios y edición en otra instalación'
     assert.equal(clip.status,200);
     const caption=await request(a,'/api/command',{type:'caption',startMs:0,endMs:700,text:'Portátil'});
     assert.equal(caption.status,200);
+    const range=await request(a,'/api/command',{type:'setWorkRange',range:{startMs:100,endMs:600}});assert.equal(range.status,200);
     assert.equal((await fetch(a.url+'/api/project/bundle')).status,403);
     const download=await fetch(a.url+'/api/project/bundle?key='+a.token);
     assert.equal(download.status,200);
@@ -80,6 +81,7 @@ test('Los paquetes portátiles conservan medios y edición en otra instalación'
     assert.equal((await fs.readdir(path.join(bDir,'media'))).length,0,'Un conflicto limpia las copias');
     const response=await upload(0);const restored=await response.json();assert.equal(response.status,200,JSON.stringify(restored));
     assert.equal(restored.clips[0].id,'portable-clip');assert.equal(restored.captions[0].text,'Portátil');
+    assert.deepEqual(restored.workRange,{startMs:100,endMs:600});
     assert.equal(restored.media[0].id,m.id);assert.notEqual(restored.media[0].path,m.path);
     assert.equal(path.dirname(restored.media[0].path),path.join(bDir,'media'));
     await fs.rm(m.path);await fs.rm(source);
@@ -190,6 +192,48 @@ test('Las capas de ajuste afectan solo las pistas inferiores durante su interval
     p=await cmd({type:'updateAdjustment',id:'grade',settings:{enabled:false}});assert.equal(p.adjustments[0].enabled,false);
     p=await cmd({type:'deleteAdjustment',id:'grade'});assert.equal(p.adjustments.length,0);
     p=await cmd({type:'undo'});assert.equal(p.adjustments.length,1);
+  }finally{await cleanup(s,dir);}
+});
+
+test('La exportación por rango conserva video y audio en su posición', {timeout:120000},async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-range-'));let s;
+  try {
+    const ff=process.env.FFMPEG||'ffmpeg';
+    for(const [color,hz] of [['red',440],['blue',880]])await exec(ff,['-v','error','-f','lavfi','-i','color='+color+':s=160x160:r=24:d=1','-f','lavfi','-i','sine=frequency='+hz+':duration=1','-c:v','libx264','-pix_fmt','yuv420p','-c:a','aac','-shortest',path.join(dir,color+'.mp4')]);
+    s=await startServer(dir);const cmd=async c=>{const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
+    await cmd({type:'setCanvas',canvas:'custom',canvasSize:{width:160,height:160}});
+    for(const [i,color] of ['red','blue'].entries()){
+      const r=await fetch(s.url+'/api/import?name='+color+'.mp4',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(path.join(dir,color+'.mp4'))});
+      assert.equal(r.status,200);const m=await r.json();await cmd({type:'addClip',clip:{id:color,mediaId:m.id,trackId:'video-1',startMs:i*1000,inMs:0,outMs:1000}});
+    }
+    await cmd({type:'setWorkRange',range:{startMs:1000,endMs:1500}});
+    assert.equal((await request(s,'/api/command',{type:'setWorkRange',range:{startMs:1500,endMs:1000}})).status,400);
+    assert.equal((await request(s,'/api/export',{range:{startMs:0,endMs:3000}})).status,400);
+    const render=async (format,range)=>{
+      const r=await request(s,'/api/export',{format,range,resolution:'canvas',fps:24,quality:'small'});assert.equal(r.status,200,JSON.stringify(r.value));
+      let j;for(let i=0;i<1000;i++){j=(await request(s,'/api/jobs/'+r.value.id)).value;if(j.status!=='running')break;await delay(100);}
+      assert.equal(j.status,'complete',j.error);const out=path.join(dir,'out.'+format);await fs.writeFile(out,Buffer.from(await (await fetch(s.url+j.download)).arrayBuffer()));return out;
+    };
+    const video=await render('mp4','work');
+    const probe=JSON.parse((await exec(process.env.FFPROBE||'ffprobe',['-v','error','-show_format','-show_streams','-of','json',video])).stdout);
+    assert.ok(Math.abs(+probe.format.duration-.5)<.08);assert.ok(probe.streams.some(x=>x.codec_type==='audio'));
+    const pixel=(await exec(ff,['-v','error','-i',video,'-frames:v','1','-vf','scale=2:2,format=rgb24','-f','rawvideo','pipe:1'],{encoding:'buffer'})).stdout;
+    assert.ok(pixel[2]>pixel[0]+100,JSON.stringify([...pixel.subarray(0,3)]));
+    const wav=await render('wav',{startMs:1000,endMs:1500});
+    const pcm=(await exec(ff,['-v','error','-i',wav,'-ac','1','-ar','48000','-f','f32le','pipe:1'],{encoding:'buffer'})).stdout;
+    const samples=new Float32Array(pcm.buffer,pcm.byteOffset,Math.floor(pcm.length/4));
+    let crossings=0;for(let i=1;i<samples.length;i++)if(samples[i-1]<=0&&samples[i]>0)crossings++;
+    assert.ok(Math.abs(crossings/(samples.length/48000)-880)<12,'Frecuencia '+crossings/(samples.length/48000));
+    await cmd({type:'move',clipId:'blue',trackId:'video-1',startMs:1500});
+    const gapVideo=await render('mp4',{startMs:1050,endMs:1350});
+    const black=(await exec(ff,['-v','error','-i',gapVideo,'-frames:v','1','-vf','scale=2:2,format=rgb24','-f','rawvideo','pipe:1'],{encoding:'buffer'})).stdout;
+    assert.ok([...black.subarray(0,3)].every(n=>n<15));
+    const gapAudio=await render('wav',{startMs:1050,endMs:1350});
+    const silence=(await exec(ff,['-v','error','-i',gapAudio,'-ac','1','-ar','48000','-f','f32le','pipe:1'],{encoding:'buffer'})).stdout;
+    assert.ok(silence.every(n=>n===0),'El hueco contiene silencio');
+    await cmd({type:'move',clipId:'blue',trackId:'video-1',startMs:1000});
+    const shortened=await cmd({type:'delete',clipId:'blue'});assert.equal(shortened.workRange,null);
+    assert.equal((await request(s,'/api/export',{range:'work'})).status,400);
   }finally{await cleanup(s,dir);}
 });
 

@@ -1,6 +1,6 @@
 # BloodCut
 
-Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.28 incorpora edición directa de títulos y subtítulos en la línea de tiempo.
+Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.29 incorpora exportación por rango de la línea de tiempo.
 
 ## Funciones
 
@@ -29,6 +29,7 @@ Editor de video local para Windows x64, con interfaz de escritorio WebView2, mot
 - Personalizar títulos y subtítulos con Plex Sans, Serif o Mono, peso, alineación, contorno, sombra, fondo y espacio entre líneas. Los títulos admiten colores personalizados.
 - Mover y escalar clips y títulos desde el visor. Girar clips y crear fotogramas clave de posición, escala y giro, incluidas varias vueltas.
 - Exportar MP4 o MOV con audio, títulos y subtítulos a 720p, 1080p o 4K, con 24, 30 o 60 fotogramas por segundo. Exportar audio en WAV o MP3. Consultar el progreso y cancelar.
+- Definir un rango de entrada y salida para exportar una parte del montaje en video o audio.
 - Guardar y abrir paquetes `.bloodcut` con el proyecto y todos los medios de la biblioteca, incluidos los derivados. También se pueden abrir proyectos JSON antiguos si sus medios siguen en la biblioteca local.
 - Crear proxies de video y audio a 540p o 720p para el visor. El modo automático los prepara al usar medios de alta resolución o frecuencia. La exportación siempre usa los medios originales.
 - Configurar atajos de teclado y activar el cierre automático de huecos al eliminar clips en cada pista. Los cambios de montaje se pueden deshacer.
@@ -59,6 +60,8 @@ En el inspector de un clip de video, ajusta **Opacidad fija** y pulsa **Aplicar 
 Selecciona un clip y pulsa **Copiar atributos**. Selecciona los destinos y pulsa **Pegar atributos** para elegir transformación, color, opacidad, efectos, máscara, fondo, audio o fundidos. Los tiempos de las claves se escalan a la duración del destino. Pegar transformación desvincula el seguimiento del sujeto en el destino. La velocidad y el análisis de seguimiento del medio se conservan. El pegado se puede deshacer en un solo paso. Codex puede usar `clip_attributes_paste` con `sourceClipId`, `clipIds` y `groups`.
 
 Selecciona un título o subtítulo en su carril. Arrástralo para moverlo o arrastra sus extremos para ajustar el tiempo. Mantén Alt para omitir el ajuste a bordes. Con el texto seleccionado, **Dividir** usa el cursor y **Duplicar** coloca una copia al final. Las partes de un título animado conservan su intervalo de animación. Codex dispone de `text_timing`, `text_split` y `text_duplicate`.
+
+Pulsa **Rango de trabajo** para introducir los tiempos o usar el cursor. También puedes marcar entrada con I y salida con O, y arrastrar los extremos en la regla. Al exportar, elige **Rango de trabajo** o **Proyecto completo**. El rango se guarda con el proyecto y se ajusta si el montaje se acorta. Codex puede usar `work_range_set` y `export_start` con `range: "work"` o con un objeto `startMs` y `endMs`.
 
 Activa **Transformar en visor** para seleccionar una capa visible y arrastrarla. Las esquinas cambian su tamaño y el control circular gira el clip. Con **Fotograma clave** activado, la posición, escala y giro se guardan en el cursor. Sin esa opción se ajusta toda la trayectoria. Las flechas mueven la capa enfocada y Mayús aumenta el desplazamiento. El inspector admite giros entre −3600° y 3600°.
 

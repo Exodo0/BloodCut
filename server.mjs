@@ -37,6 +37,7 @@ import {resolveCanvas,validCanvasSize,validCanvasProject,exportDimensions} from 
 import {opacityAt,sliceOpacity,validOpacityKeys} from './public/opacity.js';
 import {clipKinds,copyAttributes,pasteAttributes,validClipboard} from './public/clip-attributes.js';
 import {titleTimingRange,validMotionRange} from './public/text-timeline.js';
+import {timelineExtent,validWorkRange,fitWorkRange} from './public/timeline-range.js';
 const exec = promisify(execFile);
 const root = path.dirname(fileURLToPath(import.meta.url));
 const data = path.resolve(process.env.BLOODCUT_DATA || path.join(root,'.bloodcut'));
@@ -136,6 +137,7 @@ function refreshSubjectLinks(next,previous) {
   return {...next,clips};
 }
 async function save(next, remember=true, replaceProject=false) {
+  if(next.workRange)next={...next,workRange:fitWorkRange(next.workRange,timelineExtent(next))};
   validateClipLinks(next);
   validateAdjustments(next);
   if(!replaceProject)next=refreshSubjectLinks(next,project);
@@ -243,6 +245,10 @@ async function command(c) {
     if(c.expectedRevision!=null && c.expectedRevision!==project.revision) throw Error('Conflicto de revisión. Recarga el proyecto.');
     if(c.type==='undo') {if(!history.length) throw Error('No hay cambios para deshacer'); const prev=history.pop(); future.push(project); return save({...prev,revision:project.revision+1},false,true);}
     if(c.type==='redo') {if(!future.length) throw Error('No hay cambios para rehacer'); const next=future.pop(); history.push(project); return save({...next,revision:project.revision+1},false,true);}
+    if(c.type==='setWorkRange') {
+      if(c.range!=null&&!validWorkRange(c.range,timelineExtent(project)))throw Error('Rango de trabajo inválido');
+      return save({...project,revision:project.revision+1,workRange:c.range?{startMs:c.range.startMs,endMs:c.range.endMs}:null});
+    }
     if(['textTiming','splitText','duplicateText'].includes(c.type)) {
       if(!['title','caption'].includes(c.kind))throw Error('Tipo de texto inválido');
       const key=c.kind==='title'?'titles':'captions',items=project[key]||[],item=items.find(t=>t.id===c.id);
@@ -417,6 +423,7 @@ async function command(c) {
         p.clips.some(x=>!x||typeof x.id!=='string'||!p.tracks.some(t=>t.id===x.trackId)||!media.some(m=>m.id===x.mediaId&&x.outMs<=m.durationMs)||![x.startMs,x.inMs,x.outMs].every(n=>Number.isSafeInteger(n)&&n>=0)||x.outMs<=x.inMs)||
         p.clips.some(x=>!validSettings(clipDefaults(x),duration(x))||(x.keyframes!=null&&!validFrames(x.keyframes,duration(x)))||(x.cropFrames!=null&&!validCropFrames(x.cropFrames,duration(x)))||(x.trackingAnchors!=null&&!validTrackingAnchors(x.trackingAnchors,0,media.find(m=>m.id===x.mediaId)?.durationMs??0))||(x.trackingFrames!=null&&!validTrackingFrames(x.trackingFrames,media.find(m=>m.id===x.mediaId)?.durationMs??0))||['volumeKeyframes','duckKeyframes'].some(k=>x[k]!=null&&!validVolumeFrames(x[k],duration(x))))||
         !validCanvasProject(p)||
+        (p.workRange!=null&&!validWorkRange(p.workRange,timelineExtent(p)))||
         (p.titles!=null&&(!Array.isArray(p.titles)||p.titles.some(t=>typeof t.id!=='string'||!validTitle(t))))||
         (p.markers!=null&&(!Array.isArray(p.markers)||p.markers.some(m=>!m||typeof m.id!=='string'||!Number.isSafeInteger(m.timeMs)||m.timeMs<0||typeof m.label!=='string'||m.label.length>80)))||
         p.captions.some(x=>!x||typeof x.text!=='string'||!validTypography(x.typography)||!Number.isSafeInteger(x.startMs)||!Number.isSafeInteger(x.endMs)||x.startMs<0||x.endMs<=x.startMs))throw Error('Estructura de proyecto inválida');
@@ -1181,12 +1188,14 @@ function rampAudio(filters,n,clip) {
 }
 async function exportVideo(options={}) {
   if(!project.clips.length) throw Error('No hay clips para exportar');
-  const {resolution=1080,fps=30,quality='balanced',format='mp4'}=options;
+  const {resolution=1080,fps=30,quality='balanced',format='mp4',range}=options;
   if(![720,1080,2160,'canvas'].includes(resolution)||![24,30,60].includes(fps)||!['small','balanced','high'].includes(quality)||!['mp4','mov','wav','mp3'].includes(format))throw Error('Ajustes de exportación inválidos');
   const audioOnly=['wav','mp3'].includes(format);
   const snapshot=structuredClone(project), id=randomUUID(), dir=path.join(data,'exports');await fsp.mkdir(dir,{recursive:true});
+  const exportRange=range==='work'?snapshot.workRange:range;
+  if((range!=null&&!validWorkRange(exportRange,timelineExtent(snapshot))))throw Error('Rango de exportación inválido');
   const output=path.join(dir,id+'.'+format), args=['-hide_banner','-y'];
-  const filters=[], videos=[],audios=[],polygonMasks=[],animatedMasks=[],hslFiles=[];let n=0, totalDuration=0;
+  const filters=[], videos=[],audios=[],polygonMasks=[],animatedMasks=[],hslFiles=[];let n=0, totalDuration=0,anyVideo=false,anyAudio=false;
   const {width,height}=exportDimensions(snapshot,resolution);
   const ordered=[...snapshot.clips].sort((a,b)=>snapshot.tracks.findIndex(t=>t.id===a.trackId)-snapshot.tracks.findIndex(t=>t.id===b.trackId)||a.startMs-b.startMs);
   for(const clip of ordered) {
@@ -1196,6 +1205,9 @@ async function exportVideo(options={}) {
     const settings=clipDefaults(clip),len=duration(clip);if(len<=0) continue;
     const start=clip.startMs/1000, end=(clip.startMs+len)/1000;totalDuration=Math.max(totalDuration,end);
     if(track?.hidden)continue;
+    anyVideo ||= !!(m.hasVideo&&track?.kind==='video');
+    anyAudio ||= !!(m.hasAudio&&!settings.muted&&!track?.muted&&(settings.volumePct>0||clip.volumeKeyframes?.some(k=>k.volumePct>0)));
+    if(exportRange&&(clip.startMs+len<=exportRange.startMs||clip.startMs>=exportRange.endMs))continue;
     if(m.hasImage)args.push('-loop','1','-framerate','30');
     args.push('-ss',String(clip.inMs/1000),'-t',String((clip.outMs-clip.inMs)/1000));
     if(m.backgroundRemoval&&!m.hasImage)args.push('-c:v','libvpx-vp9');
@@ -1337,7 +1349,10 @@ async function exportVideo(options={}) {
     args.push('-f','rawvideo','-pixel_format','gray','-video_size',maskSize+'x'+maskSize,'-framerate',String(fps),'-i','tcp://127.0.0.1:'+server.address().port);
     for(let j=0;j<filters.length;j++)filters[j]=filters[j].replaceAll('__ANIMASK_'+i+'__',String(n+polygonMasks.length+i));
   }
-  if(!audioOnly&&!videos.length) throw Error('Se requiere al menos un clip de video');
+  if(exportRange&&!audios.length&&anyAudio) {
+    filters.push('anullsrc=r=48000:cl=stereo,atrim=duration='+Math.max(totalDuration,exportRange.endMs/1000)+'[silentaudio]');audios.push('silentaudio');
+  }
+  if(!audioOnly&&!videos.length&&!(exportRange&&anyVideo)) throw Error('Se requiere al menos un clip de video');
   if(audioOnly&&!audios.length)throw Error('No hay audio activo para exportar');
   if(!audioOnly) {
   for(const text of [...(snapshot.captions||[]),...(snapshot.titles||[])])totalDuration=Math.max(totalDuration,text.endMs/1000);
@@ -1411,22 +1426,28 @@ async function exportVideo(options={}) {
       filters.push('['+last+']drawtext=fontfile='+fontName+':textfile='+name+':expansion=none:fontsize='+size+':fontcolor='+color+':box=1'+typographyFilters(c.typography||{...defaultTypography(),boxOpacity:c.style==='highlight'?80:65},width/1080)+':x=(w-tw)/2:y=h-th-'+Math.round(150*width/1080)+':enable=between(t\\,'+(c.startMs/1000)+'\\,'+(c.endMs/1000)+')['+next+']');last=next;
     }
   }
+  if(exportRange) {
+    filters.push('['+last+']trim=start='+exportRange.startMs/1000+':end='+exportRange.endMs/1000+',setpts=PTS-STARTPTS[rangevideo]');last='rangevideo';
+  }
   args.push('-filter_complex',filters.join(';'),'-map','['+last+']');
   }
   if(audios.length) { // Audio mixing needs to be in the same filter graph.
-    filters.push(audios.map(a=>'['+a+']').join('')+'amix=inputs='+audios.length+':duration=longest:normalize=0'+(audioOnly?',apad=whole_dur='+totalDuration:'')+'[aout]');
+    const padDuration=exportRange?Math.max(totalDuration,exportRange.endMs/1000):totalDuration;
+    filters.push(audios.map(a=>'['+a+']').join('')+'amix=inputs='+audios.length+':duration=longest:normalize=0'+(audioOnly||exportRange?',apad=whole_dur='+padDuration:'')+(exportRange?'[rangemix]':'[aout]'));
+    if(exportRange)filters.push('[rangemix]atrim=start='+exportRange.startMs/1000+':end='+exportRange.endMs/1000+',asetpts=PTS-STARTPTS[aout]');
     if(audioOnly)args.push('-filter_complex',filters.join(';'));
     else args[args.indexOf('-filter_complex')+1]=filters.join(';');
     args.push('-map','[aout]','-c:a',format==='wav'?'pcm_s16le':format==='mp3'?'libmp3lame':'aac');
   }
-  args.push('-t',String(totalDuration));
+  const outputDuration=exportRange?(exportRange.endMs-exportRange.startMs)/1000:totalDuration;
+  args.push('-t',String(outputDuration));
   if(!audioOnly)args.push('-r',String(fps),'-c:v','libx264','-preset','veryfast','-crf',String({small:28,balanced:23,high:18}[quality]),'-pix_fmt','yuv420p','-movflags','+faststart');
   if(!audioOnly&&snapshot.clips.some(c=>effectPasses(c).includes('grain')))args.push('-tune','grain');
   if(format==='mp3')args.push('-b:a',quality==='high'?'320k':quality==='small'?'128k':'192k');
   args.push('-progress','pipe:1',output);
   child=spawn(process.env.FFMPEG||'ffmpeg',args,{windowsHide:true,cwd:dir});
   job={id,status:'running',progress:0,output,child,format};jobs.set(id,job);
-  child.stdout.on('data',d=>{for(const match of d.toString().matchAll(/out_time_us=(\d+)/g)) job.progress=Math.min(.99,+match[1]/1e6/totalDuration);});
+  child.stdout.on('data',d=>{for(const match of d.toString().matchAll(/out_time_us=(\d+)/g)) job.progress=Math.min(.99,+match[1]/1e6/outputDuration);});
   let err='';child.stderr.on('data',d=>{err=(err+d).slice(-4000);});
   child.on('error',e=>{job.status='failed';job.error=e.message;});
   child.on('close',code=>{for(const w of maskWorkers)void w.terminate();for(const s of maskSockets)s.destroy();for(const s of maskServers)s.close();for(const name of [...hslFiles,...polygonMasks.map((_,i)=>'mask-'+id+'-'+i+'.pgm')])fsp.rm(path.join(dir,name),{force:true}).catch(()=>{});if(job.status==='cancelled')return;job.status=code===0?'complete':'failed';job.progress=code===0?1:job.progress;if(code&&!job.error)job.error=err;});

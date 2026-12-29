@@ -77,6 +77,11 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     const duplicatedText=await rpc('tools/call',{name:'text_duplicate',arguments:{kind:'title',id:right.id}});
     assert.ok(!duplicatedText.result.isError,JSON.stringify(duplicatedText));
     for(let i=0;i<3;i++)await rpc('tools/call',{name:'project_undo',arguments:{}});
+    assert.ok(list.result.tools.some(t=>t.name==='work_range_set'));
+    const range=await rpc('tools/call',{name:'work_range_set',arguments:{range:{startMs:100,endMs:800}}});
+    assert.ok(!range.result.isError,JSON.stringify(range));
+    assert.deepEqual(JSON.parse(range.result.content[0].text).workRange,{startMs:100,endMs:800});
+    await rpc('tools/call',{name:'work_range_set',arguments:{range:null}});
     const catalog=await rpc('tools/call',{name:'sticker_list',arguments:{}});
     assert.equal(JSON.parse(catalog.result.content[0].text).length,7);
     const sticker=await rpc('tools/call',{name:'sticker_add',arguments:{stickerId:'arrow',startMs:0,durationMs:500}});
@@ -132,6 +137,11 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     const addedVideo=await fetch(base+'/api/command',{method:'POST',headers:{...headers,'content-type':'application/json'},
       body:JSON.stringify({type:'addClip',clip:{id:'av',mediaId:medium.id,trackId:'video-1',startMs:0,inMs:0,outMs:1000}})});
     assert.equal(addedVideo.status,200);
+    const exportedRange=await rpc('tools/call',{name:'export_start',arguments:{format:'wav',range:{startMs:100,endMs:300}}});
+    assert.ok(!exportedRange.result.isError,JSON.stringify(exportedRange));
+    const exportId=JSON.parse(exportedRange.result.content[0].text).id;let exportJob;
+    for(let i=0;i<100;i++){const r=await rpc('tools/call',{name:'export_status',arguments:{id:exportId}});exportJob=JSON.parse(r.result.content[0].text);if(exportJob.status!=='running')break;await sleep(50);}
+    assert.equal(exportJob.status,'complete',exportJob.error);
     const detached=await rpc('tools/call',{name:'audio_detach',arguments:{clipId:'av',audioClipId:'av-audio'}});
     assert.ok(!detached.result.isError,JSON.stringify(detached));
     const separated=JSON.parse(detached.result.content[0].text);
