@@ -191,9 +191,14 @@
         <label>Fundido de entrada (s)<input id="fade-in" type="number" min="0" step=".001" required></label>
         <label>Fundido de salida (s)<input id="fade-out" type="number" min="0" step=".001" required></label>
         <label>Fundido adicional de audio (s)<input id="audio-tail" type="number" min="0" step=".001" required></label>
-        <label>Clave de color<select id="key-color"><option value="none">Desactivada</option><option value="green">Verde</option><option value="blue">Azul</option></select></label>
+        <label>Clave de color<select id="key-color"><option value="none">Desactivada</option><option value="green">Verde</option><option value="blue">Azul</option><option value="custom">Personalizada</option></select></label>
+        <div id="key-custom-row" class="inspector-fields" hidden>
+          <label>Color de clave<input id="key-custom-color" type="color" value="#00ff00"></label>
+          <button type="button" id="key-sample-open">Tomar color del origen</button>
+        </div>
         <label>Similitud (%)<input id="key-similarity" type="number" min="1" max="100" value="20" required></label>
         <label>Mezcla (%)<input id="key-blend" type="number" min="0" max="100" value="10" required></label>
+        <label>Eliminar derrame de color (%)<input id="key-spill" type="number" min="0" max="100" value="0" required></label>
         <details class="effect-group">
           <summary>Máscara</summary>
           <label>Forma<select id="mask-type"><option value="none">Ninguna</option><option value="rectangle">Rectángulo</option><option value="ellipse">Elipse</option><option value="polygon">Polígono</option><option value="bezier">Bézier animable</option></select></label>
@@ -458,6 +463,20 @@
     <p id="source-status" class="muted" role="status"></p>
     <div class="dialog-actions"><button type="button" id="source-close">Cerrar</button><button type="button" id="source-overwrite">Sobrescribir</button><button type="button" id="source-insert" class="primary">Insertar</button></div>
   </div>
+</dialog>
+<dialog id="key-sample-dialog" aria-labelledby="key-sample-heading">
+  <h2 id="key-sample-heading" class="panel-title">Tomar color del origen</h2>
+  <p class="muted">Selecciona un píxel del fotograma original. También puedes mover la selección con las flechas.</p>
+  <div class="key-sample-stage">
+    <canvas id="key-sample-canvas" tabindex="0" aria-label="Fotograma para seleccionar color"></canvas>
+    <span id="key-sample-marker" aria-hidden="true"></span>
+  </div>
+  <div class="dialog-actions">
+    <label>Color seleccionado<input id="key-sample-value" type="color" value="#00ff00"></label>
+    <button id="key-sample-close" type="button">Cancelar</button>
+    <button id="key-sample-save" class="primary" type="button" disabled>Usar color</button>
+  </div>
+  <p id="key-sample-status" class="muted" role="status"></p>
 </dialog>
 <dialog id="bounds-dialog" aria-labelledby="bounds-heading">
   <h2 id="bounds-heading" class="panel-title">Fotogramas de máscara</h2>

@@ -295,6 +295,12 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:120000,skip:
       assert.equal(await evaluate("document.getElementById('hsl-hue').value"),'120');
       await evaluate("document.getElementById('hsl-reset-all').click();document.getElementById('hsl-save').click();true");
       await waitFor(()=>evaluate("!document.getElementById('hsl-dialog').open"));
+      await evaluate("document.getElementById('key-color').value='custom';document.getElementById('key-color').dispatchEvent(new Event('change'));document.getElementById('key-sample-open').click();true");
+      await waitFor(()=>evaluate("document.getElementById('key-sample-dialog').open && !document.getElementById('key-sample-save').disabled"));
+      await evaluate("document.getElementById('key-sample-save').click();true");
+      await waitFor(()=>evaluate("!document.getElementById('key-sample-dialog').open"));
+      assert.equal(await evaluate("document.getElementById('key-custom-color').value.startsWith('#f')"),true);
+      await evaluate("document.getElementById('key-color').value='none';document.getElementById('key-color').dispatchEvent(new Event('change'));true");
       await evaluate("document.getElementById('mask-type').value='bezier';document.getElementById('mask-type').dispatchEvent(new Event('change'));document.getElementById('bezier-open').click();true");
       await waitFor(()=>evaluate("document.getElementById('bezier-dialog').open && document.querySelectorAll('#bezier-handles .bezier-handle').length === 4"));
       await evaluate("document.getElementById('bezier-new-time').value='.3';document.getElementById('bezier-add-key').click();document.getElementById('bezier-tangent').click();true");

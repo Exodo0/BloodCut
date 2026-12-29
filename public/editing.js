@@ -9,6 +9,7 @@ import {transitionTypes} from './transitions.js';
 import {defaultLayerEffects,validLayerEffects,validLayerEffectKeys} from './layer-effects.js';
 import {defaultAudioMix,validAudioMix} from './audio-mix.js';
 import {validAudioMixKeys} from './audio-automation.js';
+import {validKeyHex} from './chroma-key.js';
 import {defaultCanvasBackground,validCanvasBackground} from './canvas-background.js';
 import {validOpacityKeys} from './opacity.js';
 export {canvases} from './canvas-formats.js';
@@ -26,7 +27,7 @@ export const clipDefaults = c => ({
   speedPct:c.speedPct ?? 100, volumePct:c.volumePct ?? 100, muted:c.muted ?? false,
   fadeInMs:c.fadeInMs ?? 0, fadeOutMs:c.fadeOutMs ?? 0, audioTailMs:c.audioTailMs ?? 0, look:c.look ?? 'normal',
   audioFadeInCurve:c.audioFadeInCurve??'linear',audioFadeOutCurve:c.audioFadeOutCurve??'linear',
-  keyColor:c.keyColor ?? 'none',keySimilarity:c.keySimilarity ?? 20,keyBlend:c.keyBlend ?? 10,fit:c.fit ?? 'contain',
+  keyColor:c.keyColor ?? 'none',keySimilarity:c.keySimilarity ?? 20,keyBlend:c.keyBlend ?? 10,keyCustomColor:c.keyCustomColor??'#00ff00',keySpill:c.keySpill??0,fit:c.fit ?? 'contain',
   canvasBackground:c.canvasBackground??defaultCanvasBackground(),
   opacityPct:c.opacityPct??100,opacityKeyframes:c.opacityKeyframes??[],
   maskType:c.maskType ?? 'none',maskX:c.maskX ?? 50,maskY:c.maskY ?? 50,
@@ -42,7 +43,7 @@ export function validSettings(s, len) {
     Number.isSafeInteger(s.fadeInMs)&&Number.isSafeInteger(s.fadeOutMs)&&s.fadeInMs>=0&&s.fadeOutMs>=0&&
     Number.isSafeInteger(s.audioTailMs)&&s.audioTailMs>=0&&s.fadeInMs+Math.max(s.fadeOutMs,s.audioTailMs)<=len&&Object.hasOwn(looks,s.look)&&
     [s.audioFadeInCurve,s.audioFadeOutCurve].every(v=>['linear','equalPower'].includes(v))&&
-    ['none','green','blue'].includes(s.keyColor)&&Number.isInteger(s.keySimilarity)&&s.keySimilarity>=1&&s.keySimilarity<=100&&
+    ['none','green','blue','custom'].includes(s.keyColor)&&validKeyHex(s.keyCustomColor)&&Number.isInteger(s.keySpill)&&s.keySpill>=0&&s.keySpill<=100&&Number.isInteger(s.keySimilarity)&&s.keySimilarity>=1&&s.keySimilarity<=100&&
     Number.isInteger(s.keyBlend)&&s.keyBlend>=0&&s.keyBlend<=100&&['contain','cover'].includes(s.fit)&&
     ['none','rectangle','ellipse','polygon','bezier'].includes(s.maskType)&&validPolygon(s.maskPoints)&&validBezier(s.maskBezier)&&validMaskKeys(s.maskKeyframes,s.maskBezier,len)&&[s.maskX,s.maskY,s.maskFeather].every(n=>Number.isInteger(n)&&n>=0&&n<=100)&&
     typeof s.maskInverted==='boolean'&&validBoundsKeys(s.maskBoundsKeys,len)&&[s.maskWidth,s.maskHeight].every(n=>Number.isInteger(n)&&n>=1&&n<=100)&&validCurve(s.speedCurve)&&

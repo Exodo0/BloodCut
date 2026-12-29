@@ -31,6 +31,7 @@ import {createProxyCache} from './proxy-cache.mjs';
 import {streamProjectBundle,receiveProjectBundle,importProjectBundle} from './project-bundle.mjs';
 import {renderBackground} from './background-removal.mjs';
 import {audioMixFilters} from './public/audio-mix.js';
+import {keyHex,spillFilter} from './public/chroma-key.js';
 import {sliceAudioMixKeys,validAudioMixKeys,audioMixCommands} from './public/audio-automation.js';
 import {rippleAfterRemoval,removedIntervals} from './public/ripple.js';
 import {magneticPlace,magneticTrim,packTracks,trackBlocks,shiftLinked,planMagneticCuts,canMagneticSplit} from './public/magnetic.js';
@@ -1381,7 +1382,11 @@ async function exportVideo(options={}) {
       if(blurBackground)filters.push('['+n+':v]split=2[foregroundsrc'+n+'][backgroundsrc'+n+']');
       const pts=clip.speedCurve?"'"+ptsExpression(clip)+"'":'(PTS-STARTPTS)/'+speed(clip);
       let vf=(blurBackground?'[foregroundsrc'+n+']':'['+n+':v]')+'setpts='+pts+(m.hasImage?',format=rgba':'');
-      if(settings.keyColor!=='none')vf+=',format=yuva420p,chromakey='+(settings.keyColor==='green'?'0x00ff00':'0x0000ff')+':'+settings.keySimilarity/100+':'+settings.keyBlend/100;
+      if(settings.keyColor!=='none') {
+        const hex=keyHex(settings.keyColor,settings.keyCustomColor);
+        vf+=',format=yuva420p,chromakey=0x'+hex.slice(1)+':'+settings.keySimilarity/100+':'+settings.keyBlend/100;
+        const spill=spillFilter(hex,settings.keySimilarity,settings.keyBlend,settings.keySpill);if(spill)vf+=','+spill;
+      }
       if(settings.fit==='cover') {
         const x=clip.cropFrames?.length?curve(clip.cropFrames,'x',0,50):String(settings.cropX);
         const y=clip.cropFrames?.length?curve(clip.cropFrames,'y',0,50):String(settings.cropY);

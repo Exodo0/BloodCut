@@ -1764,6 +1764,44 @@ test('La automatización de panorama y EQ se exporta y conserva al dividir', {ti
   } finally {await cleanup(s,dir);}
 });
 
+test('Clave personalizada y limpieza de derrame se exportan', {timeout:120000,skip:!fsSync.existsSync(engine)},async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-key-'));let s;
+  try {
+    const ff=process.env.FFMPEG||'ffmpeg';s=await startServer(dir);
+    const cmd=async c=>{const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
+    await cmd({type:'setCanvas',canvas:'custom',canvasSize:{width:320,height:320}});
+    const image=async(name,filter)=>{
+      const file=path.join(dir,name+'.png');
+      await exec(ff,['-v','error','-f','lavfi','-i',filter,'-frames:v','1','-threads','1',file]);
+      const r=await fetch(s.url+'/api/import?name='+name+'.png',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(file)});
+      assert.equal(r.status,200);return r.json();
+    };
+    const base=await image('base','color=c=blue:s=160x160');
+    const top=await image('top','color=c=0xff00ff:s=160x160,drawbox=x=40:y=40:w=80:h=80:color=0x90c090:t=fill');
+    await cmd({type:'addClip',clip:{id:'base',mediaId:base.id,trackId:'video-1',startMs:0,inMs:0,outMs:500,fit:'cover'}});
+    const track=(await cmd({type:'addTrack',kind:'video'})).tracks.at(-1).id;
+    await cmd({type:'addClip',clip:{id:'top',mediaId:top.id,trackId:track,startMs:0,inMs:0,outMs:500,fit:'cover',
+      keyColor:'custom',keyCustomColor:'#ff00ff',keySimilarity:10,keyBlend:0}});
+    const render=async name=>{
+      const r=await request(s,'/api/export',{resolution:'canvas',fps:24,quality:'high'});
+      let job;for(let i=0;i<1000;i++){job=(await request(s,'/api/jobs/'+r.value.id)).value;if(job.status!=='running')break;await delay(100);}
+      assert.equal(job.status,'complete',job.error);const file=path.join(dir,name+'.mp4');
+      await fs.writeFile(file,Buffer.from(await (await fetch(s.url+job.download)).arrayBuffer()));return file;
+    };
+    const pixel=async (file,x,y)=>(await exec(ff,['-v','error','-i',file,'-frames:v','1','-vf','crop=2:2:'+x+':'+y+',format=rgb24','-f','rawvideo','pipe:1'],{encoding:'buffer'})).stdout;
+    const custom=await render('custom'),edge=await pixel(custom,10,10),center=await pixel(custom,160,160);
+    assert.ok(edge[2]>150&&edge[0]<80,'La clave magenta revela el fondo');
+    assert.ok(center[1]>center[0]+20,'El primer plano se conserva');
+    await cmd({type:'setClipSettings',clipId:'top',settings:{keyColor:'green',keySpill:0}});
+    const raw=await render('raw'),a=await pixel(raw,160,160);
+    await cmd({type:'setClipSettings',clipId:'top',settings:{keySpill:100}});
+    const cleaned=await render('cleaned'),b=await pixel(cleaned,160,160);
+    assert.ok(b[1]-b[0]<a[1]-a[0]-5,'La limpieza reduce el tinte verde');
+    const bad=await request(s,'/api/command',{type:'setClipSettings',clipId:'top',settings:{keyCustomColor:'invalid'}});
+    assert.equal(bad.status,400);
+  } finally {await cleanup(s,dir);}
+});
+
 test('Proxies locales conservan duración, usan video ligero y nunca sustituyen el original', {timeout:120000,skip:!fsSync.existsSync(engine)},async()=>{
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-proxy-'));let s;
   try {
