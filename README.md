@@ -1,18 +1,25 @@
 # BloodCut
 
-Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. La primera versión se centra en videos verticales de 1080 × 1920.
+Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.2 incorpora edición multicapa y lienzos verticales, horizontales y cuadrados.
 
 ## Funciones
 
-- Importar video y audio, generar miniaturas y organizar medios.
-- Editar pistas de video y audio, mover, recortar, dividir, eliminar y deshacer.
-- Reproducir la línea de tiempo y ajustar escala y posición con fotogramas clave.
-- Crear y editar subtítulos, importar y exportar SRT.
-- Exportar MP4 con audio y subtítulos, consultar el progreso y cancelar.
+- Importar video, audio e imágenes PNG, JPEG y WebP. La biblioteca genera miniaturas y la línea de tiempo muestra formas de onda.
+- Mover, recortar, dividir, duplicar y eliminar clips. Cerrar huecos en una pista, ajustar a bordes, ampliar la línea de tiempo y deshacer o rehacer cambios.
+- Combinar pistas de video y audio, silenciar u ocultar pistas y disolver clips consecutivos. La disolución desplaza los clips posteriores de esa pista.
+- Ajustar velocidad, volumen, fundidos, color, ajuste al lienzo y clave de color verde o azul. Animar escala y posición con fotogramas clave.
+- Crear títulos de texto con posición, tamaño, color y fondo. Crear y editar subtítulos, importar y exportar SRT.
+- Exportar MP4 con audio, títulos y subtítulos a 720p, 1080p o 4K, con 24, 30 o 60 fotogramas por segundo. Consultar el progreso y cancelar.
 - Guardar y abrir proyectos JSON con extensión `.bloodcut`.
 - Consultar y editar el proyecto compartido mediante MCP por stdio.
 
-La transcripción automática local queda para una fase posterior.
+La transcripción automática local queda para una fase posterior. Esta versión cubre un flujo de edición básico con identidad propia. Quedan fuera los efectos de belleza, las máscaras avanzadas, las curvas de velocidad, la estabilización y la biblioteca de plantillas de CapCut.
+
+## Flujo de edición
+
+Importa medios y añádelos a la línea de tiempo con el botón de cada elemento o arrastrándolos a una pista. Selecciona un clip para ajustar sus límites y efectos en el inspector. También puedes arrastrar sus bordes para recortarlo. Para una disolución, coloca dos clips consecutivos en la misma pista de video, selecciona el segundo y aplica la transición. Mantén Alt al soltar un clip para omitir el ajuste a bordes. Las imágenes se añaden con cinco segundos de duración inicial y se pueden recortar o extender.
+
+Los atajos principales son Espacio para reproducir, S para dividir, Supr para eliminar, Ctrl+D para duplicar y Ctrl+Z / Ctrl+Mayús+Z para deshacer o rehacer. El visor y la exportación usan filtros equivalentes, aunque la clave de color y el texto pueden presentar pequeñas diferencias de renderizado.
 
 ## Requisitos
 

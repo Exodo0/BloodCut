@@ -19,20 +19,29 @@
     <button id="open-project">Abrir</button>
     <button id="save-project">Guardar</button>
     <button id="undo" class="button">↶ Deshacer</button>
+    <button id="redo" class="button">↷ Rehacer</button>
     <button id="export" class="button primary">Exportar MP4</button>
   </header>
   <section class="workspace">
     <aside class="media-panel">
       <h2 class="panel-title">Biblioteca</h2>
-      <input id="files" type="file" accept="video/*,audio/*" multiple hidden>
+      <input id="files" type="file" accept="video/*,audio/*,image/png,image/jpeg,image/webp" multiple hidden>
       <button id="import" class="button primary">＋ Importar medios</button>
       <div id="media-list" class="media-list"></div>
     </aside>
     <section class="viewer-panel">
       <h2 class="panel-title">Visor</h2>
+      <label class="canvas-control">Formato del lienzo
+        <select id="canvas-select">
+          <option value="vertical">Vertical · 9:16</option>
+          <option value="landscape">Horizontal · 16:9</option>
+          <option value="square">Cuadrado · 1:1</option>
+        </select>
+      </label>
       <div class="preview-stage">
         <div class="preview-frame" style="position:relative">
-          <video id="preview" playsinline preload="metadata" hidden></video>
+          <div id="preview-layers" aria-hidden="true"></div>
+          <div id="preview-titles" aria-hidden="true"></div>
           <div id="preview-empty" class="muted">Importa un video para comenzar</div>
           <div id="preview-caption" hidden style="position:absolute;bottom:8%;left:5%;right:5%;text-align:center;font-size:clamp(16px,2vw,32px);font-weight:800;color:white;text-shadow:0 2px 5px black;pointer-events:none"></div>
         </div>
@@ -59,7 +68,49 @@
         <label>Posición X<input id="key-x" type="number" step=".01" value="0" required></label>
         <label>Posición Y<input id="key-y" type="number" step=".01" value="0" required></label>
         <button type="submit">Guardar fotograma</button>
+        <button type="button" id="key-playhead">Usar cursor</button>
+        <div id="keyframe-list"></div>
       </form>
+      <form id="effects-form" class="inspector-fields" hidden style="margin-top:16px">
+        <h3 class="panel-title">Velocidad y efectos</h3>
+        <label>Velocidad (%)<input id="speed-pct" type="number" min="25" max="400" step="1" required></label>
+        <label>Volumen (%)<input id="volume-pct" type="number" min="0" max="200" step="1" required></label>
+        <label class="check-label"><input id="clip-muted" type="checkbox"> Silenciar clip</label>
+        <label>Color<select id="clip-look">
+          <option value="normal">Original</option><option value="mono">Blanco y negro</option>
+          <option value="vivid">Vívido</option><option value="bright">Luminoso</option><option value="soft">Suave</option>
+        </select></label>
+        <label>Ajuste al lienzo<select id="clip-fit"><option value="contain">Mostrar completo</option><option value="cover">Rellenar y recortar</option></select></label>
+        <label>Fundido de entrada (s)<input id="fade-in" type="number" min="0" step=".001" required></label>
+        <label>Fundido de salida (s)<input id="fade-out" type="number" min="0" step=".001" required></label>
+        <label>Fundido adicional de audio (s)<input id="audio-tail" type="number" min="0" step=".001" required></label>
+        <label>Clave de color<select id="key-color"><option value="none">Desactivada</option><option value="green">Verde</option><option value="blue">Azul</option></select></label>
+        <label>Similitud (%)<input id="key-similarity" type="number" min="1" max="100" value="20" required></label>
+        <label>Mezcla (%)<input id="key-blend" type="number" min="0" max="100" value="10" required></label>
+        <button type="submit">Aplicar efectos</button>
+      </form>
+      <form id="transition-form" class="inspector-fields" hidden style="margin-top:16px">
+        <h3 class="panel-title">Transición</h3>
+        <label>Disolución (s)<input id="transition-ms" type="number" min=".1" step=".1" value=".5" required></label>
+        <button type="submit">Disolver desde el clip anterior</button>
+      </form>
+      <hr style="border:0;border-top:1px solid #313239;margin:18px 0">
+      <details id="title-details">
+        <summary>Títulos de texto</summary>
+        <form id="title-form" class="inspector-fields">
+          <label>Texto<textarea id="title-text" rows="2" maxlength="500" required></textarea></label>
+          <label>Inicio (s)<input id="title-start" type="number" min="0" step=".001" value="0" required></label>
+          <label>Fin (s)<input id="title-end" type="number" min="0" step=".001" value="3" required></label>
+          <label>Tamaño<input id="title-size" type="number" min="24" max="160" value="80" required></label>
+          <label>Posición X (0–1)<input id="title-x" type="number" min="0" max="1" step=".01" value=".5" required></label>
+          <label>Posición Y (0–1)<input id="title-y" type="number" min="0" max="1" step=".01" value=".5" required></label>
+          <label>Color<select id="title-color"><option value="white">Blanco</option><option value="yellow">Amarillo</option><option value="coral">Coral</option><option value="black">Negro</option></select></label>
+          <label class="check-label"><input id="title-box" type="checkbox"> Fondo oscuro</label>
+          <button id="title-submit" type="submit">Añadir título</button>
+          <button id="title-reset" type="button" hidden>Cancelar edición</button>
+        </form>
+        <div id="title-list"></div>
+      </details>
       <hr style="border:0;border-top:1px solid #313239;margin:18px 0">
       <h2 class="panel-title">Subtítulos</h2>
       <form id="caption-form" class="inspector-fields">
@@ -81,16 +132,34 @@
       <h2 class="panel-title">Línea de tiempo</h2>
       <button id="split">Dividir</button>
       <button id="delete">Eliminar</button>
+      <button id="duplicate">Duplicar</button>
+      <button id="ripple-delete" title="Eliminar y cerrar el espacio en esta pista">Cerrar hueco</button>
       <button id="add-video-track">＋ Vídeo</button>
       <button id="add-audio-track">＋ Audio</button>
       <span class="muted">Selecciona un clip o arrástralo en su pista</span>
+      <label class="check-label"><input id="snap" type="checkbox" checked> Ajustar</label>
+      <label class="zoom-control">Zoom <input id="timeline-zoom" type="range" min="1" max="8" step="1" value="1"></label>
       <button id="cancel" hidden>Cancelar exportación</button>
     </div>
-    <div id="ruler" class="timeline-ruler" aria-label="Regla de tiempo"></div>
-    <div id="tracks"></div>
-    <div id="caption-track"></div>
+    <div class="timeline-scroll">
+      <div id="timeline-content">
+        <div id="ruler" class="timeline-ruler" aria-label="Regla de tiempo"></div>
+        <div id="tracks"></div>
+        <div id="title-track"></div>
+        <div id="caption-track"></div>
+      </div>
+    </div>
   </section>
   <footer class="statusbar"><span id="status" role="status" aria-live="polite">Iniciando BloodCut…</span></footer>
 </main>
+<dialog id="export-dialog">
+  <form id="export-form" class="inspector-fields">
+    <h2 class="panel-title">Exportar video</h2>
+    <label>Resolución<select id="export-resolution"><option value="720">720p</option><option value="1080" selected>1080p</option><option value="2160">4K</option></select></label>
+    <label>Fotogramas por segundo<select id="export-fps"><option value="24">24</option><option value="30" selected>30</option><option value="60">60</option></select></label>
+    <label>Calidad<select id="export-quality"><option value="small">Archivo pequeño</option><option value="balanced" selected>Equilibrada</option><option value="high">Alta</option></select></label>
+    <div class="dialog-actions"><button type="button" id="export-close">Cancelar</button><button class="primary" type="submit">Iniciar exportación</button></div>
+  </form>
+</dialog>
 </body>
 </html>

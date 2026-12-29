@@ -1,8 +1,12 @@
 param(
-    [string]$InstallRoot = (Join-Path $env:LOCALAPPDATA 'Programs\BloodCut-0.1.0'),
+    [string]$InstallRoot,
     [switch]$NoShortcut
 )
 $ErrorActionPreference = 'Stop'
+if (!$InstallRoot) {
+    $version = (Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'package.json') | ConvertFrom-Json).version
+    $InstallRoot = Join-Path $env:LOCALAPPDATA "Programs\BloodCut-$version"
+}
 foreach ($tool in @('node','ffmpeg','ffprobe')) {
     if (!(Get-Command $tool -ErrorAction SilentlyContinue)) { throw "Instala $tool y añádelo a PATH antes de continuar." }
 }

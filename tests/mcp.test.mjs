@@ -34,16 +34,23 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     assert.equal(init.result.serverInfo.name,'BloodCut');
     mcp.stdin.write(JSON.stringify({jsonrpc:'2.0',method:'notifications/initialized'})+'\n');
     const list=await rpc('tools/list');assert.ok(list.result.tools.some(t=>t.name==='clip_split'));
+    for(const name of ['clip_settings','transition_dissolve','title_add','canvas_set','export_start'])assert.ok(list.result.tools.some(t=>t.name===name));
     assert.equal(list.result.tools.find(t=>t.name==='project_inspect').annotations.readOnlyHint,true);
     assert.equal(list.result.tools.find(t=>t.name==='clip_delete').annotations.destructiveHint,true);
     const added=await rpc('tools/call',{name:'caption_add',arguments:{startMs:0,endMs:1000,text:'Hola MCP'}});
     assert.ok(!added.result.isError,JSON.stringify(added));
     const state=await (await fetch('http://127.0.0.1:'+p+'/api/state',{headers:{'x-bloodcut-token':token}})).json();
     assert.equal(state.captions[0].text,'Hola MCP');
+    const canvas=await rpc('tools/call',{name:'canvas_set',arguments:{canvas:'square'}});
+    assert.ok(!canvas.result.isError);
+    const title=await rpc('tools/call',{name:'title_add',arguments:{text:'Título MCP',startMs:0,endMs:1000,size:80,x:.5,y:.5,color:'coral',box:true}});
+    assert.ok(!title.result.isError);
     const invalid=await rpc('tools/call',{name:'clip_split',arguments:{clipId:'x',atMs:-1}});
     assert.equal(invalid.result.isError,true);
     const inspect=await rpc('tools/call',{name:'project_inspect',arguments:{}});
-    assert.equal(JSON.parse(inspect.result.content[0].text).revision,state.revision);
+    const inspected=JSON.parse(inspect.result.content[0].text);
+    assert.equal(inspected.canvas,'square');assert.equal(inspected.titles[0].text,'Título MCP');
+    assert.ok(inspected.revision>state.revision);
   } finally {
     reader?.close();mcp?.kill();server.kill();
     await new Promise(r=>server.exitCode!==null?r():server.once('close',r));

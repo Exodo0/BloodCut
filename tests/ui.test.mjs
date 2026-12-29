@@ -31,6 +31,7 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:30000,skip:!
     await send('Page.navigate',{url:'http://127.0.0.1:'+p});
     await waitFor(()=>evaluate("document.getElementById('status')?.textContent === 'BloodCut listo'"));
     assert.equal(await evaluate("document.title.includes('BloodCut')"),true);
+    assert.equal(await evaluate("document.querySelector('.preview-frame').getBoundingClientRect().width > 30"),true);
     await evaluate("document.getElementById('caption-text').value='Hola UI'; document.getElementById('caption-form').requestSubmit(); true");
     await waitFor(()=>evaluate("document.getElementById('captions')?.textContent.includes('Hola UI')"));
     assert.equal(await evaluate("document.querySelectorAll('.track').length >= 2"),true);
@@ -48,6 +49,21 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:30000,skip:!
       await waitFor(()=>evaluate("document.querySelectorAll('#tracks .clip').length === 2"));
       await evaluate("document.getElementById('undo').click(); true");
       await waitFor(()=>evaluate("document.querySelectorAll('#tracks .clip').length === 1"));
+      await evaluate("document.querySelector('#tracks .clip').click();document.getElementById('speed-pct').value='200';document.getElementById('clip-look').value='mono';document.getElementById('effects-form').requestSubmit();true");
+      await waitFor(()=>evaluate("document.getElementById('speed-pct').value === '200' && document.querySelector('#tracks .clip').title.includes('200')"));
+      const edge=await evaluate("(()=>{const r=document.querySelector('#tracks .trim-right').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()");
+      await send('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',clickCount:1,...edge});
+      await send('Input.dispatchMouseEvent',{type:'mouseMoved',button:'left',buttons:1,x:edge.x-20,y:edge.y});
+      await send('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',clickCount:1,x:edge.x-20,y:edge.y});
+      await waitFor(()=>evaluate("Number(document.getElementById('out-ms').value) < 2"));
+      await evaluate("document.getElementById('key-playhead').click();document.getElementById('transform-form').requestSubmit();true");
+      await waitFor(()=>evaluate("document.querySelector('#keyframe-list .media-item') !== null"));
+      await evaluate("document.querySelector('#keyframe-list button[title=\"Eliminar fotograma\"]').click();true");
+      await waitFor(()=>evaluate("document.querySelector('#keyframe-list .media-item') === null"));
+      await evaluate("document.getElementById('canvas-select').value='square';document.getElementById('canvas-select').dispatchEvent(new Event('change'));true");
+      await waitFor(()=>evaluate("document.querySelector('.preview-frame').style.aspectRatio === '1080 / 1080'"));
+      await evaluate("document.getElementById('title-text').value='Título UI';document.getElementById('title-form').requestSubmit();true");
+      await waitFor(()=>evaluate("document.getElementById('title-list').textContent.includes('Título UI')"));
     }
   }finally{
     ws?.close();browser?.kill();server.kill();

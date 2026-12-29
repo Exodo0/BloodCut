@@ -1,0 +1,26 @@
+// Preview the same chroma distance used by the export filter.
+export function drawKeyed(canvas,source,color,similarity,blend,fit='contain') {
+  const width=source.videoWidth||source.naturalWidth,height=source.videoHeight||source.naturalHeight;
+  const box=canvas.parentElement;
+  if(!width||!height||!box?.clientWidth||!box.clientHeight)return;
+  const factor=Math.min(1,640/Math.max(box.clientWidth,box.clientHeight));
+  const w=Math.max(1,Math.round(box.clientWidth*factor)),h=Math.max(1,Math.round(box.clientHeight*factor));
+  if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
+  const ctx=canvas.getContext('2d',{willReadFrequently:true});
+  const scale=(fit==='cover'?Math.max:Math.min)(w/width,h/height),dw=width*scale,dh=height*scale;
+  try {
+    ctx.clearRect(0,0,w,h);ctx.drawImage(source,(w-dw)/2,(h-dh)/2,dw,dh);
+    const image=ctx.getImageData(0,0,w,h),p=image.data;
+    const uKey=color==='green'?-0.331264*255:0.5*255;
+    const vKey=color==='green'?-0.418688*255:-0.081312*255;
+    for(let i=0;i<p.length;i+=4) {
+      if(!p[i+3])continue;
+      const r=p[i],g=p[i+1],b=p[i+2];
+      const u=-0.168736*r-0.331264*g+0.5*b,v=0.5*r-0.418688*g-0.081312*b;
+      const distance=Math.hypot(u-uKey,v-vKey)/(255*Math.SQRT2);
+      const alpha=blend?Math.max(0,Math.min(1,(distance-similarity/100)/(blend/100))):Number(distance>similarity/100);
+      p[i+3]=Math.round(p[i+3]*alpha);
+    }
+    ctx.putImageData(image,0,0);
+  } catch {}
+}
