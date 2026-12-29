@@ -25,6 +25,7 @@
     <button id="track-mixer-open" type="button" title="Mezclar audio de las pistas">Mezclador</button>
     <button id="track-order-open" type="button" title="Cambiar el orden de las capas">Orden de pistas</button>
     <button id="export" class="button primary">Exportar</button>
+    <button id="export-queue-open" type="button">Cola</button>
   </header>
   <section class="workspace">
     <aside class="media-panel">
@@ -579,8 +580,16 @@
     <label id="export-loop-row" class="check-label" hidden><input id="export-loop" type="checkbox" checked> Repetir GIF en bucle</label>
     <label id="export-frame-row" hidden>Tiempo del fotograma (s)<input id="export-frame-time" type="number" min="0" step=".001" value="0" required disabled></label>
     <label>Calidad<select id="export-quality"><option value="small">Archivo pequeño</option><option value="balanced" selected>Equilibrada</option><option value="high">Alta</option></select></label>
-    <div class="dialog-actions"><button type="button" id="export-close">Cancelar</button><button class="primary" type="submit">Iniciar exportación</button></div>
+    <label>Nombre para la cola<input id="export-queue-name" maxlength="80" value="BloodCut"></label>
+    <div class="dialog-actions"><button type="button" id="export-close">Cancelar</button><button type="button" id="export-enqueue">Añadir a cola</button><button class="primary" type="submit">Iniciar exportación</button></div>
   </form>
+</dialog>
+<dialog id="export-queue-dialog" aria-labelledby="export-queue-heading">
+  <h2 id="export-queue-heading" class="panel-title">Cola de exportación</h2>
+  <p class="muted">Cada salida conserva el montaje al añadirla. Pausar detiene el inicio de nuevas salidas.</p>
+  <div id="export-queue-items" class="export-queue-items"></div>
+  <p id="export-queue-status" class="muted" role="status"></p>
+  <div class="dialog-actions"><button id="export-queue-toggle" type="button" class="primary">Iniciar cola</button><button id="export-queue-close" type="button">Cerrar</button></div>
 </dialog>
 <dialog id="subject-dialog" aria-labelledby="subject-heading">
   <h2 id="subject-heading" class="panel-title">Seguimiento de sujeto</h2>

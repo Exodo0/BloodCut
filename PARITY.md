@@ -2,12 +2,13 @@
 
 BloodCut busca cubrir la edición cotidiana de video corto con una interfaz y gráficos propios. La versión 0.57 no ofrece paridad completa con CapCut. La revisión toma como referencia las funciones descritas en las guías oficiales de [CapCut para PC](https://www.capcut.com/resource/how-to-use-capcut-on-pc) y del [editor de escritorio](https://www.capcut.com/tools/desktop-video-editor). Las funciones de CapCut pueden variar por plataforma y región.
 
-## Disponible en 0.57
+## Disponible en 0.58
 
 | Área | Alcance |
 | --- | --- |
 | Biblioteca | Carpetas anidadas, nombres editables, etiquetas, favoritos, búsqueda, filtros, orden y edición de varios medios. Retirada reversible de medios sin uso con protección de referencias de efectos. La organización se conserva en los paquetes portátiles y se puede gestionar por MCP. Comprobación de huellas y reenlace de medios desconectados con conservación de cortes. Los medios antiguos sin huella requieren confirmación y coincidencia técnica. |
 | Recuperación | Versiones automáticas locales con verificación de integridad, puntos protegidos, restauración reversible y recuperación al iniciar desde un archivo principal dañado. Gestión desde la interfaz y MCP. El historial referencia los medios de la biblioteca. |
+| Lotes | Cola local persistente de hasta 12 salidas con instantáneas independientes del montaje. Procesamiento secuencial, pausa de nuevas salidas, cancelación, reintento y descarga desde la interfaz y MCP. Las salidas interrumpidas requieren revisión al reiniciar. |
 | Montaje | Pistas de video y audio, selección y movimiento de grupos, clips vinculados con edición sincronizada, bloqueo de pistas, recorte, división, duplicación, portapapeles de clips con destino por pista y tiempo, copia y pegado de atributos por categoría, cierre manual o automático de huecos por pista, marcadores, historial y ajuste a bordes. Levantar y extraer rangos globales de clips, textos y ajustes. Pistas magnéticas con guía de inserción, desplazamiento y recorte de clips. Visor de origen con transporte, navegación por fotogramas, rangos guardados, reproducción en bucle y destino de audio vinculado. Inserción, sobrescritura y deslizamiento de contenido. Atajos configurables. |
 | Vista del montaje | Tiras de fotogramas del origen con carga progresiva y caché local. Muestreo según el recorte y la curva de velocidad. Las formas de onda siguen la misma curva. |
 | Navegación | Zoom progresivo hasta el detalle de fotogramas, regla adaptable al tramo visible, salto por tiempo, seguimiento del cabezal y controles para ajustar todo el montaje. Miniaturas limitadas al área visible en clips largos. |

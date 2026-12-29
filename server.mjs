@@ -55,6 +55,7 @@ import {titleTimingRange,validMotionRange,captionOffsets} from './public/text-ti
 import {timelineExtent,validWorkRange,fitWorkRange} from './public/timeline-range.js';
 import {createFilmFrameCache} from './film-frame.mjs';
 import {createProjectRecovery,validProjectId,readableProject} from './project-recovery.mjs';
+import {createExportQueue} from './export-queue.mjs';
 import {videoRates,gifRates,frameRateExpression,validEncoding,availableVideoEncoders,videoEncoderArgs} from './public/export-settings.js';
 const exec = promisify(execFile);
 let encoderCache;
@@ -1667,17 +1668,26 @@ function rampAudio(filters,n,clip) {
   filters.push(Array.from({length:parts},(_,i)=>'['+base+'part'+i+']').join('')+'concat=n='+parts+':v=0:a=1['+base+'out]');
   return '['+base+'out]';
 }
-async function exportVideo(options={}) {
-  if(!project.clips.length) throw Error('No hay clips para exportar');
+async function validateExport(options={},source=project) {
+  if(!options||typeof options!=='object'||Array.isArray(options))throw Error('Ajustes de exportación inválidos');
+  if(!source.clips.length) throw Error('No hay clips para exportar');
   const {resolution=1080,fps=30,quality='balanced',format='mp4',range,frameMs=0,gifLoop=true,codec='h264',videoKbps=0,audioKbps=0}=options;
   if(![480,720,1080,2160,'canvas'].includes(resolution)||!(format==='gif'?gifRates:videoRates).includes(fps)||
     !['small','balanced','high'].includes(quality)||!['mp4','mov','wav','mp3','gif','png'].includes(format)||typeof gifLoop!=='boolean'||
     !validEncoding({format,codec,videoKbps,audioKbps}))throw Error('Ajustes de exportación inválidos');
   const rate=frameRateExpression(fps),encoder=['mp4','mov'].includes(format)?(await exportEncoders())[codec]:null;
   if(['mp4','mov'].includes(format)&&!encoder)throw Error('El codificador '+codec+' no está disponible en FFmpeg');
+  if(format==='png'&&(range!=null||!Number.isSafeInteger(frameMs)||frameMs<0||frameMs>=timelineExtent(source)))throw Error('Fotograma fuera del proyecto');
+  if(range!=null&&!validWorkRange(range==='work'?source.workRange:range,timelineExtent(source)))throw Error('Rango de exportación inválido');
+  return {rate,encoder};
+}
+async function exportVideo(options={},source=project) {
+  const snapshot=structuredClone(source);
+  const {rate,encoder}=await validateExport(options,snapshot);
+  const {resolution=1080,fps=30,quality='balanced',format='mp4',range,frameMs=0,gifLoop=true,codec='h264',videoKbps=0,audioKbps=0}=options;
   const audioOnly=['wav','mp3'].includes(format);
   const videoOnly=['gif','png'].includes(format);
-  const snapshot=structuredClone(project), id=randomUUID(), dir=path.join(data,'exports');await fsp.mkdir(dir,{recursive:true});
+  const id=randomUUID(), dir=path.join(data,'exports');await fsp.mkdir(dir,{recursive:true});
   if(format==='png'&&(range!=null||!Number.isSafeInteger(frameMs)||frameMs<0||frameMs>=timelineExtent(snapshot)))throw Error('Fotograma fuera del proyecto');
   const exportRange=range==='work'?snapshot.workRange:range;
   if((range!=null&&!validWorkRange(exportRange,timelineExtent(snapshot))))throw Error('Rango de exportación inválido');
@@ -2003,6 +2013,26 @@ async function exportVideo(options={}) {
 }
 function publicJob(j){return j&&{id:j.id,kind:j.kind||'export',format:j.format,status:j.status,progress:j.progress,error:j.error,clipId:j.clipId,quality:j.quality,mediaId:j.mediaId,profile:j.profile,result:j.result,
   download:j.status==='complete'&&!j.kind?'/api/export/'+j.id:null};}
+function cancelJob(id) {
+  const j=jobs.get(id);if(!j)return null;
+  if(!j.committing&&['running','queued'].includes(j.status)){
+    j.status='cancelled';j.child?.kill();for(const child of j.children||[])child.kill();
+    if(j.cancel)j.cancel();else j.worker?.terminate();
+  }
+  return j;
+}
+const exportQueue=await createExportQueue({
+  directory:path.join(data,'export-queue'),
+  start:(options,source)=>exportVideo(options,source),
+  status:id=>publicJob(jobs.get(id)),
+  cancel:cancelJob,
+  validate:validateExport,
+  restore:async(id,format)=>{
+    const output=path.join(data,'exports',id+'.'+format);
+    if(!fs.existsSync(output))return false;
+    jobs.set(id,{id,format,output,status:'complete',progress:1});return true;
+  }
+});
 const server=http.createServer(async(req,res)=>{
   try {
     const host=req.headers.host||''; if(!['127.0.0.1:'+port,'localhost:'+port].includes(host)) return json(res,403,{error:'Host inválido'});
@@ -2079,6 +2109,15 @@ const server=http.createServer(async(req,res)=>{
       return json(res,200,await waveform(m));
     }
     if(p==='/api/encoders'&&req.method==='GET') return json(res,200,await exportEncoders());
+    if(p==='/api/export-queue'&&req.method==='GET')return json(res,200,exportQueue.list());
+    if(p==='/api/export-queue'&&req.method==='POST'){
+      const b=await body(req);return json(res,200,await exportQueue.add({name:b.name,options:b.options,project}));
+    }
+    if(p==='/api/export-queue/action'&&req.method==='POST'){
+      const b=await body(req);
+      if(!['pause','resume','cancel','retry','remove'].includes(b.action))throw Error('Acción de cola inválida');
+      return json(res,200,await exportQueue.action(b.action,b.id));
+    }
     if(p==='/api/export'&&req.method==='POST') return json(res,200,await exportVideo(await body(req)));
     if(p==='/api/stabilize'&&req.method==='POST') {const b=await body(req);return json(res,200,await stabilize(b.clipId,b.strength));}
     if(p==='/api/remove-background'&&req.method==='POST') {const b=await body(req);return json(res,200,await removeBackground(b.clipId));}
@@ -2088,7 +2127,7 @@ const server=http.createServer(async(req,res)=>{
     if(p==='/api/reframe'&&req.method==='POST') {const b=await body(req);return json(res,200,await autoReframe(b.clipId));}
     if(p==='/api/track-subject'&&req.method==='POST') {const b=await body(req);return json(res,200,await trackReframe(b.clipId,b.anchors,b.mode));}
     if(p.startsWith('/api/jobs/')&&req.method==='GET') {const j=jobs.get(p.split('/').pop());return json(res,j?200:404,publicJob(j)||{});}
-    if(p.startsWith('/api/cancel/')&&req.method==='POST') {const j=jobs.get(p.split('/').pop());if(!j)return json(res,404,{});if(!j.committing&&['running','queued'].includes(j.status)){j.status='cancelled';j.child?.kill();for(const child of j.children||[])child.kill();if(j.cancel)j.cancel();else j.worker?.terminate();}return json(res,200,publicJob(j));}
+    if(p.startsWith('/api/cancel/')&&req.method==='POST') {const j=cancelJob(p.split('/').pop());return json(res,j?200:404,publicJob(j)||{});}
     if(p.startsWith('/api/export/')&&req.method==='GET') {const j=jobs.get(p.split('/').pop());if(j?.status!=='complete')return json(res,404,{});return serveFile(req,res,j.output);}
     const base=p.startsWith('/assets/')?path.join(root,'assets'):path.join(root,'public');const rel=p.startsWith('/assets/')?p.slice(8):p==='/'?'index.html':p.slice(1);
     const f=path.resolve(base,decodeURIComponent(rel));if(!f.startsWith(base+path.sep)||!fs.existsSync(f)||!fs.statSync(f).isFile())return json(res,404,{error:'No encontrado'});return serveFile(req,res,f);
@@ -2096,6 +2135,7 @@ const server=http.createServer(async(req,res)=>{
 });
 server.listen(port,'127.0.0.1',()=>{
   fs.writeFileSync(path.join(data,'server.pid'),String(process.pid));
+  exportQueue.start();
   console.error('BloodCut http://127.0.0.1:'+port);
 });
-for(const signal of ['SIGINT','SIGTERM']) process.on(signal,()=>{server.close();for(const j of jobs.values())if(j.status==='running')j.child?.kill();process.exit(0);});
+for(const signal of ['SIGINT','SIGTERM']) process.on(signal,()=>{exportQueue.close();server.close();for(const j of jobs.values())if(j.status==='running')j.child?.kill();process.exit(0);});

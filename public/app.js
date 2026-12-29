@@ -14,6 +14,7 @@ import {titleMotion} from './title-motion.js';
 import {setupTitleMotionEditor} from './title-motion-editor.js';
 import {gifRates,estimatedMegabytes} from './export-settings.js';
 import {setupExportPresets} from './export-presets-editor.js';
+import {setupExportQueue} from './export-queue-editor.js';
 import {setupProjectRecovery} from './project-recovery-editor.js';
 import {typographyCss,titlePalette,titleCssColor,defaultTypography} from './typography.js';
 import {setupTypographyFields} from './typography-editor.js';
@@ -1587,6 +1588,7 @@ $('opacity-key-form').onsubmit=async e=>{
 };
 $('opacity-key-clear').onclick=()=>selected&&command('setClipSettings',{clipId:selected,settings:{opacityKeyframes:[]}});
 let exportEncoders=null,exportPresetEditor=null;
+const exportQueueEditor=setupExportQueue({api,fail});
 $('export').onclick = () => {
   const option=$('export-range').querySelector('[value="work"]');option.disabled=!project.workRange;
   $('export-range').value=project.workRange?'work':'full';
@@ -1642,17 +1644,27 @@ $('export-format').onchange=()=>{
   if($('export-format').value==='gif')$('export-fps').value='15';
   updateExportControls();
 };
-$('export-form').onsubmit = async e => {
-  e.preventDefault();$('export-dialog').close();
-  try {
-    job=await api('/api/export',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+function exportOptions() {
+  return {
       resolution:$('export-resolution').value==='canvas'?'canvas':+$('export-resolution').value,fps:+$('export-fps').value,quality:$('export-quality').value,format:$('export-format').value,
       ...(['mp4','mov'].includes($('export-format').value)?{codec:$('export-codec').value,videoKbps:+$('export-video-rate').value}:{}),
       ...(['mp4','mov','mp3'].includes($('export-format').value)?{audioKbps:+$('export-audio-rate').value}:{}),
       ...($('export-format').value==='png'?{frameMs:Math.round(+$('export-frame-time').value*1000)}:
         $('export-range').value==='work'?{range:'work'}:{}),
       ...($('export-format').value==='gif'?{gifLoop:$('export-loop').checked}:{})
-    })}); $('cancel').hidden=false; render(); status('Exportando…');
+  };
+}
+$('export-enqueue').onclick=async()=>{
+  const form=$('export-form');if(!form.reportValidity())return;
+  try {
+    await exportQueueEditor.add($('export-queue-name').value,exportOptions());
+    $('export-dialog').close();exportQueueEditor.open();status('Salida añadida a la cola');
+  }catch(e){fail(e);}
+};
+$('export-form').onsubmit = async e => {
+  e.preventDefault();$('export-dialog').close();
+  try {
+    job=await api('/api/export',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(exportOptions())}); $('cancel').hidden=false; render(); status('Exportando…');
     clearInterval(poll);
     poll=setInterval(async () => {
       try {

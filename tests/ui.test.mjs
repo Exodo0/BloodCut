@@ -174,6 +174,13 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:120000,skip:
       await waitFor(()=>evaluate("document.querySelectorAll('#tracks .clip').length === 0"));
       await evaluate("document.querySelector('#media-list .media-item button').click(); true");
       await waitFor(()=>evaluate("document.querySelectorAll('#tracks .clip').length === 1"));
+      await evaluate("document.getElementById('export').click();document.getElementById('export-queue-name').value='Salida de prueba';document.getElementById('export-enqueue').click();true");
+      await waitFor(()=>evaluate("document.getElementById('export-queue-dialog').open && document.querySelector('#export-queue-items').textContent.includes('Salida de prueba')"));
+      await evaluate("document.querySelector('#export-queue-items button').click();true");
+      await waitFor(()=>evaluate("document.querySelector('#export-queue-items').textContent.includes('Cancelada')"));
+      await evaluate("document.querySelectorAll('#export-queue-items button')[1].click();true");
+      await waitFor(()=>evaluate("document.querySelector('#export-queue-items').textContent.includes('vacía')"));
+      await evaluate("document.getElementById('export-queue-close').click();true");
       await evaluate("document.getElementById('scene-open').click();document.getElementById('scene-analyze').click();true");
       await waitFor(()=>evaluate("document.getElementById('scene-status').textContent.includes('0 cortes detectados')"));
       await evaluate("document.getElementById('scene-cancel').click();true");

@@ -1,6 +1,6 @@
 # BloodCut
 
-Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.57 incorpora historial local y recuperación de proyectos.
+Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.58 incorpora exportación por lotes con una cola local.
 
 ## Funciones
 
@@ -84,6 +84,8 @@ La transcripción automática local queda para una fase posterior. El reencuadre
 **Animación del clip.** Selecciona un clip de video y abre **Animación del clip** en el inspector. Configura entrada y salida con fundido, desplazamiento o zoom, duración y curva independientes. La animación se conserva al dividir y recortar dentro del intervalo original. Cambiar la velocidad reinicia su intervalo. El fondo adicional del lienzo permanece fijo. Codex puede usar `clip_settings` con `clipMotion`, por ejemplo `{"enter":{"type":"left","durationMs":500,"easing":"easeInOut"},"exit":{"type":"fade","durationMs":400,"easing":"linear"}}`.
 
 **Editar un rango.** Guarda una entrada y salida en **Rango de trabajo** y pulsa **Editar rango guardado**. Levantar retira clips, textos y ajustes del tramo y deja el hueco. Extraer desplaza el material posterior en todas las pistas y retira los marcadores del tramo. Los vínculos se conservan y la operación admite deshacer. Desbloquea las pistas afectadas y desvincula los gráficos con seguimiento afectados. Los límites no pueden atravesar fundidos. MCP ofrece `timeline_range_remove`.
+
+**Exportar por lotes.** Abre **Exportar**, configura una salida y pulsa **Añadir a cola**. Repite el proceso para otras resoluciones, formatos o rangos. Cada salida conserva el montaje y sus ajustes en el momento de añadirla. Abre **Cola** para iniciar las salidas en orden, pausar las siguientes, cancelar, reintentar o descargar resultados. Al cerrar durante una exportación, esa salida queda interrumpida y la cola se pausa para revisión. Los archivos de origen deben seguir disponibles. Retirar una salida de la cola conserva su archivo exportado. MCP ofrece `export_queue_list`, `export_queue_add` y `export_queue_action`.
 
 ## Flujo de edición
 

@@ -36,6 +36,9 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     mcp.stdin.write(JSON.stringify({jsonrpc:'2.0',method:'notifications/initialized'})+'\n');
     const list=await rpc('tools/list');assert.ok(list.result.tools.some(t=>t.name==='clip_split'));
     for(const name of ['recovery_list','recovery_checkpoint','recovery_restore','recovery_delete'])assert.ok(list.result.tools.some(t=>t.name===name));
+    for(const name of ['export_queue_list','export_queue_add','export_queue_action'])assert.ok(list.result.tools.some(t=>t.name===name));
+    const queue=await rpc('tools/call',{name:'export_queue_list',arguments:{}});
+    assert.equal(JSON.parse(queue.result.content[0].text).paused,true);
     const encoderTool=list.result.tools.find(t=>t.name==='export_encoders');assert.ok(encoderTool);
     const encoders=await rpc('tools/call',{name:'export_encoders',arguments:{}});
     assert.equal(JSON.parse(encoders.result.content[0].text).h264,'libx264');
