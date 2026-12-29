@@ -8,9 +8,11 @@ export const shortcutActions=[
   ['undo','Deshacer','Mod+KeyZ'],['redo','Rehacer','Mod+Shift+KeyZ'],['redo-alt','Rehacer (alternativo)','Mod+KeyY'],
   ['deselect','Quitar selección','Escape'],['previous-frame','Fotograma anterior','ArrowLeft'],['next-frame','Fotograma siguiente','ArrowRight'],
   ['start','Ir al inicio','Home'],['end','Ir al final','End'],
+  ['timeline-zoom-in','Acercar línea de tiempo','Equal'],['timeline-zoom-out','Alejar línea de tiempo','Minus'],
+  ['timeline-fit','Ajustar línea de tiempo','Digit0'],
   ['save-project','Guardar proyecto','Mod+KeyS'],['open-project','Abrir proyecto','Mod+KeyO']
 ];
-const special=new Set(['Space','Delete','Backspace','Escape','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End','PageUp','PageDown']);
+const special=new Set(['Space','Delete','Backspace','Escape','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End','PageUp','PageDown','Equal','Minus']);
 const validCode=c=>special.has(c)||/^(Key[A-Z]|Digit[0-9]|F([1-9]|1[0-2]))$/.test(c);
 export function shortcutFromEvent(e) {
   if(!validCode(e.code)||e.isComposing)return null;
@@ -27,7 +29,7 @@ export function validShortcut(s) {
 }
 export function shortcutLabel(s) {
   if(!s)return 'Sin asignar';
-  const labels={Mod:'Ctrl',Shift:'Mayús',Space:'Espacio',Delete:'Supr',Backspace:'Retroceso',ArrowLeft:'←',ArrowRight:'→',ArrowUp:'↑',ArrowDown:'↓',Home:'Inicio',End:'Fin',PageUp:'Re Pág',PageDown:'Av Pág'};
+  const labels={Mod:'Ctrl',Shift:'Mayús',Space:'Espacio',Delete:'Supr',Backspace:'Retroceso',ArrowLeft:'←',ArrowRight:'→',ArrowUp:'↑',ArrowDown:'↓',Home:'Inicio',End:'Fin',PageUp:'Re Pág',PageDown:'Av Pág',Equal:'=',Minus:'−'};
   return s.split('+').map(p=>labels[p]||p.replace(/^(Key|Digit)/,'')).join(' + ');
 }
 export function loadShortcuts(raw) {

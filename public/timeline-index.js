@@ -30,6 +30,17 @@ export class IntervalIndex {
   activeInOrder(time) {
     return this.active(time).sort((a,b)=>this.order.get(a.id)-this.order.get(b.id));
   }
+  overlapping(start,end) {
+    if(end<=start)return [];
+    const out=[],limit=this.after(end);
+    const visit=(node,left,right)=>{
+      if(left>=limit||this.maxEnd[node]<=start)return;
+      if(right-left===1){const entry=this.entries[left];if(entry.start<end)out.push(entry.clip);return;}
+      const mid=(left+right)>>>1;visit(node*2,left,mid);visit(node*2+1,mid,right);
+    };
+    if(limit)visit(1,0,this.size);
+    return out;
+  }
   upcoming(time,lookahead) {
     const out=[];
     for(let i=this.after(time);i<this.entries.length&&this.entries[i].start<=time+lookahead;i++)out.push(this.entries[i].clip);

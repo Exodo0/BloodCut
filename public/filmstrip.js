@@ -1,20 +1,23 @@
 import {duration} from './editing.js';
 import {timeToSource} from './retiming.js';
+import {IntervalIndex} from './timeline-index.js';
 
 const steps=[100,250,500,1000,2000,5000,10000,30000,60000,300000,900000,3600000];
-export function filmstripTimes(clip,medium,count) {
+export function filmstripTimes(clip,medium,count,from=0,to=1) {
   const len=duration(clip),n=Math.max(1,Math.min(16,Math.round(count)||1));
   if(!Number.isFinite(len)||len<=0||!Number.isFinite(medium.durationMs)||medium.durationMs<=0)return [];
-  const span=clip.outMs-clip.inMs,step=steps.find(s=>s>=span/(n*3))||steps.at(-1);
+  from=Math.max(0,Math.min(1,from));to=Math.max(from,Math.min(1,to));
+  const span=timeToSource(clip,len*to)-timeToSource(clip,len*from),step=steps.find(s=>s>=span/(n*3))||steps.at(-1);
   return Array.from({length:n},(_,i)=>{
-    const source=clip.inMs+timeToSource(clip,len*(i+.5)/n);
+    const source=clip.inMs+timeToSource(clip,len*(from+(to-from)*(i+.5)/n));
     return Math.max(0,clip.inMs,Math.min(clip.outMs-1,Math.floor(medium.durationMs)-1,Math.round(source/step)*step));
   });
 }
 
 // Share decoded images across timeline redraws and limit simultaneous requests.
-export function createFilmstripRenderer() {
+export function createFilmstripRenderer(getViewport=()=>({left:0,right:window.innerWidth})) {
   const cache=new Map(),queue=[],inFlight=new Set();let active=0;
+  const entries=new Map();let visible=new Set(),index=null,dirty=true,scheduled=0;
   const drain=()=>{
     while(active<3&&queue.length) {
       const job=queue.shift();active++;inFlight.add(job.url);
@@ -40,18 +43,27 @@ export function createFilmstripRenderer() {
     }
     drain();return promise;
   };
-  const draw=async(canvas,clip,medium)=>{
+  const draw=async(canvas,viewport,rect)=>{
     if(!canvas.isConnected)return;
-    const rect=canvas.getBoundingClientRect(),width=Math.max(1,Math.round(rect.width)),height=Math.max(1,Math.round(rect.height));
+    const entry=entries.get(canvas);if(!entry)return;
+    const {clip,medium}=entry;
+    const left=Math.max(rect.left,viewport.left),right=Math.min(rect.right,viewport.right);
+    if(right<=left||rect.width<=0)return;
+    const width=Math.max(1,Math.min(4096,Math.round(right-left))),height=Math.max(1,Math.round(rect.height));
+    const from=Math.max(0,(left-rect.left)/rect.width),to=Math.min(1,(right-rect.left)/rect.width);
+    const signature=[Math.round(left-rect.left),width,height,from.toFixed(8),to.toFixed(8)].join(':');
+    if(entry.signature===signature)return;
+    entry.signature=signature;const generation=++entry.generation;
+    canvas.style.left=Math.max(0,left-rect.left)+'px';canvas.style.width=(right-left)+'px';
     const tiles=Math.max(1,Math.min(256,Math.ceil(width/(height*16/9))));
     const count=Math.min(16,tiles);
-    const times=filmstripTimes(clip,medium,count);
+    const times=filmstripTimes(clip,medium,count,from,to);
     const version=encodeURIComponent(medium.sha256||'');
     canvas.width=width;canvas.height=height;
     const ctx=canvas.getContext('2d');
     await Promise.all(times.map(async(at,index)=>{
       const img=await load('/api/film-frame/'+encodeURIComponent(medium.id)+'?at='+(medium.hasImage?0:at)+'&v='+version);
-      if(!img||!canvas.isConnected)return;
+      if(!img||!canvas.isConnected||entry.generation!==generation)return;
       for(let i=0;i<tiles;i++) {
         if(Math.floor(i*times.length/tiles)!==index)continue;
         const x=Math.round(i*width/tiles),right=Math.round((i+1)*width/tiles),w=right-x;
@@ -63,19 +75,32 @@ export function createFilmstripRenderer() {
       }
     }));
   };
-  const observer=typeof IntersectionObserver==='undefined'?null:new IntersectionObserver(entries=>{
-    for(const entry of entries)if(entry.isIntersecting) {
-      observer.unobserve(entry.target);
-      const {clip,medium}=entry.target.filmstripData;draw(entry.target,clip,medium);
-      delete entry.target.filmstripData;
+  const refresh=()=>{
+    const viewport=getViewport();
+    if(dirty) {
+      index=new IntervalIndex([...entries].map(([canvas,{clip}])=>({id:clip.id,canvas,startMs:clip.startMs,endMs:clip.startMs+duration(clip)})));
+      dirty=false;
     }
-  },{rootMargin:'100px'});
+    const start=viewport.startMs??0,end=viewport.endMs??Infinity,next=new Set();
+    for(const {canvas} of index.overlapping(start,end)) {
+      if(!canvas.isConnected)continue;
+      const rect=canvas.parentElement.getBoundingClientRect();
+      if(rect.right<=viewport.left||rect.left>=viewport.right||rect.bottom<=(viewport.top??0)||rect.top>=(viewport.bottom??Infinity))continue;
+      next.add(canvas);draw(canvas,viewport,rect);
+    }
+    for(const canvas of visible)if(!next.has(canvas)) {
+      const entry=entries.get(canvas);if(entry){entry.generation++;entry.signature='';}
+    }
+    visible=next;
+  };
   return {
-    reset(){observer?.disconnect();},
+    reset(){entries.clear();visible.clear();index=null;dirty=true;},
+    refresh,
     observe(canvas,clip,medium) {
-      if(observer){canvas.filmstripData={clip,medium};observer.observe(canvas);}
-      else requestAnimationFrame(()=>draw(canvas,clip,medium));
+      entries.set(canvas,{clip,medium,generation:0,signature:''});
+      dirty=true;
+      if(!scheduled)scheduled=requestAnimationFrame(()=>{scheduled=0;refresh();});
     },
-    clear(){observer?.disconnect();cache.clear();}
+    clear(){cache.clear();}
   };
 }

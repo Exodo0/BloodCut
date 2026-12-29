@@ -381,12 +381,26 @@
         <button id="add-adjustment">＋ Capa de ajuste</button>
       <span class="muted">Selecciona un clip o arrástralo en su pista</span>
       <label class="check-label"><input id="snap" type="checkbox" checked> Ajustar</label>
-      <label class="zoom-control">Zoom <input id="timeline-zoom" type="range" min="1" max="8" step="1" value="1"></label>
+      <div class="zoom-control">
+        <button id="timeline-zoom-out" type="button" title="Alejar línea de tiempo">−</button>
+        <label>Zoom <input id="timeline-zoom" type="range" min="0" max="140" step="1" value="0"></label>
+        <button id="timeline-zoom-in" type="button" title="Acercar línea de tiempo">＋</button>
+        <output id="timeline-zoom-value">1×</output>
+        <button id="timeline-fit" type="button">Ajustar todo</button>
+      </div>
+      <label class="check-label"><input id="timeline-follow" type="checkbox" checked> Seguir cabezal</label>
+      <form id="timeline-go" class="timeline-go">
+        <label>Ir a <input id="timeline-time" type="text" placeholder="mm:ss.000" aria-label="Tiempo de destino"></label>
+        <button type="submit">Ir</button>
+      </form>
       <button id="cancel" hidden>Cancelar exportación</button>
     </div>
     <div class="timeline-scroll">
       <div id="timeline-content">
-        <div id="ruler" class="timeline-ruler" aria-label="Regla de tiempo"></div>
+        <div class="timeline-ruler-row">
+          <div class="timeline-ruler-gutter">Tiempo</div>
+          <div id="ruler" class="timeline-ruler" aria-label="Regla de tiempo"></div>
+        </div>
         <div id="tracks"></div>
         <div id="title-track"></div>
         <div id="caption-track"></div>

@@ -41,11 +41,19 @@ export function createFilmFrameCache(directory) {
         tmp=path.join(directory,key+'-'+randomUUID()+'.jpg');
         const render=async ms=>exec(process.env.FFMPEG||'ffmpeg',[
           '-v','error',...(m.hasImage?[]:['-ss',String(ms/1000)]),'-threads','1','-i',m.path,
-          '-frames:v','1','-vf','scale=160:90:force_original_aspect_ratio=decrease,pad=160:90:(ow-iw)/2:(oh-ih)/2,setsar=1',
+          '-frames:v','1','-vf','scale=160:90:force_original_aspect_ratio=decrease,pad=160:90:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuvj420p',
           '-threads','1','-q:v','4','-y',tmp
         ],{windowsHide:true,timeout:30000});
-        await render(at);
-        if(!await exists(tmp)&&at>0)await render(0);
+        const frameMs=Number.isFinite(m.fps)&&m.fps>0?Math.ceil(1000/m.fps):1000;
+        const lastEstimate=Math.max(0,m.durationMs-frameMs);
+        const seeks=[...new Set([Math.min(at,lastEstimate),Math.max(0,at-frameMs),0])];
+        let failure;
+        for(const seek of seeks) {
+          await fs.rm(tmp,{force:true});
+          try {await render(seek);if(await exists(tmp))break;}
+          catch(e){failure=e;}
+        }
+        if(!await exists(tmp)&&failure)throw failure;
         if(!await exists(tmp))throw Error('No se pudo leer el fotograma');
         await fs.rename(tmp,file);tmp=null;
         if(++writes%128===0)await prune().catch(()=>{});

@@ -139,12 +139,18 @@ input[type="range"], input[type="checkbox"] { accent-color: var(--accent); }
   margin-bottom: 12px;
 }
 .timeline-toolbar .panel-title { margin: 0 auto 0 0; }
+.timeline-ruler-row { display: flex; height: 24px; }
+.timeline-ruler-gutter {
+  position: sticky; left: 0; z-index: 7; flex: 0 0 var(--track-label-width);
+  background: var(--raised); color: var(--muted); padding: 3px 10px; font-size: 11px;
+}
 .timeline-ruler {
-  position: relative; height: 24px; margin-left: var(--track-label-width); cursor: crosshair;
+  position: relative; flex: 1 1 auto; min-width: 0; height: 24px; cursor: crosshair;
   background: repeating-linear-gradient(to right, #ffffff20 0 1px, transparent 1px 24px) bottom / 100% 5px no-repeat;
 }
+.ruler-ticks { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 .ruler-tick { position: absolute; top: 0; color: var(--muted); font-size: 10px; font-variant-numeric: tabular-nums; }
-.ruler-tick:last-child { transform: translateX(-100%); }
+.ruler-tick.at-end { transform: translateX(-100%); }
 .work-range { position: absolute; bottom: 0; height: 7px; background: #e8a45b90; border-top: 1px solid #e8a45b; pointer-events: none; }
 .work-range-handle { position: absolute; bottom: 0; width: 10px; height: 13px; background: #e8a45b; border-radius: 2px; cursor: ew-resize; pointer-events: auto; touch-action: none; z-index: 3; }
 .work-range-handle.in { left: 0; }
@@ -154,6 +160,7 @@ input[type="range"], input[type="checkbox"] { accent-color: var(--accent); }
   background: #15161a;
 }
 .track-label {
+  position: sticky; left: 0; z-index: 6;
   flex: 0 0 var(--track-label-width); display: flex; align-items: center; padding: 8px 10px;
   color: var(--muted); font-weight: 600; font-size: 12px;
   background: var(--raised); border-right: 1px solid var(--line);
@@ -268,6 +275,9 @@ button.visual-handle.rotate { top: 5px; left: 50%; transform: translateX(-50%); 
 #timeline-content { width: 100%; min-width: 100%; }
 .zoom-control { display: flex; align-items: center; gap: 8px; }
 .zoom-control input { width: 95px; }
+.zoom-control label, .timeline-go, .timeline-go label { display: flex; align-items: center; gap: 8px; }
+.zoom-control output { min-width: 5em; font-variant-numeric: tabular-nums; }
+.timeline-go input { width: 105px; }
 .title-clip { background: #655184; }
 .caption-clip { background: #36586a; border-color: #56869e; }
 .text-block { cursor: grab; touch-action: none; user-select: none; padding: 5px 10px; }
@@ -301,7 +311,6 @@ dialog::backdrop { background: #0009; }
 .effect-group[open] { display: flex; flex-direction: column; gap: 10px; }
 .curve-row { display: flex; align-items: end; gap: 6px; margin-bottom: 8px; }
 .curve-row label { min-width: 0; flex: 1; }
-.ruler-tick:nth-child(6) { transform: translateX(-100%); }
 .statusbar #processing-cancel { padding: 2px 8px; font-size: 11px; }
 button.ruler-marker {
   position: absolute; top: 10px; transform: translateX(-50%); z-index: 3;

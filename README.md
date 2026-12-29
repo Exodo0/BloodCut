@@ -1,6 +1,6 @@
 # BloodCut
 
-Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.52 permite levantar o extraer rangos del montaje.
+Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.53 permite levantar o extraer rangos del montaje.
 
 ## Funciones
 
@@ -116,6 +116,8 @@ La curva de velocidad define puntos sobre la duración del archivo de origen. El
 Los atajos principales son Espacio para reproducir, S para dividir, Supr para eliminar, Ctrl+D para duplicar y Ctrl+Z / Ctrl+Mayús+Z para deshacer o rehacer. El visor y la exportación usan filtros equivalentes, aunque la clave de color y el texto pueden presentar pequeñas diferencias de renderizado.
 
 Abre **Atajos** para reasignar o quitar combinaciones y restaurar los valores predeterminados. Las flechas avanzan o retroceden un fotograma según la frecuencia del medio seleccionado, o a 30 fps si no hay selección. El botón ⇤ de cada pista activa el cierre automático al eliminar. Los clips superpuestos conservan su tiempo compartido y las demás pistas permanecen intactas.
+
+En la barra del montaje, usa el zoom, las teclas `=` y `−` o `0` para ajustar todo. **Ir a** acepta segundos, `mm:ss.000` y `hh:mm:ss.000`. **Seguir cabezal** mantiene visible la reproducción al avanzar. La regla y las miniaturas se actualizan para el tramo visible.
 
 El botón ◇ activa el magnetismo y cierra los huecos existentes de esa pista. Al arrastrar, la guía señala el borde de inserción. Los clips superpuestos se desplazan como bloques para conservar las transiciones. Los grupos mantienen sus distancias y, si varias pistas magnéticas no comparten un borde compatible, se solicita moverlas por separado. Los títulos, subtítulos y marcadores mantienen sus tiempos absolutos.
 
