@@ -129,6 +129,30 @@ test('Detectar y dividir escenas respeta recortes, velocidad, vínculos e histor
   } finally {await cleanup(s,dir);}
 });
 
+test('Detectar pulsos y crear marcadores respeta el tiempo del clip y el historial', {timeout:120000},async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-beats-'));let s;
+  try {
+    const source=path.join(dir,'beats.wav');
+    await exec(process.env.FFMPEG||'ffmpeg',['-v','error','-f','lavfi','-i',
+      "aevalsrc='if(lt(mod(t,0.5),0.03),0.8*sin(2*PI*1000*t),0)':s=22050:d=4",source]);
+    s=await startServer(dir);
+    const imp=await fetch(s.url+'/api/import?name=beats.wav',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(source)});
+    assert.equal(imp.status,200);const m=await imp.json();
+    const cmd=async c=>{const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
+    await cmd({type:'addClip',clip:{id:'audio',mediaId:m.id,trackId:'audio-1',startMs:500,inMs:250,outMs:3750}});
+    const p=await cmd({type:'setClipSettings',clipId:'audio',settings:{speedPct:200}});
+    const started=await request(s,'/api/beats',{clipId:'audio',sensitivity:.8,minGapMs:200});assert.equal(started.status,200);
+    let job;for(let i=0;i<300;i++){job=(await request(s,'/api/jobs/'+started.value.id)).value;if(job.status!=='running')break;await delay(50);}
+    assert.equal(job.status,'complete',job.error);assert.ok(job.result.times.length>=6,JSON.stringify(job.result));
+    assert.ok(job.result.times.every(t=>t>=500&&t<=2250));assert.ok(Math.abs(job.result.bpm-240)<=5,JSON.stringify(job.result));
+    assert.equal((await request(s,'/api/command',{type:'addBeatMarkers',times:job.result.times,expectedRevision:p.revision-1})).status,400);
+    const marked=await cmd({type:'addBeatMarkers',times:job.result.times,expectedRevision:p.revision});
+    assert.equal(marked.markers.length,job.result.times.length);
+    const undone=await cmd({type:'undo'});assert.deepEqual(undone.markers,p.markers);
+    assert.equal((await request(s,'/api/beats',{clipId:'audio',sensitivity:2})).status,400);
+  } finally {await cleanup(s,dir);}
+});
+
 test('Los paquetes portátiles conservan medios y edición en otra instalación', {timeout:120000}, async()=>{
   const rootDir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-bundle-'));
   const aDir=path.join(rootDir,'a'),bDir=path.join(rootDir,'b');let a,b;

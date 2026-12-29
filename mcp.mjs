@@ -183,6 +183,8 @@ const tools=[
   },['canvas'])],
   ['work_range_set','Definir o quitar el rango de trabajo de la línea de tiempo',schema({range:{anyOf:[timeRange,{type:'null'}]},...rev},['range'])],
   ['marker_add','Añadir un marcador a la línea de tiempo',schema({timeMs:num,label:str,...rev},['timeMs','label'])],
+  ['beat_detect','Analizar el ritmo del audio de un clip y consultar el resultado con job_status',schema({clipId:str,sensitivity:{type:'number',minimum:0,maximum:1},minGapMs:{type:'integer',minimum:100,maximum:2000}},['clipId'])],
+  ['beat_markers','Crear marcadores de ritmo revisados en la línea de tiempo',schema({times:{type:'array',minItems:1,maxItems:1000,items:num},...rev},['times','expectedRevision'])],
   ['marker_update','Editar un marcador',schema({id:str,timeMs:num,label:str,...rev},['id','timeMs','label'])],
   ['marker_delete','Eliminar un marcador',schema({id:str,...rev},['id'])],
   ['track_set','Configurar visibilidad, bloqueo, cierre y magnetismo de una pista',schema({trackId:str,muted:{type:'boolean'},hidden:{type:'boolean'},locked:{type:'boolean'},ripple:{type:'boolean'},magnetic:{type:'boolean'},...rev},['trackId','muted','hidden'])],
@@ -237,6 +239,8 @@ async function call(name,a={}) {
   if(name==='media_check')return api('/api/command','POST',{type:'checkMedia',...a});
   if(name==='media_relink')return relinkFile(a);
   if(name==='scene_detect')return api('/api/scenes','POST',a);
+  if(name==='beat_detect')return api('/api/beats','POST',a);
+  if(name==='beat_markers')return api('/api/command','POST',{type:'addBeatMarkers',...a});
   if(name==='export_start')return api('/api/export','POST',a);
   if(name==='clip_stabilize')return api('/api/stabilize','POST',a);
   if(name==='background_remove')return api('/api/remove-background','POST',a);

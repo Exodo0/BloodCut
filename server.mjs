@@ -522,6 +522,18 @@ async function command(c) {
       const m={id:c.type==='marker'?randomUUID():c.id,timeMs:c.timeMs,label:c.label};
       return save({...project,revision:project.revision+1,markers:(c.type==='marker'?[...markers,m]:markers.map(x=>x.id===m.id?m:x)).sort((a,b)=>a.timeMs-b.timeMs)});
     }
+    if(c.type==='addBeatMarkers') {
+      const times=c.times,end=timelineExtent(project),markers=project.markers||[];
+      if(!Number.isSafeInteger(c.expectedRevision)||!Array.isArray(times)||!times.length||times.length>1000||
+        times.some((t,i)=>!Number.isSafeInteger(t)||t<0||t>end||(i&&t<=times[i-1]))||markers.length+times.length>5000)
+        throw Error('Tiempos de ritmo inválidos');
+      const added=[];
+      for(const timeMs of times)if(!markers.some(m=>Math.abs(m.timeMs-timeMs)<=40)&&
+        (!added.length||timeMs-added.at(-1).timeMs>40))
+        added.push({id:randomUUID(),timeMs,label:'Ritmo '+(added.length+1)});
+      if(!added.length)return project;
+      return save({...project,revision:project.revision+1,markers:[...markers,...added].sort((a,b)=>a.timeMs-b.timeMs)});
+    }
     if(c.type==='deleteMarker')return save({...project,revision:project.revision+1,markers:(project.markers||[]).filter(m=>m.id!==c.id)});
     if(c.type==='newProject') return save({...initial(),revision:project.revision+1},true,true);
     if(c.type==='addSticker') {
@@ -1238,6 +1250,25 @@ async function analyzeScenes(clipId,threshold=.35,minGapMs=500) {
   })();
   return {id,status:job.status,kind:job.kind};
 }
+async function analyzeBeats(clipId,sensitivity=.65,minGapMs=250) {
+  const clip=project.clips.find(c=>c.id===clipId),source=project.media.find(m=>m.id===clip?.mediaId);
+  const medium=project.media.find(m=>m.id===clip?.stabilizedId&&m.derivedFrom===source?.id)||source;
+  if(!clip||!medium?.hasAudio||medium.offline||!fs.existsSync(medium.path)||clip.outMs-clip.inMs>600000||
+    !Number.isFinite(sensitivity)||sensitivity<0||sensitivity>1||!Number.isSafeInteger(minGapMs)||minGapMs<100||minGapMs>2000)
+    throw Error('Selecciona un clip con audio de hasta 10 minutos y ajustes válidos');
+  const revision=project.revision,id=randomUUID(),job={id,kind:'beats',status:'running',progress:0,clipId};jobs.set(id,job);
+  const worker=new Worker(new URL('./beat-worker.mjs',import.meta.url),{workerData:{file:medium.path,clip,sensitivity,minGapMs}});
+  job.worker=worker;job.cancel=()=>worker.postMessage('cancel');
+  worker.on('message',m=>{
+    if(m.progress!=null)job.progress=m.progress;
+    if(job.status!=='running')return;
+    if(m.error){job.status='failed';job.error=m.error;}
+    if(m.result){job.result={...m.result,revision,clipId};job.status='complete';job.progress=1;}
+  });
+  worker.on('error',e=>{if(job.status==='running'){job.status='failed';job.error=e.message;}});
+  worker.on('exit',()=>{if(job.status==='running'){job.status='failed';job.error='Análisis interrumpido';}});
+  return {id,status:job.status,kind:job.kind};
+}
 async function duckAudio(clipId,voiceId,depth) {
   const music=project.clips.find(c=>c.id===clipId),voice=project.clips.find(c=>c.id===voiceId);
   const medium=project.media.find(m=>m.id===voice?.mediaId);
@@ -1848,6 +1879,7 @@ const server=http.createServer(async(req,res)=>{
     }
     if(p==='/api/command'&&req.method==='POST') return json(res,200,await command(await body(req)));
     if(p==='/api/scenes'&&req.method==='POST') {const b=await body(req);return json(res,200,await analyzeScenes(b.clipId,b.threshold,b.minGapMs));}
+    if(p==='/api/beats'&&req.method==='POST') {const b=await body(req);return json(res,200,await analyzeBeats(b.clipId,b.sensitivity,b.minGapMs));}
     if(p==='/api/project/bundle'&&req.method==='GET') {
       res.setHeader('Content-Type','application/zip');res.setHeader('Content-Disposition','attachment; filename="BloodCut.bloodcut"');
       res.setHeader('Cache-Control','no-store');
@@ -1896,7 +1928,7 @@ const server=http.createServer(async(req,res)=>{
     if(p==='/api/reframe'&&req.method==='POST') {const b=await body(req);return json(res,200,await autoReframe(b.clipId));}
     if(p==='/api/track-subject'&&req.method==='POST') {const b=await body(req);return json(res,200,await trackReframe(b.clipId,b.anchors,b.mode));}
     if(p.startsWith('/api/jobs/')&&req.method==='GET') {const j=jobs.get(p.split('/').pop());return json(res,j?200:404,publicJob(j)||{});}
-    if(p.startsWith('/api/cancel/')&&req.method==='POST') {const j=jobs.get(p.split('/').pop());if(!j)return json(res,404,{});if(!j.committing&&['running','queued'].includes(j.status)){j.status='cancelled';j.child?.kill();for(const child of j.children||[])child.kill();j.worker?.terminate();}return json(res,200,publicJob(j));}
+    if(p.startsWith('/api/cancel/')&&req.method==='POST') {const j=jobs.get(p.split('/').pop());if(!j)return json(res,404,{});if(!j.committing&&['running','queued'].includes(j.status)){j.status='cancelled';j.child?.kill();for(const child of j.children||[])child.kill();if(j.cancel)j.cancel();else j.worker?.terminate();}return json(res,200,publicJob(j));}
     if(p.startsWith('/api/export/')&&req.method==='GET') {const j=jobs.get(p.split('/').pop());if(j?.status!=='complete')return json(res,404,{});return serveFile(req,res,j.output);}
     const base=p.startsWith('/assets/')?path.join(root,'assets'):path.join(root,'public');const rel=p.startsWith('/assets/')?p.slice(8):p==='/'?'index.html':p.slice(1);
     const f=path.resolve(base,decodeURIComponent(rel));if(!f.startsWith(base+path.sep)||!fs.existsSync(f)||!fs.statSync(f).isFile())return json(res,404,{error:'No encontrado'});return serveFile(req,res,f);

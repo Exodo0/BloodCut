@@ -34,6 +34,7 @@ import {setupTrackOrderEditor} from './track-order-editor.js';
 import {setupMediaLibrary} from './media-library.js';
 import {setupMediaRelink} from './media-relink-editor.js';
 import {setupSceneEditor} from './scene-editor.js';
+import {setupBeatEditor} from './beat-editor.js';
 import {setupAudioMixEditor} from './audio-mix-editor.js';
 import {setupSourceEditor} from './source-editor.js';
 import {setupSubjectEditor} from './subject-editor.js';
@@ -192,7 +193,7 @@ const fail = e => status(e.message || String(e));
 const total = () => {indexProject();return Math.max(projectEnd,recording?position:0);};
 function snapTime(at,ignore,disabled=false) {
   if(disabled||!$('snap').checked)return Math.max(0,at);
-  const points=[0,position,...project.clips.filter(c=>c.id!==ignore).flatMap(c=>[c.startMs,c.startMs+duration(c)]),
+  const points=[0,position,...(project.markers||[]).map(m=>m.timeMs),...project.clips.filter(c=>c.id!==ignore).flatMap(c=>[c.startMs,c.startMs+duration(c)]),
     ...[...(project.titles||[]),...(project.captions||[])].filter(c=>c.id!==ignore).flatMap(c=>[c.startMs,c.endMs]),
     ...(project.workRange&&ignore!=='work-range'?[project.workRange.startMs,project.workRange.endMs]:[])];
   const nearest=points.reduce((a,b)=>Math.abs(b-at)<Math.abs(a-at)?b:a);
@@ -272,6 +273,7 @@ const openRelink=setupMediaRelink({getProject:()=>project,check:()=>command('che
     waveforms.delete(id);render();
   }});
 setupSceneEditor({getProject:()=>project,getSelected:()=>project?.clips.find(c=>c.id===selected),api,commit:command,prepare:()=>stop()});
+setupBeatEditor({getSelected:()=>project?.clips.find(c=>c.id===selected),api,commit:command,seek,prepare:()=>stop()});
 function renderMedia() {
   const list = $('media-list'); list.replaceChildren();
   mediaLibrary?.sync();const visible=mediaLibrary?.visible()||project.media.filter(m=>!m.derivedFrom);
@@ -586,6 +588,7 @@ function renderInspector() {
   $('audio-transition-form').hidden = !c || trackIndex.get(c.trackId)?.kind!=='audio';
   $('stabilize-panel').hidden=!c||!media(c.mediaId)?.hasVideo||media(c.mediaId)?.hasImage||project.tracks.find(t=>t.id===c.trackId)?.kind!=='video';
   $('scene-panel').hidden=$('stabilize-panel').hidden;
+  $('beat-open').disabled=!c||!media(c.mediaId)?.hasAudio||!!media(c.mediaId)?.offline;
   $('scene-open').disabled=!!media(c?.mediaId)?.offline||!!media(c?.stabilizedId)?.offline||!!trackIndex.get(c?.trackId)?.locked;
   $('background-panel').hidden=!c||!media(c.mediaId)?.hasVideo||trackIndex.get(c.trackId)?.kind!=='video';
   $('background-start').hidden=!!c?.backgroundSource;

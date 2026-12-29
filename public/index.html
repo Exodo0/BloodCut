@@ -325,6 +325,7 @@
           <button type="submit" id="marker-submit">Añadir marcador</button>
           <button type="button" id="marker-reset" hidden>Cancelar edición</button>
         </form>
+        <button id="beat-open" type="button">Detectar ritmo del clip</button>
         <div id="marker-list"></div>
       </details>
       <hr style="border:0;border-top:1px solid #313239;margin:18px 0">
@@ -385,6 +386,16 @@
   </section>
   <footer class="statusbar"><span id="status" role="status" aria-live="polite">Iniciando BloodCut…</span><span id="processing-status"></span><button id="processing-cancel" hidden>Cancelar proceso</button></footer>
 </main>
+<dialog id="beat-dialog" aria-labelledby="beat-heading">
+  <h2 id="beat-heading">Detectar ritmo</h2>
+  <p>Analiza el audio del clip seleccionado y elige los tiempos que quieres marcar.</p>
+  <label>Sensibilidad<input id="beat-sensitivity" type="range" min="0" max="1" step=".05" value=".65"></label>
+  <label>Separación mínima (s)<input id="beat-gap" type="number" min=".1" max="2" step=".05" value=".25"></label>
+  <button id="beat-analyze" type="button">Analizar</button>
+  <div class="dialog-actions"><button id="beat-all" type="button">Seleccionar todos</button><button id="beat-none" type="button">Quitar selección</button></div>
+  <div id="beat-list"></div><p id="beat-status" role="status"></p>
+  <div class="dialog-actions"><button id="beat-close" type="button">Cerrar</button><button id="beat-apply" class="primary" type="button" disabled>Crear marcadores</button></div>
+</dialog>
 <dialog id="scene-dialog" aria-labelledby="scene-heading">
   <h2 id="scene-heading">Detectar escenas</h2>
   <p>Analiza el tramo del clip seleccionado y revisa los cortes antes de aplicarlos.</p>

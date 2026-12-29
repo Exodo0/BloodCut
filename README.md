@@ -1,6 +1,6 @@
 # BloodCut
 
-Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.46 incorpora detección local de escenas con revisión de cortes.
+Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.47 incorpora detección de ritmo para montar al compás.
 
 ## Funciones
 
@@ -9,6 +9,7 @@ Editor de video local para Windows x64, con interfaz de escritorio WebView2, mot
 - Filtrar medios sin usar y retirarlos de la biblioteca con protección de referencias y opción de deshacer.
 - Comprobar archivos y reenlazar medios desconectados mediante su huella SHA-256.
 - Detectar cambios de plano y dividir el clip con sus vínculos después de revisar los cortes.
+- Detectar pulsos de audio y crear marcadores que sirven como puntos de ajuste.
 - Mover, recortar, dividir, duplicar y eliminar clips. Seleccionar y mover o eliminar grupos, bloquear pistas, cerrar huecos, ajustar a bordes, ampliar la línea de tiempo y deshacer o rehacer cambios.
 - Cortar, copiar y pegar selecciones de clips con sus vínculos y distancias. Elegir el tiempo y la pista de destino, o pegar en el cursor sobre las pistas originales.
 - Mover grupos entre pistas magnéticas conservando sus distancias y vínculos. Cuando los cortes no coinciden, el editor divide los clips de destino necesarios. Si un corte atravesaría un fundido, el editor solicita otro punto de inserción.
@@ -62,6 +63,8 @@ La transcripción automática local queda para una fase posterior. El reencuadre
 **Recuperar medios.** Pulsa **Comprobar archivos** para verificar la disponibilidad y las huellas guardadas. Los medios ausentes se conservan al guardar o trasladar el proyecto. Pulsa **Reenlazar**, elige el medio y selecciona su archivo original. Los identificadores, cortes y ajustes se mantienen. Para medios antiguos sin huella, confirma la elección y usa un archivo con los mismos datos técnicos. La exportación requiere los medios utilizados en el rango elegido. MCP ofrece `media_check` y `media_relink`, con las mismas carpetas autorizadas que la importación.
 
 **Detectar escenas.** Selecciona un clip de video y pulsa **Detectar cortes de escena**. Un umbral menor detecta cambios más suaves y puede producir falsos positivos. Ajusta la duración mínima, analiza y pulsa los tiempos para revisar los fotogramas. Desmarca los cortes que quieras conservar unidos y aplica los demás. Los clips vinculados se dividen juntos y la operación admite deshacer. Los cortes dentro de fundidos quedan deshabilitados. MCP ofrece `scene_detect`, `job_status` y `scene_split` con la revisión devuelta por el análisis.
+
+**Montar al compás.** Selecciona un clip con audio, abre **Marcadores** y pulsa **Detectar ritmo del clip**. Ajusta sensibilidad y separación mínima, analiza y elige los pulsos que quieras marcar. Los marcadores participan en el ajuste de la línea de tiempo. El análisis admite tramos de hasta diez minutos y estima el tempo a partir de los pulsos detectados. MCP ofrece `beat_detect`, `job_status` y `beat_markers`.
 
 ## Flujo de edición
 

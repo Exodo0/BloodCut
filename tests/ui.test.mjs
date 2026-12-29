@@ -153,6 +153,9 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:120000,skip:
       await evaluate("document.getElementById('scene-open').click();document.getElementById('scene-analyze').click();true");
       await waitFor(()=>evaluate("document.getElementById('scene-status').textContent.includes('0 cortes detectados')"));
       await evaluate("document.getElementById('scene-cancel').click();true");
+      await evaluate("document.getElementById('beat-open').click();document.getElementById('beat-analyze').click();true");
+      await waitFor(()=>evaluate("document.getElementById('beat-status').textContent.includes('pulsos detectados')"));
+      await evaluate("document.getElementById('beat-close').click();true");
       await evaluate("document.getElementById('add-video-track').click();true");
       await waitFor(()=>evaluate("document.querySelectorAll('#tracks .track').length===3"));
       await evaluate("document.getElementById('track-order-open').click();true");
