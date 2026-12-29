@@ -27,6 +27,8 @@ test('Ventana Windows WebView2 carga BloodCut',{timeout:45000,skip:process.platf
       const r=await send('Runtime.evaluate',{expression:"document.title.includes('BloodCut') && document.getElementById('status')?.textContent === 'BloodCut listo'",returnByValue:true});
       return r.result?.result?.value===true;
     });
+    const font=await send('Runtime.evaluate',{expression:"document.fonts.ready.then(() => document.fonts.check('14px \"IBM Plex Sans\"'))",awaitPromise:true,returnByValue:true});
+    assert.equal(font.result?.result?.value,true,'La fuente local debe cargar');
     if(process.env.BLOODCUT_SCREENSHOT) {
       await sleep(1000);
       const shot=await send('Page.captureScreenshot',{format:'png'});

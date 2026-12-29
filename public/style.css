@@ -1,3 +1,10 @@
+@font-face {
+  font-family: "IBM Plex Sans";
+  src: url("/assets/fonts/IBMPlexSans-Variable.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 100 700;
+  font-display: swap;
+}
 :root {
   color-scheme: dark;
   --bg: #101114;
@@ -12,7 +19,7 @@
   --accent-soft: #3c2427;
   --radius: 10px;
   --shadow: 0 12px 36px #0004;
-  font-family: Inter, "Segoe UI", system-ui, -apple-system, sans-serif;
+  font-family: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
   font-size: 14px;
 }
 * { box-sizing: border-box; }
@@ -33,7 +40,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 }
 .brand {
   display: inline-flex; align-items: center; gap: 10px; margin-right: auto;
-  font-weight: 750; font-size: 21px; letter-spacing: -.055em; white-space: nowrap;
+  font-weight: 700; font-size: 21px; letter-spacing: -.03em; white-space: nowrap;
 }
 .brand img, .brand svg { width: 34px; height: 34px; object-fit: contain; }
 .workspace {
@@ -83,6 +90,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 }
 .preview-stage {
   flex: 1 1 auto; min-height: 140px; display: flex; align-items: center; justify-content: center;
+  padding: 12px;
   overflow: hidden; border: 1px solid #2e3038; border-radius: var(--radius);
   background-color: #101115;
   background-image: radial-gradient(#31323a 1px, transparent 1px);
@@ -90,7 +98,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 }
 .preview-frame {
   display: flex; align-items: center; justify-content: center; overflow: hidden;
-  height: 94%; max-height: 900px; max-width: 94%; aspect-ratio: 9 / 16;
+  height: 100%; max-height: 900px; max-width: 100%; aspect-ratio: 9 / 16;
   background: #08090b; border: 1px solid #32333b; box-shadow: var(--shadow);
   border-radius: 4px;
 }
