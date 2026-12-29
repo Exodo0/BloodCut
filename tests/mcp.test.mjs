@@ -44,6 +44,9 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     assert.ok(list.result.tools.find(t=>t.name==='clip_settings').inputSchema.properties.settings.properties.canvasBackground);
     assert.ok(list.result.tools.find(t=>t.name==='clip_settings').inputSchema.properties.settings.properties.opacityKeyframes);
     assert.deepEqual(list.result.tools.find(t=>t.name==='audio_crossfade').inputSchema.properties.curve.enum,['linear','equalPower']);
+    assert.ok(list.result.tools.some(t=>t.name==='source_range_set'));
+    const badRange=await rpc('tools/call',{name:'source_range_set',arguments:{mediaId:'missing',range:{inMs:0,outMs:100}}});
+    assert.equal(badRange.result.isError,true);
     const badCrossfade=await rpc('tools/call',{name:'audio_crossfade',arguments:{clipId:'missing',durationMs:500}});
     assert.equal(badCrossfade.result.isError,true);
     for(const name of ['background_remove','background_clear','job_status','job_cancel','audio_detach','clip_link','clip_unlink'])assert.ok(list.result.tools.some(t=>t.name===name));
@@ -137,6 +140,12 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     const base='http://127.0.0.1:'+p,headers={'x-bloodcut-token':token};
     const uploaded=await fetch(base+'/api/import?name=av.mp4',{method:'POST',headers,body:await fs.readFile(file)});
     assert.equal(uploaded.status,200);const medium=await uploaded.json();
+    const savedRange=await rpc('tools/call',{name:'source_range_set',arguments:{mediaId:medium.id,range:{inMs:100,outMs:600}}});
+    assert.ok(!savedRange.result.isError,JSON.stringify(savedRange));
+    assert.deepEqual(JSON.parse(savedRange.result.content[0].text).sourceRanges[medium.id],{inMs:100,outMs:600});
+    const clearedRange=await rpc('tools/call',{name:'source_range_set',arguments:{mediaId:medium.id,range:null}});
+    assert.ok(!clearedRange.result.isError,JSON.stringify(clearedRange));
+    assert.equal(JSON.parse(clearedRange.result.content[0].text).sourceRanges[medium.id],undefined);
     const addedVideo=await fetch(base+'/api/command',{method:'POST',headers:{...headers,'content-type':'application/json'},
       body:JSON.stringify({type:'addClip',clip:{id:'av',mediaId:medium.id,trackId:'video-1',startMs:0,inMs:0,outMs:1000}})});
     assert.equal(addedVideo.status,200);
@@ -160,6 +169,11 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     const canvasBg=await rpc('tools/call',{name:'clip_settings',arguments:{clipId:'av',settings:{canvasBackground:{mode:'blur',color:'#123456',blur:75}}}});
     assert.ok(!canvasBg.result.isError,JSON.stringify(canvasBg));
     assert.equal(JSON.parse(canvasBg.result.content[0].text).clips.find(c=>c.id==='av').canvasBackground.blur,75);
+    const patched=await rpc('tools/call',{name:'media_insert',arguments:{mediaId:medium.id,trackId:'video-1',
+      audioTrackId:separated.clips.find(c=>c.id==='av-audio').trackId,startMs:2000,inMs:0,outMs:500,mode:'insert',clipId:'patched'}});
+    assert.ok(!patched.result.isError,JSON.stringify(patched));
+    const patchedState=JSON.parse(patched.result.content[0].text),patchedVideo=patchedState.clips.find(c=>c.id==='patched');
+    assert.ok(patchedVideo.muted&&patchedState.clips.some(c=>c.id!=='patched'&&c.linkId===patchedVideo.linkId));
   } finally {
     reader?.close();mcp?.kill();server.kill();
     await new Promise(r=>server.exitCode!==null?r():server.once('close',r));

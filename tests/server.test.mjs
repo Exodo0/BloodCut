@@ -953,6 +953,55 @@ test('Fundido cruzado de audio: curvas, desplazamiento, historial y exportación
   }finally{await cleanup(s,dir);}
 });
 
+test('Los rangos de origen se validan, se recuerdan al insertar y admiten deshacer', {timeout:30000,skip:!fsSync.existsSync(engine)},async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-source-range-'));let s;
+  try {
+    const file=path.join(dir,'tone.wav');
+    await exec(process.env.FFMPEG||'ffmpeg',['-v','error','-f','lavfi','-i','sine=frequency=440:duration=1','-y',file]);
+    s=await startServer(dir);
+    const imported=await fetch(s.url+'/api/import?name=tone.wav',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(file)});
+    assert.equal(imported.status,200);const m=await imported.json();
+    const cmd=async c=>{const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
+    assert.equal((await request(s,'/api/command',{type:'setSourceRange',mediaId:m.id,range:{inMs:500,outMs:2000}})).status,400);
+    assert.equal((await request(s,'/api/command',{type:'setSourceRange',mediaId:'missing',range:null})).status,400);
+    await cmd({type:'setSourceRange',mediaId:m.id,range:{inMs:100,outMs:600}});
+    const inserted=await cmd({type:'insertMedia',clipId:'a',mediaId:m.id,trackId:'audio-1',startMs:200,inMs:200,outMs:800,mode:'insert',rememberSourceRange:true});
+    assert.deepEqual(inserted.sourceRanges[m.id],{inMs:200,outMs:800});
+    const undone=await cmd({type:'undo'});assert.deepEqual(undone.sourceRanges[m.id],{inMs:100,outMs:600});
+    const redone=await cmd({type:'redo'});assert.deepEqual(redone.sourceRanges[m.id],{inMs:200,outMs:800});
+  }finally{await cleanup(s,dir);}
+});
+
+test('Inserción y sobrescritura de origen conservan grupos de video y audio', {timeout:60000,skip:!fsSync.existsSync(engine)},async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-source-patch-'));let s;
+  try {
+    const file=path.join(dir,'av.mp4');
+    await exec(process.env.FFMPEG||'ffmpeg',['-v','error','-f','lavfi','-i','color=red:s=160x90:r=30:d=2','-f','lavfi','-i','sine=frequency=440:duration=2','-c:v','libx264','-preset','ultrafast','-c:a','aac','-shortest','-y',file]);
+    s=await startServer(dir);
+    const imported=await fetch(s.url+'/api/import?name=av.mp4',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(file)});
+    assert.equal(imported.status,200);const m=await imported.json();
+    const cmd=async c=>{const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
+    const insert=(id,startMs,inMs,outMs,mode='insert')=>({type:'insertMedia',clipId:id,mediaId:m.id,trackId:'video-1',audioTrackId:'audio-1',startMs,inMs,outMs,mode});
+    const first=await cmd(insert('first',0,0,1000));
+    assert.equal(first.clips.length,2);assert.ok(first.clips.find(c=>c.id==='first').muted);
+    const partial={...insert('partial',500,0,300)};delete partial.audioTrackId;
+    assert.equal((await request(s,'/api/command',partial)).status,400);
+    const inserted=await cmd(insert('middle',500,1000,1500));
+    assert.equal(inserted.clips.length,6);
+    const checkLinks=state=>{
+      const groups=new Map();
+      for(const c of state.clips){assert.ok(c.linkId);const group=groups.get(c.linkId)||[];group.push(c);groups.set(c.linkId,group);}
+      for(const group of groups.values()){assert.equal(group.length,2);assert.equal(group[0].startMs,group[1].startMs);assert.equal(group[0].outMs-group[0].inMs,group[1].outMs-group[1].inMs);}
+    };
+    checkLinks(inserted);
+    const overwritten=await cmd(insert('replace',250,0,1000,'overwrite'));
+    checkLinks(overwritten);assert.equal(overwritten.clips.find(c=>c.id==='replace').startMs,250);
+    const undone=await cmd({type:'undo'});assert.deepEqual(undone.clips,inserted.clips);
+    await cmd({type:'setTrack',trackId:'audio-1',muted:false,hidden:false,locked:true});
+    assert.equal((await request(s,'/api/command',insert('locked',0,0,100))).status,400);
+  }finally{await cleanup(s,dir);}
+});
+
 test('Interpolación suave de transformaciones conserva la curva al dividir', {timeout:120000,skip:!fsSync.existsSync(engine)}, async()=>{
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-ease-'));let s;
   try {

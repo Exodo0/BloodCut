@@ -1013,7 +1013,8 @@ setupHslEditor({getClip:()=>project?.clips.find(c=>c.id===selected),preview:(id,
   save:(id,hsl)=>command('setClipSettings',{clipId:id,settings:{hsl}})});
 const proxyController=setupProxies({api,report:status,onChange:()=>{if(project){renderMedia();syncMedia();}}});
 const openSource=setupSourceEditor({getProject:()=>project,getSelected:()=>project?.clips.find(c=>c.id===selected),getPosition:()=>position,prepare:()=>stop(),
-  insert:async args=>{const clipId=uid();if(!await command('insertMedia',{...args,clipId}))return false;selectOnly(clipId);position=project.clips.find(c=>c.id===clipId)?.startMs??args.startMs;render();return true;}});
+  saveRange:(mediaId,range)=>command('setSourceRange',{mediaId,range}),
+  insert:async args=>{const clipId=uid();if(!await command('insertMedia',{...args,clipId,rememberSourceRange:true}))return false;selectOnly(clipId);position=project.clips.find(c=>c.id===clipId)?.startMs??args.startMs;render();return true;}});
 $('slip-form').onsubmit=async e=>{e.preventDefault();if(selected)await command('slip',{clipId:selected,offsetMs:Math.round(+$('slip-offset').value*1000)});};
 $('new-project').onclick = () => {if(confirm('¿Crear un proyecto vacío? Puedes deshacer este cambio.')) command('newProject');};
 $('open-project').onclick = () => $('project-file').click();

@@ -80,7 +80,8 @@ const tools=[
   ['clip_unlink','Desvincular los grupos de los clips indicados',schema({clipIds:{type:'array',items:str,minItems:1,maxItems:200},...rev},['clipIds'])],
   ['clip_trim','Cambiar los límites de origen y, opcionalmente, la posición en ms',schema({clipId:str,inMs:num,outMs:num,startMs:num,...rev},['clipId','inMs','outMs'])],
   ['clip_slip','Desplazar el contenido de origen sin mover el clip',schema({clipId:str,offsetMs:{type:'integer'},...rev},['clipId','offsetMs'])],
-  ['media_insert','Insertar o sobrescribir un tramo de origen en una pista',schema({mediaId:str,trackId:str,startMs:num,inMs:num,outMs:num,mode:{type:'string',enum:['insert','overwrite']},clipId:str,...rev},['mediaId','trackId','startMs','inMs','outMs','mode'])],
+  ['media_insert','Insertar o sobrescribir un tramo de origen, con audio vinculado opcional',schema({mediaId:str,trackId:str,audioTrackId:str,startMs:num,inMs:num,outMs:num,mode:{type:'string',enum:['insert','overwrite']},clipId:str,...rev},['mediaId','trackId','startMs','inMs','outMs','mode'])],
+  ['source_range_set','Guardar o borrar el rango reutilizable de un medio del proyecto',schema({mediaId:str,range:{anyOf:[{type:'null'},schema({inMs:num,outMs:num},['inMs','outMs'])]},...rev},['mediaId','range'])],
   ['clip_delete','Eliminar un clip del proyecto',schema({clipId:str,...rev},['clipId'])],
   ['clip_ripple_delete','Eliminar un clip y cerrar el hueco en su pista',schema({clipId:str,...rev},['clipId'])],
   ['clip_add','Añadir un medio importado a una pista',schema({mediaId:str,trackId:str,startMs:num,inMs:num,outMs:num,...rev},['mediaId','trackId','startMs','inMs','outMs'])],
@@ -208,6 +209,7 @@ async function call(name,a={}) {
   if(name==='audio_detach')return api('/api/command','POST',{type:'detachAudio',...a});
   if(name==='audio_duck')return api('/api/duck','POST',a);
   if(name==='audio_crossfade')return api('/api/command','POST',{type:'audioCrossfade',...a});
+  if(name==='source_range_set')return api('/api/command','POST',{type:'setSourceRange',...a});
   if(name==='clip_reframe')return api('/api/reframe','POST',a);
   if(name==='subject_track')return api('/api/track-subject','POST',a);
   if(name==='export_status')return api('/api/jobs/'+encodeURIComponent(a.id));

@@ -1,6 +1,6 @@
 # BloodCut
 
-Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.30 incorpora fundidos cruzados de audio lineales y de potencia constante.
+Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.31 amplía el visor de origen con transporte, rangos guardados y destino de audio vinculado.
 
 ## Funciones
 
@@ -8,7 +8,8 @@ Editor de video local para Windows x64, con interfaz de escritorio WebView2, mot
 - Mover, recortar, dividir, duplicar y eliminar clips. Seleccionar y mover o eliminar grupos, bloquear pistas, cerrar huecos, ajustar a bordes, ampliar la línea de tiempo y deshacer o rehacer cambios.
 - Copiar atributos de un clip y pegarlos por categorías en varios clips compatibles. Las claves se adaptan a la duración de cada destino.
 - Combinar pistas de video y audio, silenciar u ocultar pistas y aplicar disoluciones, barridos, deslizamientos, zoom, iris, aperturas centrales, giro y pasos a negro o blanco entre clips consecutivos. La transición desplaza los clips posteriores de esa pista.
-- Abrir el visor de origen para marcar entrada y salida, insertar o sobrescribir en el cursor. Deslizar el contenido de un clip manteniendo su posición y duración.
+- Abrir el visor de origen para marcar entrada y salida con I y O, avanzar por fotogramas con las flechas y usar J, K y L para navegar. Reproducir o repetir el rango, guardarlo en el proyecto y elegir la posición de destino. Al insertar o sobrescribir video se puede dirigir el audio a una pista independiente y vincular ambos clips. Los grupos existentes requieren incluir todas sus pistas. Deslizar el contenido de un clip manteniendo su posición y duración.
+- Guardar rangos desde Codex con `source_range_set` e insertar material vinculado con `media_insert` y `audioTrackId`.
 - Ajustar velocidad fija o mediante curvas, volumen, fundidos, color, ajuste al lienzo y clave de color verde o azul. Animar escala, posición y volumen con fotogramas clave.
 - Usar interpolación lineal o suave, rotar, reflejar y posicionar el recorte. Crear máscaras rectangulares, elípticas o poligonales con suavizado. Ajustar brillo, contraste, saturación y curvas RGB editables.
 - Combinar capas con modos de mezcla normal, multiplicar, trama, superponer, oscurecer, aclarar y diferencia.

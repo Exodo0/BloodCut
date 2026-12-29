@@ -417,11 +417,30 @@
   <h2 id="source-heading" class="panel-title">Visor de origen</h2>
   <p id="source-name" class="muted"></p>
   <div id="source-preview"></div>
+  <div id="source-transport" class="source-transport">
+    <div class="source-scrub">
+      <div id="source-range" aria-hidden="true"></div>
+      <input id="source-seek" aria-label="Posición en el origen" type="range" min="0" max="1000" step="1" value="0">
+    </div>
+    <div class="source-transport-row">
+      <button type="button" id="source-prev" title="Fotograma anterior">−1</button>
+      <button type="button" id="source-play">Reproducir</button>
+      <button type="button" id="source-next" title="Fotograma siguiente">+1</button>
+      <button type="button" id="source-play-range">Reproducir rango</button>
+      <output id="source-time">00:00:00.000</output>
+    </div>
+    <label class="source-loop"><input id="source-loop" type="checkbox"> Repetir rango</label>
+    <p class="muted source-help">J / K / L para retroceder, pausar y avanzar. I / O para marcar. Las flechas avanzan un fotograma.</p>
+  </div>
   <div class="inspector-fields">
     <label>Entrada (s)<input id="source-in" type="number" min="0" step=".001" value="0"></label>
     <label>Salida (s)<input id="source-out" type="number" min=".001" step=".001" value="1"></label>
-    <div class="dialog-actions"><button type="button" id="source-mark-in">Marcar entrada</button><button type="button" id="source-mark-out">Marcar salida</button></div>
+    <div class="dialog-actions"><button type="button" id="source-mark-in" title="Atajo I">Marcar entrada · I</button><button type="button" id="source-mark-out" title="Atajo O">Marcar salida · O</button><button type="button" id="source-clear-range">Restablecer rango</button></div>
+    <button type="button" id="source-save-range">Guardar rango en el proyecto</button>
     <label>Pista de destino<select id="source-track"></select></label>
+    <label id="source-audio-patch-label" hidden>Destino del audio<select id="source-audio-patch"></select></label>
+    <label>Posición en la línea de tiempo (s)<input id="source-destination" type="number" min="0" step=".001" required></label>
+    <button type="button" id="source-use-playhead">Usar cabezal de la línea de tiempo</button>
     <p id="source-status" class="muted" role="status"></p>
     <div class="dialog-actions"><button type="button" id="source-close">Cerrar</button><button type="button" id="source-overwrite">Sobrescribir</button><button type="button" id="source-insert" class="primary">Insertar</button></div>
   </div>

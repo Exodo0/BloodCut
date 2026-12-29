@@ -11,6 +11,7 @@ import {Worker} from 'node:worker_threads';
 import {canvases,speed,duration,clipDefaults,validSettings,colorFilters,volumeAt,cropAt} from './public/editing.js';
 import {maskFilter,wipeFilter,rasterizePolygon} from './public/masks.js';
 import {sourceToTime,timeToSource,sliceCurve,validCurve,ptsExpression} from './public/retiming.js';
+import {validSourceRange,validSourceRanges} from './public/source-range.js';
 import {titleMotionExpr} from './public/title-motion.js';
 import {sampleTransform} from './public/visual-transform.js';
 import {validTypography,validTitleColor,titleFfmpegColor,typographyFontFile,typographyFilters,defaultTypography} from './public/typography.js';
@@ -422,7 +423,7 @@ async function command(c) {
       if(p.tracks.some(t=>!t||typeof t.id!=='string'||!['video','audio'].includes(t.kind))||
         p.clips.some(x=>!x||typeof x.id!=='string'||!p.tracks.some(t=>t.id===x.trackId)||!media.some(m=>m.id===x.mediaId&&x.outMs<=m.durationMs)||![x.startMs,x.inMs,x.outMs].every(n=>Number.isSafeInteger(n)&&n>=0)||x.outMs<=x.inMs)||
         p.clips.some(x=>!validSettings(clipDefaults(x),duration(x))||(x.keyframes!=null&&!validFrames(x.keyframes,duration(x)))||(x.cropFrames!=null&&!validCropFrames(x.cropFrames,duration(x)))||(x.trackingAnchors!=null&&!validTrackingAnchors(x.trackingAnchors,0,media.find(m=>m.id===x.mediaId)?.durationMs??0))||(x.trackingFrames!=null&&!validTrackingFrames(x.trackingFrames,media.find(m=>m.id===x.mediaId)?.durationMs??0))||['volumeKeyframes','duckKeyframes'].some(k=>x[k]!=null&&!validVolumeFrames(x[k],duration(x))))||
-        !validCanvasProject(p)||
+        !validCanvasProject(p)||(p.sourceRanges!=null&&!validSourceRanges(p.sourceRanges,media))||
         (p.workRange!=null&&!validWorkRange(p.workRange,timelineExtent(p)))||
         (p.titles!=null&&(!Array.isArray(p.titles)||p.titles.some(t=>typeof t.id!=='string'||!validTitle(t))))||
         (p.markers!=null&&(!Array.isArray(p.markers)||p.markers.some(m=>!m||typeof m.id!=='string'||!Number.isSafeInteger(m.timeMs)||m.timeMs<0||typeof m.label!=='string'||m.label.length>80)))||
@@ -473,23 +474,54 @@ async function command(c) {
       const next=await runEngine({type:'trim',clipId:clip.id,inMs:clip.inMs+offset,outMs:clip.outMs+offset});
       return save({...next,revision:project.revision+1});
     }
+    if(c.type==='setSourceRange') {
+      const medium=project.media.find(m=>m.id===c.mediaId);
+      if(!medium||(c.range!==null&&!validSourceRange(c.range,medium)))throw Error('Rango de origen inválido');
+      const sourceRanges={...project.sourceRanges};
+      if(c.range===null)delete sourceRanges[c.mediaId];else sourceRanges[c.mediaId]={inMs:c.range.inMs,outMs:c.range.outMs};
+      return save({...project,sourceRanges,revision:project.revision+1});
+    }
     if(c.type==='insertMedia') {
       const m=project.media.find(x=>x.id===c.mediaId),track=project.tracks.find(t=>t.id===c.trackId);
+      const audioTrack=c.audioTrackId==null?null:project.tracks.find(t=>t.id===c.audioTrackId);
       const {startMs,inMs,outMs,mode}=c;
       if(!m||!track||track.locked||!['insert','overwrite'].includes(mode)||![startMs,inMs,outMs].every(n=>Number.isSafeInteger(n)&&n>=0)||
         outMs<=inMs||outMs>m.durationMs||(track.kind==='video'&&!m.hasVideo)||(track.kind==='audio'&&!m.hasAudio)||
+        (c.audioTrackId!=null&&(!audioTrack||audioTrack.kind!=='audio'||audioTrack.locked||track.kind!=='video'||!m.hasAudio))||
         typeof c.clipId!=='string'||!c.clipId||project.clips.some(x=>x.id===c.clipId))throw Error('Inserción inválida');
       const end=startMs+outMs-inMs;
+      const targets=new Set([track.id,...(audioTrack?[audioTrack.id]:[])]);
+      const affected=project.clips.filter(x=>targets.has(x.trackId)&&x.startMs+duration(x)>startMs&&(mode==='insert'||x.startMs<end));
+      for(const x of affected)if(x.linkId&&project.clips.some(y=>y.linkId===x.linkId&&!targets.has(y.trackId)))
+        throw Error('Incluye todas las pistas de los clips vinculados o desvincúlalos primero');
       let next=structuredClone(project);
       for(const at of mode==='insert'?[startMs]:[startMs,end]) {
-        const crossing=next.clips.filter(x=>x.trackId===track.id&&x.startMs<at&&x.startMs+duration(x)>at);
-        for(const clip of crossing)next=await splitProject(next,clip,at,randomUUID());
+        const crossing=next.clips.filter(x=>targets.has(x.trackId)&&x.startMs<at&&x.startMs+duration(x)>at);
+        const done=new Set();
+        for(const clip of crossing) {
+          if(done.has(clip.id))continue;
+          const group=clip.linkId?next.clips.filter(x=>x.linkId===clip.linkId):[clip],pairs=[];
+          for(const member of group) {
+            if(!targets.has(member.trackId)||member.startMs>=at||member.startMs+duration(member)<=at)
+              throw Error('No se puede dividir el grupo vinculado en este punto');
+            const rightId=randomUUID();next=await splitProject(next,member,at,rightId);
+            pairs.push([member.id,rightId]);done.add(member.id);
+          }
+          if(clip.linkId) {
+            const rightLink=randomUUID(),leftIds=new Set(pairs.map(p=>p[0])),rightIds=new Set(pairs.map(p=>p[1]));
+            next.clips=next.clips.map(x=>leftIds.has(x.id)?{...x,linkId:clip.linkId}:rightIds.has(x.id)?{...x,linkId:rightLink}:x);
+          }
+        }
       }
-      if(mode==='insert')next.clips=next.clips.map(x=>x.trackId===track.id&&x.startMs>=startMs?{...x,startMs:x.startMs+outMs-inMs}:x);
-      else next.clips=next.clips.filter(x=>x.trackId!==track.id||x.startMs<startMs||x.startMs>=end);
-      next=await runEngine({type:'addClip',clip:{id:c.clipId,mediaId:m.id,trackId:track.id,startMs,inMs,outMs}},next);
-      if(track.magnetic)next=packTracks(next,[track.id]);
-      return save({...next,revision:project.revision+1});
+      if(mode==='insert')next.clips=next.clips.map(x=>targets.has(x.trackId)&&x.startMs>=startMs?{...x,startMs:x.startMs+outMs-inMs}:x);
+      else next.clips=next.clips.filter(x=>!targets.has(x.trackId)||x.startMs<startMs||x.startMs>=end);
+      const linkId=audioTrack?randomUUID():null;
+      next=await runEngine({type:'addClip',clip:{id:c.clipId,mediaId:m.id,trackId:track.id,startMs,inMs,outMs,
+        ...(linkId?{linkId,muted:true}:{})}},next);
+      if(audioTrack)next=await runEngine({type:'addClip',clip:{id:randomUUID(),mediaId:m.id,trackId:audioTrack.id,startMs,inMs,outMs,linkId}},next);
+      const magnetic=project.tracks.filter(t=>targets.has(t.id)&&t.magnetic).map(t=>t.id);
+      if(magnetic.length)next=packTracks(next,magnetic);
+      return save({...next,...(c.rememberSourceRange===true?{sourceRanges:{...next.sourceRanges,[m.id]:{inMs,outMs}}}:{}),revision:project.revision+1});
     }
     if(c.type==='split')return save({...await splitProject(project,project.clips.find(x=>x.id===c.clipId),c.atMs,c.newId),revision:project.revision+1});
     if(c.type==='clearStabilization') {
