@@ -209,6 +209,17 @@ input[type="range"], input[type="checkbox"] { accent-color: var(--accent); }
 .track-toggle[aria-pressed="true"] { color: #ff806e; border-color: currentColor; }
 .check-label { display: flex; align-items: center; gap: 8px; }
 .preview-frame { container-type: inline-size; }
+.visual-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 8px 0; }
+#visual-overlay { position: absolute; inset: 0; z-index: 5; pointer-events: none; }
+#visual-box { position: absolute; border: 2px solid #ff806e; transform-origin: center; pointer-events: auto;
+  cursor: move; touch-action: none; outline-offset: 3px; }
+button.visual-handle { position: absolute; width: 16px; height: 16px; min-width: 0; padding: 0; border: 2px solid white;
+  border-radius: 3px; background: #d65c47; touch-action: none; }
+button.visual-handle.tl { top: -8px; left: -8px; cursor: nwse-resize; }
+button.visual-handle.tr { top: -8px; right: -8px; cursor: nesw-resize; }
+button.visual-handle.bl { bottom: -8px; left: -8px; cursor: nesw-resize; }
+button.visual-handle.br { bottom: -8px; right: -8px; cursor: nwse-resize; }
+button.visual-handle.rotate { top: 5px; left: 50%; transform: translateX(-50%); width: 24px; height: 24px; border-radius: 50%; cursor: grab; color: white; }
 #preview-titles { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
 .preview-title { position: absolute; transform: translate(-50%, -50%); white-space: pre; font-weight: 500; line-height: 1.2; text-align: center; }
 .title-box { background: rgba(0,0,0,var(--text-box-opacity,.65)); padding: .2em; }

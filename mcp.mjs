@@ -77,7 +77,7 @@ const tools=[
   ['caption_update','Editar un subtítulo',schema({id:str,startMs:num,endMs:num,text:str,style,typography,...rev},['id','startMs','endMs','text'])],
   ['caption_delete','Eliminar un subtítulo',schema({id:str,...rev},['id'])],
   ['track_add','Añadir una pista de video o audio',schema({kind:str,name:str,...rev},['kind'])],
-  ['clip_transform','Definir fotogramas clave de posición y escala',schema({clipId:str,keyframes:{type:'array',items:frame,maxItems:100},...rev},['clipId','keyframes'])],
+  ['clip_transform','Definir posición, escala y rotación',schema({clipId:str,keyframes:{type:'array',items:frame,maxItems:100},rotation:{type:'integer',minimum:0,maximum:359},...rev},['clipId'])],
   ['clip_volume_keyframes','Animar el volumen de un clip',schema({clipId:str,keyframes:{type:'array',maxItems:100,items:{
     type:'object',properties:{timeMs:num,volumePct:{type:'integer',minimum:0,maximum:200}},required:['timeMs','volumePct'],additionalProperties:false
   }},...rev},['clipId','keyframes'])],

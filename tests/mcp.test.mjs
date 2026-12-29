@@ -58,6 +58,9 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     const sticker=await rpc('tools/call',{name:'sticker_add',arguments:{stickerId:'arrow',startMs:0,durationMs:500}});
     assert.ok(!sticker.result.isError,JSON.stringify(sticker));
     const clip=JSON.parse(sticker.result.content[0].text).clips[0];
+    const rotated=await rpc('tools/call',{name:'clip_transform',arguments:{clipId:clip.id,rotation:90}});
+    assert.ok(!rotated.result.isError,JSON.stringify(rotated));
+    assert.equal(JSON.parse(rotated.result.content[0].text).clips[0].rotation,90);
     const moved=await rpc('tools/call',{name:'clip_group_move',arguments:{clipIds:[clip.id],anchorId:clip.id,trackId:clip.trackId,startMs:200}});
     assert.ok(!moved.result.isError,JSON.stringify(moved));
     const slipped=await rpc('tools/call',{name:'clip_slip',arguments:{clipId:clip.id,offsetMs:100}});

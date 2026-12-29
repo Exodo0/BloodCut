@@ -36,6 +36,11 @@
     </aside>
     <section class="viewer-panel">
       <h2 class="panel-title">Visor</h2>
+      <div class="visual-tools">
+        <label class="check-label"><input type="checkbox" id="visual-enable"> Transformar en visor</label>
+        <label class="check-label"><input type="checkbox" id="visual-animate"> Fotograma clave</label>
+        <span id="visual-hint" class="muted" aria-live="polite"></span>
+      </div>
       <label class="canvas-control">Formato del lienzo
         <select id="canvas-select">
           <option value="vertical">Vertical · 9:16</option>
@@ -56,6 +61,15 @@
       </details>
       <div class="preview-stage">
         <div class="preview-frame" style="position:relative">
+          <div id="visual-overlay" hidden>
+            <div id="visual-box" tabindex="0" role="group" aria-label="Transformar capa seleccionada">
+              <button type="button" data-action="resize" class="visual-handle tl" aria-label="Redimensionar"></button>
+              <button type="button" data-action="resize" class="visual-handle tr" aria-label="Redimensionar"></button>
+              <button type="button" data-action="resize" class="visual-handle bl" aria-label="Redimensionar"></button>
+              <button type="button" data-action="resize" class="visual-handle br" aria-label="Redimensionar"></button>
+              <button type="button" data-action="rotate" class="visual-handle rotate" aria-label="Rotar">↻</button>
+            </div>
+          </div>
           <div id="preview-layers" aria-hidden="true"></div>
           <div id="preview-titles" aria-hidden="true"></div>
           <div id="preview-empty" class="muted">Importa un video para comenzar</div>
@@ -225,8 +239,8 @@
           <label>Inicio (s)<input id="title-start" type="number" min="0" step=".001" value="0" required></label>
           <label>Fin (s)<input id="title-end" type="number" min="0" step=".001" value="3" required></label>
           <label>Tamaño<input id="title-size" type="number" min="24" max="160" value="80" required></label>
-          <label>Posición X (0–1)<input id="title-x" type="number" min="0" max="1" step=".01" value=".5" required></label>
-          <label>Posición Y (0–1)<input id="title-y" type="number" min="0" max="1" step=".01" value=".5" required></label>
+          <label>Posición X (0–1)<input id="title-x" type="number" min="0" max="1" step=".0001" value=".5" required></label>
+          <label>Posición Y (0–1)<input id="title-y" type="number" min="0" max="1" step=".0001" value=".5" required></label>
           <label>Color<select id="title-color"><option value="white">Blanco</option><option value="yellow">Amarillo</option><option value="coral">Coral</option><option value="black">Negro</option><option value="custom">Personalizado</option></select></label>
           <label id="title-custom-color-row" hidden>Color personalizado<input id="title-custom-color" type="color" value="#ffffff"></label>
           <label class="check-label"><input id="title-box" type="checkbox"> Fondo oscuro</label>

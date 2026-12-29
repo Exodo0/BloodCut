@@ -1,6 +1,6 @@
 # BloodCut
 
-Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.17 incorpora estilos tipográficos para títulos y subtítulos.
+Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.18 incorpora transformación directa en el visor.
 
 ## Funciones
 
@@ -19,6 +19,7 @@ Editor de video local para Windows x64, con interfaz de escritorio WebView2, mot
 - Ajustar cinco bandas de ecualización, panorama y compresión por clip. El inspector ofrece preajustes y escucha previa.
 - Crear títulos animados con posición, tamaño, color y fondo. Añadir gráficos originales editables. Crear y editar subtítulos, importar y exportar SRT.
 - Personalizar títulos y subtítulos con Plex Sans, Serif o Mono, peso, alineación, contorno, sombra, fondo y espacio entre líneas. Los títulos admiten colores personalizados.
+- Mover y escalar clips y títulos desde el visor. Girar clips y crear fotogramas clave de posición y escala con los controles visuales.
 - Exportar MP4 o MOV con audio, títulos y subtítulos a 720p, 1080p o 4K, con 24, 30 o 60 fotogramas por segundo. Exportar audio en WAV o MP3. Consultar el progreso y cancelar.
 - Guardar y abrir proyectos JSON con extensión `.bloodcut`.
 - Crear proxies de video y audio a 540p o 720p para el visor. El modo automático los prepara al usar medios de alta resolución o frecuencia. La exportación siempre usa los medios originales.
@@ -32,6 +33,8 @@ Editor de video local para Windows x64, con interfaz de escritorio WebView2, mot
 La transcripción automática local queda para una fase posterior. El reencuadre detecta movimiento y puede seguir elementos ajenos al sujeto deseado. La cobertura y las fases pendientes están en [la revisión de funciones](PARITY.md).
 
 ## Flujo de edición
+
+Activa **Transformar en visor** para seleccionar una capa visible y arrastrarla. Las esquinas cambian su tamaño y el control circular gira el clip completo. Con **Fotograma clave** activado, la posición y la escala se guardan en el cursor. Sin esa opción se ajusta toda la trayectoria. Las flechas mueven la capa enfocada y Mayús aumenta el desplazamiento.
 
 Importa medios y añádelos a la línea de tiempo con el botón de cada elemento o arrastrándolos a una pista. Selecciona un clip para ajustar sus límites y efectos en el inspector. También puedes arrastrar sus bordes para recortarlo. Para una transición, coloca dos clips consecutivos en la misma pista de video, selecciona el segundo y aplica la transición. Mantén Alt al soltar un clip para omitir el ajuste a bordes. Las imágenes se añaden con cinco segundos de duración inicial y se pueden recortar o extender.
 

@@ -7,6 +7,8 @@ import {timeToSource,sourceToTime,rateAtSource,sliceCurve} from './retiming.js';
 import {titleMotion} from './title-motion.js';
 import {typographyCss,titlePalette,titleCssColor,defaultTypography} from './typography.js';
 import {setupTypographyFields} from './typography-editor.js';
+import {sampleTransform,visualBounds,insideVisualBounds} from './visual-transform.js';
+import {setupVisualTransform} from './visual-transform-editor.js';
 import {wavFromAudio} from './voiceover.js';
 import {interpolationFactor} from './interpolation.js';
 import {stickers} from './stickers.js';
@@ -41,6 +43,7 @@ let token = '', project = null, selected = null, position = 0, playing = false;
 let hslPreview=null;
 let layerPreview=null;
 let audioMixPreview=null;
+let visualEditor=null,visualDraft=null,visualTitleId=null;
 const clipHsl=c=>hslPreview?.id===c.id?hslPreview.settings:c.hsl;
 const selection=new Set();
 let dragContext=null;
@@ -65,8 +68,9 @@ function magneticDropTime(track,at) {
   try{return magneticPlace(project,after,[...map.keys()],mediaId?'__drag-preview__':clipId).clips.find(c=>c.id===(mediaId?'__drag-preview__':clipId))?.startMs;}
   catch{return null;}
 }
-function selectOnly(id) {selected=id;selection.clear();if(id)selection.add(id);}
+function selectOnly(id) {visualTitleId=null;selected=id;selection.clear();if(id)selection.add(id);}
 function selectClip(id,extend=false) {
+  visualTitleId=null;
   if(!extend){selectOnly(id);return;}
   if(selection.has(id)){selection.delete(id);if(selected===id)selected=[...selection].at(-1)||null;}
   else {selection.add(id);selected=id;}
@@ -350,7 +354,8 @@ function renderTracks() {
     row.append(label,lane);titleTrack.append(row);
   }
 }
-function editTitle(t) {
+function editTitle(t,focus=true) {
+  visualTitleId=t.id;
   editingTitle=t.id;$('title-details').open=true;
   for(const [id,value] of Object.entries({'title-text':t.text,'title-start':seconds(t.startMs),'title-end':seconds(t.endMs),
     'title-size':t.size,'title-x':t.x,'title-y':t.y,'title-color':Object.hasOwn(titlePalette,t.color)?t.color:'custom'}))$(id).value=value;
@@ -359,7 +364,7 @@ function editTitle(t) {
   $('title-box').checked=t.box;$('title-submit').textContent='Guardar título';$('title-reset').hidden=false;
   titleType.set(t.typography);
   $('title-animation').value=t.animation||'none';$('title-animation-ms').value=(t.animationMs??500)/1000;
-  $('title-text').focus();
+  if(focus)$('title-text').focus();visualEditor?.update();
 }
 function fillKeyframe(k) {
   $('key-time').value=seconds(k.timeMs);$('key-scale').value=k.scale;$('key-x').value=k.x;$('key-y').value=k.y;
@@ -513,7 +518,8 @@ function syncMedia() {
   const upcoming=timelineIndex.upcoming(position,2000).filter(c=>!track(c)?.hidden&&track(c)?.kind==='video'&&media(c.mediaId)?.hasVideo&&!media(c.mediaId)?.hasImage);
   proxyController.ensure([...visible,...upcoming.slice(0,3)].map(c=>c.stabilizedId||c.mediaId));
   const wantedVideos=new Set();
-  for(const [index,c] of visible.entries()) {
+  for(const [index,original] of visible.entries()) {
+    const c=visualDraft?.type==='clip'&&visualDraft.value.id===original.id?visualDraft.value:original;
     wantedVideos.add(c.id);
     const previewId=media(c.stabilizedId)?.derivedFrom===c.mediaId?c.stabilizedId:c.mediaId;
     const previewUrl=proxyController.url(previewId);
@@ -557,7 +563,7 @@ function syncMedia() {
     layer.style.maskComposite=wipe?'intersect':mask.composite;
     layer.style.maskSize=shape||['polygon','bezier'].includes(c.maskType)?'100% 100%':'auto';
     video.style.objectFit=c.fit||'contain';
-    const crop=cropAt(c,elapsed);video.style.objectPosition=crop.x+'% '+crop.y+'%';
+    const crop=cropAt(c,elapsed);video.style.objectPosition=c.fit==='cover'?crop.x+'% '+crop.y+'%':'center';
     const orientation='rotate('+(c.rotation||0)+'deg) scale('+(c.flipX?-1:1)+','+(c.flipY?-1:1)+')';
     video.style.transform=orientation;if(entry.canvas)entry.canvas.style.transform=orientation;
     const hsl=clipHsl(c);
@@ -609,12 +615,14 @@ function syncMedia() {
   }
   for (const [id,{element:a,chain}] of audio) if (!wanted.has(id)) {a.pause();chain?.disconnect();audio.delete(id);}
   const caps = (project.captions || []).filter(c => position >= c.startMs && position < c.endMs);
-  const titles=(project.titles||[]).filter(t=>position>=t.startMs&&position<t.endMs);
+  const titles=(project.titles||[]).map(t=>visualDraft?.type==='title'&&visualDraft.value.id===t.id?visualDraft.value:t)
+    .filter(t=>position>=t.startMs&&position<t.endMs);
   const signature=JSON.stringify([titles,project.canvas]);
   if(signature!==titleSignature) {
     titleSignature=signature;$('preview-titles').replaceChildren();
     for(const t of titles) {
       const node=el('div','preview-title',t.text);
+      node.dataset.titleId=t.id;
       node.style.left=t.x*100+'%';node.style.top=t.y*100+'%';
       node.style.fontSize=t.size/10.8+'cqw';
       node.style.color=titleCssColor(t.color);typographyCss(node,t.typography);
@@ -640,6 +648,7 @@ function syncMedia() {
   $('seek').max = Math.max(1,total()); $('seek').value = position; $('time').textContent = clock(position);
   const scale = Math.max(10000,total()*1.08);
   document.querySelectorAll('.playhead').forEach(h => h.style.setProperty('--playhead',position/scale*100+'%'));
+  visualEditor?.update();
 }
 function seek(ms) {position = Math.max(0,Math.min(total(),ms)); syncMedia();}
 function stop() {if(recording)finishVoice();playing=false; cancelAnimationFrame(frame); $('play').textContent='▶';
@@ -753,6 +762,50 @@ setupColorCurves({getClip:()=>project?.clips.find(c=>c.id===selected),save:curve
 setupLayerEffectEditor({getClip:()=>{const c=project?.clips.find(c=>c.id===selected);return c&&{...c,timelineDuration:duration(c)};},
   getPosition:()=>position,seekTo:ms=>{stop();seek(ms);},preview:(id,settings)=>{layerPreview=id?{id,settings}:null;syncMedia();},
   save:(id,settings)=>command('setClipSettings',{clipId:id,settings})});
+function visualTarget(type,id) {
+  if(!project||!id)return null;
+  const original=(type==='title'?project.titles:project.clips)?.find(x=>x.id===id);
+  if(!original)return null;
+  const value=visualDraft?.type===type&&visualDraft.value.id===id?visualDraft.value:original;
+  if(type==='title')return position>=value.startMs&&position<value.endMs?{type,value}:null;
+  const track=project.tracks.find(t=>t.id===value.trackId);
+  if(track?.kind!=='video'||track.hidden||track.locked||position<value.startMs||position>=value.startMs+duration(value))return null;
+  return {type,value,timeMs:Math.round(position-value.startMs)};
+}
+function getVisualBounds(target) {
+  const frame=document.querySelector('.preview-frame').getBoundingClientRect();
+  if(target.type==='title') {
+    const node=[...$('preview-titles').children].find(n=>n.dataset.titleId===target.value.id);
+    if(!node)return null;const r=node.getBoundingClientRect();
+    return {cx:r.left-frame.left+r.width/2,cy:r.top-frame.top+r.height/2,width:r.width,height:r.height,angle:0};
+  }
+  const c=target.value,m=media(c.mediaId),elapsed=position-c.startMs;
+  return visualBounds({width:frame.width,height:frame.height,mediaWidth:m?.width,mediaHeight:m?.height,fit:c.fit,
+    crop:cropAt(c,elapsed),transform:sampleTransform(c.keyframes,elapsed),rotation:c.rotation||0,motion:transitionMotion(c,elapsed)});
+}
+visualEditor=setupVisualTransform({
+  getTarget:()=>visualTitleId?visualTarget('title',visualTitleId):visualTarget('clip',selected),
+  getBounds:getVisualBounds,
+  pickTarget:point=>{
+    const titles=[...(project?.titles||[])].reverse();
+    for(const t of titles){const target=visualTarget('title',t.id);if(target&&insideVisualBounds(point,getVisualBounds(target)))return target;}
+    const order=new Map((project?.tracks||[]).map((t,i)=>[t.id,i]));
+    const clips=[...(project?.clips||[])].sort((a,b)=>order.get(b.trackId)-order.get(a.trackId)||b.startMs-a.startMs);
+    for(const c of clips){const target=visualTarget('clip',c.id);if(target&&insideVisualBounds(point,getVisualBounds(target)))return target;}
+    return null;
+  },
+  selectTarget:target=>{if(target.type==='title')editTitle(target.value,false);else{selectOnly(target.value.id);render();}},
+  preview:draft=>{visualDraft=draft;syncMedia();},
+  save:async(target,draft)=>{
+    const v=draft.value;
+    if(target.type==='title'){
+      const ok=await command('updateTitle',v);
+      if(ok&&editingTitle===v.id){$('title-x').value=v.x.toFixed(4);$('title-y').value=v.y.toFixed(4);$('title-size').value=v.size;}
+      return ok;
+    }
+    return command('setTransform',{clipId:v.id,keyframes:v.keyframes||[],rotation:v.rotation||0});
+  },stop
+});
 setupAudioMixEditor({getClip:()=>project?.clips.find(c=>c.id===selected),
   preview:(id,settings)=>{audioMixPreview=id?{id,settings}:null;syncMedia();},
   play:()=>{if(playing){stop();return false;}const c=project?.clips.find(x=>x.id===selected);if(!c)return false;
@@ -896,6 +949,7 @@ $('title-form').onsubmit = async e => {
 };
 $('title-reset').onclick = () => {
   editingTitle=null;$('title-text').value='';$('title-submit').textContent='Añadir título';$('title-reset').hidden=true;
+  visualTitleId=null;visualEditor?.update();
   $('title-animation').value='none';$('title-animation-ms').value='.5';
   $('title-color').value='white';$('title-color').onchange();titleType.set();
 };

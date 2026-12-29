@@ -407,8 +407,11 @@ async function command(c) {
     }
     if(c.type==='setTransform') {
       const clip=project.clips.find(x=>x.id===c.clipId);
-      if(!clip||!validFrames(c.keyframes,duration(clip)))throw Error('Transformación inválida');
-      return save({...project,revision:project.revision+1,clips:project.clips.map(x=>x.id===c.clipId?{...x,keyframes:[...c.keyframes].sort((a,b)=>a.timeMs-b.timeMs)}:x)});
+      if(!clip||(c.keyframes==null&&c.rotation==null)||(c.keyframes!=null&&!validFrames(c.keyframes,duration(clip)))||
+        (c.rotation!=null&&(!Number.isInteger(c.rotation)||c.rotation<0||c.rotation>=360)))throw Error('Transformación inválida');
+      return save({...project,revision:project.revision+1,clips:project.clips.map(x=>x.id===c.clipId?{...x,
+        ...(c.keyframes!=null?{keyframes:[...c.keyframes].sort((a,b)=>a.timeMs-b.timeMs)}:{}),
+        ...(c.rotation!=null?{rotation:c.rotation}:{})}:x)});
     }
     if(c.type==='setVolumeKeyframes') {
       const clip=project.clips.find(x=>x.id===c.clipId);
