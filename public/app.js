@@ -47,6 +47,7 @@ import {setupSceneEditor} from './scene-editor.js';
 import {setupBeatEditor} from './beat-editor.js';
 import {setupSplitLayoutEditor} from './split-layout-editor.js';
 import {setupTextStyleEditor} from './text-style-editor.js';
+import {setupTitleTemplates} from './title-template-editor.js';
 import {setupAudioMixEditor} from './audio-mix-editor.js';
 import {setupVolumeEnvelope} from './volume-envelope-editor.js';
 import {setupSourceEditor} from './source-editor.js';
@@ -300,6 +301,7 @@ setupSceneEditor({getProject:()=>project,getSelected:()=>project?.clips.find(c=>
 setupBeatEditor({getSelected:()=>project?.clips.find(c=>c.id===selected),api,commit:command,seek,prepare:()=>stop()});
 setupSplitLayoutEditor({getProject:()=>project,getSelection:()=>[...selection],commit:command,prepare:()=>stop()});
 setupTextStyleEditor({getProject:()=>project,getSelectedText:()=>selectedText,commit:command});
+setupTitleTemplates({getProject:()=>project,getPosition:()=>position,commit:command});
 function renderMedia() {
   const list = $('media-list'); list.replaceChildren();
   mediaLibrary?.sync();const visible=mediaLibrary?.visible()||project.media.filter(m=>!m.derivedFrom);
@@ -1050,7 +1052,7 @@ function render() {
   $('export-canvas-size').textContent='Dimensiones del lienzo · '+canvas.width+' × '+canvas.height;
   document.querySelector('.preview-frame').style.aspectRatio=canvas.width+' / '+canvas.height;
   $('revision').textContent = 'Proyecto local · r' + project.revision;
-  $('export').disabled = !project.clips.length || !!job;
+  $('export').disabled = !(project.clips.length||project.titles?.length||project.captions?.length) || !!job;
   renderMedia();renderTracks();renderInspector();syncMedia();
 }
 $('import').onclick = () => $('files').click();

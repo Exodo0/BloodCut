@@ -312,6 +312,16 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:240000,skip:
       await waitFor(()=>evaluate("document.getElementById('status').textContent==='Proyecto abierto' && document.querySelectorAll('#tracks .clip').length===1"));
       await evaluate("delete window.confirm;true");
       await evaluate("document.querySelector('#tracks .clip').click();true");
+      await evaluate("document.getElementById('title-templates-open').click();document.getElementById('title-templates-headline').value='Mi estreno';document.getElementById('title-templates-headline').dispatchEvent(new Event('input'));true");
+      assert.equal(await evaluate("document.getElementById('title-templates-dialog').open && document.querySelectorAll('#title-templates-preview .title-template-text').length>=1"),true);
+      await evaluate("document.getElementById('title-templates-name').value='Mi apertura';document.getElementById('title-templates-save').click();true");
+      await waitFor(()=>evaluate("document.getElementById('title-templates-status').textContent.includes('guardado')"));
+      await evaluate("document.getElementById('title-templates-apply').click();true");
+      await waitFor(()=>evaluate("!document.getElementById('title-templates-dialog').open"));
+      await evaluate("document.getElementById('undo').click();true");
+      await waitFor(()=>evaluate("(async()=>{const {token}=await (await fetch('/api/session')).json(),p=await (await fetch('/api/state',{headers:{'x-bloodcut-token':token}})).json();return !p.titles.length})()"));
+      await evaluate("document.getElementById('undo').click();true");
+      await waitFor(()=>evaluate("(async()=>{const {token}=await (await fetch('/api/session')).json(),p=await (await fetch('/api/state',{headers:{'x-bloodcut-token':token}})).json();return !p.titleTemplates?.length})()"));
       await evaluate("document.getElementById('volume-graph-open').click();document.getElementById('volume-graph-preset').value='both';document.getElementById('volume-graph-preset').dispatchEvent(new Event('change'));true");
       assert.equal(await evaluate("document.getElementById('volume-graph-dialog').open && document.querySelectorAll('#volume-graph-svg .volume-point').length>=3"),true);
       await waitFor(()=>evaluate("!!document.querySelector('#volume-graph-svg .volume-wave')"));

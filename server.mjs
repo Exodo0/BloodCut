@@ -13,6 +13,7 @@ import {maskFilter,wipeFilter,rasterizePolygon} from './public/masks.js';
 import {sourceToTime,timeToSource,sliceCurve,validCurve,ptsExpression} from './public/retiming.js';
 import {validSourceRange,validSourceRanges} from './public/source-range.js';
 import {titleMotionExpr,captionMotionExpr,validTitleMotion,textSizeFilter} from './public/title-motion.js';
+import {titleTemplates,validTitleTemplates,validTemplateSettings,resolveTitleTemplate,buildTitleTemplate} from './public/title-templates.js';
 import {sampleTransform} from './public/visual-transform.js';
 import {validTypography,validTitleColor,titleFfmpegColor,typographyFontFile,typographyFilters,defaultTypography} from './public/typography.js';
 import {duckEnvelope} from './public/ducking.js';
@@ -193,6 +194,7 @@ function refreshSubjectLinks(next,previous) {
   return {...next,clips};
 }
 async function save(next, remember=true, replaceProject=false) {
+  if(!validTitleTemplates(next.titleTemplates))throw Error('Biblioteca de títulos inválida');
   if(!validLutLibrary(next.colorLuts)||next.clips.some(c=>c.lutId&&!resolveLut(c.lutId,next.colorLuts||[])))throw Error('Biblioteca LUT o referencia inválida');
   if(!validProjectId(next.projectId))next={...next,projectId:replaceProject?randomUUID():project.projectId};
   if(next.workRange)next={...next,workRange:fitWorkRange(next.workRange,timelineExtent(next))};
@@ -688,6 +690,25 @@ async function command(c) {
       const luts=project.colorLuts||[];
       if(!luts.some(l=>l.id===c.id)||project.clips.some(x=>x.lutId===c.id))throw Error('LUT inexistente o en uso');
       return save({...project,revision:project.revision+1,colorLuts:luts.filter(l=>l.id!==c.id)});
+    }
+    if(['saveTitleTemplate','deleteTitleTemplate','applyTitleTemplate'].includes(c.type)) {
+      if(!Number.isSafeInteger(c.expectedRevision))throw Error('Se requiere la revisión del proyecto');
+      const custom=project.titleTemplates||[];
+      if(c.type==='saveTitleTemplate') {
+        if(custom.length>=30||!resolveTitleTemplate(c.templateId,custom)||typeof c.name!=='string'||
+          !c.name.trim()||c.name.trim().length>80||!validTemplateSettings(c.settings))throw Error('Plantilla inválida o biblioteca llena');
+        const baseId=resolveTitleTemplate(c.templateId,custom).baseId;
+        return save({...project,revision:project.revision+1,titleTemplates:[...custom,
+          {id:randomUUID(),name:c.name.trim(),baseId,settings:c.settings}]});
+      }
+      if(c.type==='deleteTitleTemplate') {
+        if(!custom.some(t=>t.id===c.id))throw Error('Plantilla personal inexistente');
+        return save({...project,revision:project.revision+1,titleTemplates:custom.filter(t=>t.id!==c.id)});
+      }
+      const template=resolveTitleTemplate(c.templateId,custom);
+      const layers=buildTitleTemplate(c.templateId,custom,c.settings??template?.settings,c.startMs);
+      if(!layers?.length||layers.some(t=>!validTitle(t)))throw Error('No se pudo crear el título de plantilla');
+      return save({...project,revision:project.revision+1,titles:[...(project.titles||[]),...layers.map(t=>({...t,id:randomUUID()}))]});
     }
     if(c.type==='newProject') return save({...initial(),revision:project.revision+1},true,true);
     if(c.type==='addSticker') {
@@ -1685,7 +1706,7 @@ function rampAudio(filters,n,clip) {
 }
 async function validateExport(options={},source=project) {
   if(!options||typeof options!=='object'||Array.isArray(options))throw Error('Ajustes de exportación inválidos');
-  if(!source.clips.length) throw Error('No hay clips para exportar');
+  if(!source.clips.length&&!source.titles?.length&&!source.captions?.length) throw Error('No hay contenido para exportar');
   const {resolution=1080,fps=30,quality='balanced',format='mp4',range,frameMs=0,gifLoop=true,codec='h264',videoKbps=0,audioKbps=0}=options;
   if(![480,720,1080,2160,'canvas'].includes(resolution)||!(format==='gif'?gifRates:videoRates).includes(fps)||
     !['small','balanced','high'].includes(quality)||!['mp4','mov','wav','mp3','gif','png'].includes(format)||typeof gifLoop!=='boolean'||
@@ -1886,7 +1907,8 @@ async function exportVideo(options={},source=project) {
   if(!videoOnly&&exportRange&&!audios.length&&anyAudio) {
     filters.push('anullsrc=r=48000:cl=stereo,atrim=duration='+Math.max(totalDuration,exportRange.endMs/1000)+'[silentaudio]');audios.push('silentaudio');
   }
-  if(!audioOnly&&!videos.length&&!(exportRange&&anyVideo)) throw Error('Se requiere al menos un clip de video');
+  if(!audioOnly&&!videos.length&&!(exportRange&&anyVideo)&&!snapshot.titles?.length&&!snapshot.captions?.length)
+    throw Error('Se requiere video, títulos o subtítulos');
   if(audioOnly&&!audios.length)throw Error('No hay audio activo para exportar');
   if(!audioOnly) {
   for(const text of [...(snapshot.captions||[]),...(snapshot.titles||[])])totalDuration=Math.max(totalDuration,text.endMs/1000);
@@ -2067,6 +2089,11 @@ const server=http.createServer(async(req,res)=>{
     if(p==='/api/recovery'&&req.method==='GET') return json(res,200,{snapshots:await recovery.list(),startupRecovered});
     if(p==='/api/clipboard'&&req.method==='POST') {const b=await body(req);return json(res,200,await serial(()=>captureClips(b)));}
     if(p==='/api/stickers'&&req.method==='GET') return json(res,200,stickers);
+    if(p==='/api/title-templates'&&req.method==='GET')return json(res,200,
+      [...titleTemplates,...(project.titleTemplates||[])].map(t=>{
+        const {id,name,baseId,settings}=resolveTitleTemplate(t.id,project.titleTemplates||[]);
+        return {id,name,baseId,settings,builtin:!t.baseId};
+      }));
     if(p==='/api/text-styles'&&req.method==='GET')return json(res,200,[...builtinTextStyles,...(project.textStyles||[])]);
     if(p==='/api/proxies'&&req.method==='GET')return json(res,200,await proxies.list(u.searchParams.get('profile')??540));
     if(p==='/api/proxies'&&req.method==='POST'){const b=await body(req);return json(res,200,await proxies.enqueue(b.mediaIds,b.profile??540));}

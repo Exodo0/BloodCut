@@ -56,6 +56,32 @@ async function cleanup(s, dir) {
   await fs.rm(dir, {recursive: true, force: true, maxRetries: 5, retryDelay: 100});
 }
 
+test('Los diseños de títulos se guardan, aplican y exportan en una operación',{timeout:120000},async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-titles-'));let s;
+  try {
+    s=await startServer(dir);
+    const cmd=async c=>{const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
+    const catalog=(await request(s,'/api/title-templates')).value;
+    assert.ok(catalog.length>=6);
+    let state=(await request(s,'/api/state')).value;
+    const settings={...catalog[0].settings,headline:'Luna roja',subtitle:'',durationMs:1000};
+    state=await cmd({type:'saveTitleTemplate',templateId:catalog[0].id,name:'Mi apertura',settings,expectedRevision:state.revision});
+    const id=state.titleTemplates[0].id;
+    assert.equal((await request(s,'/api/command',{type:'applyTitleTemplate',templateId:id,startMs:0,expectedRevision:0})).status,400);
+    state=await cmd({type:'applyTitleTemplate',templateId:id,startMs:0,expectedRevision:state.revision});
+    assert.equal(state.titles.length,1);assert.equal(state.titles[0].text,'Luna roja');assert.ok(state.titles[0].motion);
+    const job=await request(s,'/api/export',{format:'png',resolution:720,frameMs:500});
+    assert.equal(job.status,200,JSON.stringify(job.value));let result;
+    for(let i=0;i<500;i++){result=(await request(s,'/api/jobs/'+job.value.id)).value;if(result.status!=='running')break;await delay(100);}
+    assert.equal(result.status,'complete',result.error);
+    const out=path.join(dir,'title.png');await fs.writeFile(out,Buffer.from(await (await fetch(s.url+result.download)).arrayBuffer()));
+    const pixels=(await exec(process.env.FFMPEG||'ffmpeg',['-v','error','-i',out,'-vf','format=rgb24','-frames:v','1','-f','rawvideo','pipe:1'],{encoding:'buffer',maxBuffer:10000000})).stdout;
+    assert.ok(pixels.some(v=>v>100),'El título debe verse en la exportación');
+    state=await cmd({type:'undo'});assert.equal(state.titles.length,0);assert.equal(state.titleTemplates.length,1);
+    state=await cmd({type:'deleteTitleTemplate',id,expectedRevision:state.revision});assert.equal(state.titleTemplates.length,0);
+  }finally{await cleanup(s,dir);}
+});
+
 test('Un look importado viaja con el proyecto y transforma la exportación',{timeout:120000},async()=>{
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-lut-'));let s;
   try{

@@ -35,6 +35,19 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     assert.equal(init.result.serverInfo.name,'BloodCut');
     mcp.stdin.write(JSON.stringify({jsonrpc:'2.0',method:'notifications/initialized'})+'\n');
     const list=await rpc('tools/list');assert.ok(list.result.tools.some(t=>t.name==='clip_split'));
+    for(const name of ['title_template_list','title_template_apply','title_template_save','title_template_delete'])
+      assert.ok(list.result.tools.some(t=>t.name===name));
+    const titles=await rpc('tools/call',{name:'title_template_list',arguments:{}});
+    const design=JSON.parse(titles.result.content[0].text)[0];
+    const savedDesign=await rpc('tools/call',{name:'title_template_save',arguments:{templateId:design.id,name:'Mi diseño',settings:design.settings}});
+    assert.ok(!savedDesign.result.isError,JSON.stringify(savedDesign));
+    const designId=JSON.parse(savedDesign.result.content[0].text).titleTemplates[0].id;
+    const appliedDesign=await rpc('tools/call',{name:'title_template_apply',arguments:{templateId:designId,startMs:0}});
+    assert.ok(!appliedDesign.result.isError,JSON.stringify(appliedDesign));
+    assert.equal(JSON.parse(appliedDesign.result.content[0].text).titles.length,2);
+    const deletedDesign=await rpc('tools/call',{name:'title_template_delete',arguments:{id:designId}});
+    assert.ok(!deletedDesign.result.isError,JSON.stringify(deletedDesign));
+    for(let i=0;i<3;i++)await rpc('tools/call',{name:'project_undo',arguments:{}});
     for(const name of ['recovery_list','recovery_checkpoint','recovery_restore','recovery_delete'])assert.ok(list.result.tools.some(t=>t.name===name));
     for(const name of ['export_queue_list','export_queue_add','export_queue_action'])assert.ok(list.result.tools.some(t=>t.name===name));
     const queue=await rpc('tools/call',{name:'export_queue_list',arguments:{}});

@@ -48,6 +48,7 @@
       <div id="media-list" class="media-list"></div>
       <details class="sticker-library" open>
         <summary>Gráficos originales</summary>
+        <button id="title-templates-open" type="button">Títulos animados</button>
         <div id="sticker-list" class="sticker-grid"></div>
       </details>
     </aside>
@@ -914,6 +915,32 @@
   </ol>
   <p class="muted">Puedes volver a esta guía desde la barra superior. Codex también puede controlar el editor mediante MCP.</p>
   <div class="dialog-actions"><button id="welcome-close" type="button">Empezar a editar</button><button id="welcome-import" type="button" class="primary">Importar medios</button></div>
+</dialog>
+<dialog id="title-templates-dialog" aria-labelledby="title-templates-heading">
+  <h2 id="title-templates-heading" class="panel-title">Títulos animados</h2>
+  <p class="muted">Elige un diseño y personalízalo. Cada línea se añadirá como título editable.</p>
+  <div id="title-templates-list" class="title-template-list" aria-label="Diseños disponibles"></div>
+  <div class="title-template-editor">
+    <div>
+      <div class="title-template-stage"><div id="title-templates-preview" class="title-template-preview"></div></div>
+      <label>Momento de vista previa<input id="title-templates-position" type="range" min="0" max="100" value="40"></label>
+    </div>
+    <div class="title-template-fields">
+      <label>Título<input id="title-templates-headline" maxlength="160" required></label>
+      <label>Texto secundario<input id="title-templates-subtitle" maxlength="160"></label>
+      <label>Color de acento<input id="title-templates-accent" type="color"></label>
+      <label>Duración (s)<input id="title-templates-duration" type="number" min="1" max="30" step=".1"></label>
+      <label>Inicio en proyecto (s)<input id="title-templates-start" type="number" min="0" step=".001"></label>
+      <button id="title-templates-cursor" type="button">Usar cursor</button>
+    </div>
+  </div>
+  <details class="effect-group">
+    <summary>Mis diseños</summary>
+    <label>Nombre para guardar<input id="title-templates-name" maxlength="80"></label>
+    <div class="dialog-actions"><button id="title-templates-save" type="button">Guardar diseño</button><button id="title-templates-delete" type="button">Eliminar diseño personal</button></div>
+  </details>
+  <p id="title-templates-status" class="muted" role="status"></p>
+  <div class="dialog-actions"><button id="title-templates-close" type="button">Cancelar</button><button id="title-templates-apply" type="button" class="primary">Añadir al proyecto</button></div>
 </dialog>
 <dialog id="volume-graph-dialog" aria-labelledby="volume-graph-heading">
   <h2 id="volume-graph-heading" class="panel-title">Gráfica de volumen</h2>

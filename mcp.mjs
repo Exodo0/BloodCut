@@ -40,6 +40,8 @@ const timeRange=schema({startMs:num,endMs:num},['startMs','endMs']);
 const style={type:'string',enum:['classic','bold','highlight']};
 const frame={type:'object',properties:{timeMs:num,scale:{type:'number',minimum:0.1,maximum:4},x:{type:'number',minimum:-2,maximum:2},y:{type:'number',minimum:-2,maximum:2},rotation:{type:'number',minimum:-3600,maximum:3600},easing:{type:'string',enum:['linear','easeIn','easeOut','easeInOut']},easeFrom:{type:'number',minimum:0,maximum:1},easeTo:{type:'number',minimum:0,maximum:1}},required:['timeMs','scale','x','y'],additionalProperties:false};
 const rev={expectedRevision:num};
+const titleTemplateSettings=schema({headline:str,subtitle:str,accent:str,durationMs:{type:'integer',minimum:1000,maximum:30000}},
+  ['headline','subtitle','accent','durationMs']);
 const exportOptionsSchema=schema({
   resolution:{anyOf:[{type:'integer',enum:[480,720,1080,2160]},{type:'string',enum:['canvas']}]},
   fps:{type:'number',enum:[...new Set([...gifRates,...videoRates])]},quality:{type:'string',enum:['small','balanced','high']},
@@ -86,6 +88,10 @@ const titlePhase=schema({type:{type:'string',enum:['none','fade','up','down','le
 const titleMotionFields={animation:{type:'string',enum:['none','fade','rise','slide']},animationMs:{type:'integer',minimum:100,maximum:5000},
   motion:{anyOf:[{type:'null'},schema({enter:titlePhase,exit:titlePhase},['enter','exit'])]}};
 const tools=[
+  ['title_template_list','Consultar diseños de títulos animados',schema()],
+  ['title_template_apply','Añadir un diseño como títulos editables',schema({templateId:str,startMs:num,settings:titleTemplateSettings,...rev},['templateId','startMs'])],
+  ['title_template_save','Guardar un diseño personalizado en el proyecto',schema({templateId:str,name:str,settings:titleTemplateSettings,...rev},['templateId','name','settings'])],
+  ['title_template_delete','Eliminar un diseño personal guardado',schema({id:str,...rev},['id'])],
   ['volume_envelope_apply','Aplicar un preajuste de volumen animado al clip',schema({
     clipId:str,preset:{type:'string',enum:['in','out','both','dip']},
     fadeMs:{type:'integer',minimum:1,maximum:600000},depth:{type:'integer',minimum:0,maximum:100},...rev
@@ -293,6 +299,12 @@ async function relinkFile(a) {
 }
 async function call(name,a={}) {
   const t=tools.find(x=>x[0]===name);if(!t)throw Error('Herramienta desconocida');validate(t,a);
+  if(name==='title_template_list')return api('/api/title-templates');
+  if(['title_template_apply','title_template_save','title_template_delete'].includes(name)){
+    const type={title_template_apply:'applyTitleTemplate',title_template_save:'saveTitleTemplate',title_template_delete:'deleteTitleTemplate'}[name];
+    const expectedRevision=a.expectedRevision??(await api('/api/state')).revision;
+    return api('/api/command','POST',{type,...a,expectedRevision});
+  }
   if(name==='volume_envelope_apply'){
     const project=await api('/api/state'),clip=project.clips.find(c=>c.id===a.clipId);
     if(!clip)throw Error('Clip inexistente');
@@ -382,8 +394,8 @@ async function dispatch(m) {
   if(m.method==='ping')return {};
   if(m.method==='tools/list')return {tools:tools.map(([name,description,inputSchema])=>({
     name,description,inputSchema,
-    annotations:{readOnlyHint:['project_inspect','recovery_list','export_status','export_queue_list','speed_ramp_list','color_lut_list','job_status','sticker_list','proxy_list','text_style_list','export_encoders'].includes(name),
-      destructiveHint:['recovery_restore','recovery_delete','color_lut_delete','clip_delete','clip_group_delete','clip_ripple_delete','media_insert','media_bin_delete','media_remove','caption_delete','title_delete','text_style_delete','timeline_range_remove','project_undo','export_cancel','export_queue_action','proxy_cancel','job_cancel'].includes(name),
+    annotations:{readOnlyHint:['project_inspect','recovery_list','export_status','export_queue_list','speed_ramp_list','color_lut_list','job_status','sticker_list','proxy_list','text_style_list','title_template_list','export_encoders'].includes(name),
+      destructiveHint:['recovery_restore','recovery_delete','color_lut_delete','title_template_delete','clip_delete','clip_group_delete','clip_ripple_delete','media_insert','media_bin_delete','media_remove','caption_delete','title_delete','text_style_delete','timeline_range_remove','project_undo','export_cancel','export_queue_action','proxy_cancel','job_cancel'].includes(name),
       openWorldHint:false}
   }))};
   if(m.method==='tools/call'){try{const result=await call(m.params?.name,m.params?.arguments);return {content:[{type:'text',text:JSON.stringify(result)}]};}catch(e){return {isError:true,content:[{type:'text',text:e.message}]};}}
