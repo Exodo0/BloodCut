@@ -88,7 +88,12 @@ const tools=[
   ['clip_delete','Eliminar un clip del proyecto',schema({clipId:str,...rev},['clipId'])],
   ['clip_ripple_delete','Eliminar un clip y cerrar el hueco en su pista',schema({clipId:str,...rev},['clipId'])],
   ['clip_add','Añadir un medio importado a una pista',schema({mediaId:str,trackId:str,startMs:num,inMs:num,outMs:num,...rev},['mediaId','trackId','startMs','inMs','outMs'])],
-  ['media_import','Importar un archivo dentro de una carpeta autorizada',schema({file:str},['file'])],
+  ['media_import','Importar un archivo autorizado, opcionalmente a una carpeta de medios',schema({file:str,binId:str},['file'])],
+  ['media_bin_add','Crear una carpeta de medios',schema({id:str,name:str,parentId:{anyOf:[str,{type:'null'}]},...rev},['name'])],
+  ['media_bin_update','Renombrar o mover una carpeta de medios',schema({id:str,settings:schema({name:str,parentId:{anyOf:[str,{type:'null'}]}}),...rev},['id','settings'])],
+  ['media_bin_delete','Eliminar una carpeta vacía',schema({id:str,...rev},['id'])],
+  ['media_info_set','Renombrar, mover, etiquetar o marcar medios como favoritos',schema({mediaIds:{type:'array',items:str,maxItems:500,minItems:1},
+    settings:schema({name:str,binId:{anyOf:[str,{type:'null'}]},favorite:{type:'boolean'},tags:{type:'array',items:str,maxItems:12}}),...rev},['mediaIds','settings'])],
   ['caption_add','Añadir un subtítulo manual',schema({startMs:num,endMs:num,text:str,style,typography,motion:titleMotionFields.motion,...rev},['startMs','endMs','text'])],
   ['caption_update','Editar un subtítulo',schema({id:str,startMs:num,endMs:num,text:str,style,typography,motion:titleMotionFields.motion,...rev},['id','startMs','endMs','text'])],
   ['caption_delete','Eliminar un subtítulo',schema({id:str,...rev},['id'])],
@@ -197,11 +202,11 @@ function validate(t,args) {
   for(const k of t[2].required)if(args[k]===undefined)throw Error('Falta '+k);
   for(const [k,v] of Object.entries(args)){const s=t[2].properties[k];if(!s||(s.type==='string'&&typeof v!=='string')||(s.type==='boolean'&&typeof v!=='boolean')||(s.type==='number'&&(!Number.isFinite(v)||v<(s.minimum??-Infinity)||v>(s.maximum??Infinity)))||(s.type==='object'&&(!v||typeof v!=='object'||Array.isArray(v)))||(s.type==='integer'&&(!Number.isSafeInteger(v)||v<(s.minimum??-Infinity)||v>(s.maximum??Infinity)))||(s.type==='array'&&(!Array.isArray(v)||v.length>s.maxItems))||(s.enum&&!s.enum.includes(v)))throw Error('Campo inválido: '+k);}
 }
-async function importFile(file) {
+async function importFile(file,binId) {
   const real=await fsp.realpath(file);const roots=(process.env.BLOODCUT_IMPORT_ROOTS||root).split(path.delimiter);
   let allowed=false;for(const r of roots){try{const dir=await fsp.realpath(r);const rel=path.relative(dir,real);if(rel&&!rel.startsWith('..'+path.sep)&&rel!=='..'&&!path.isAbsolute(rel))allowed=true;}catch{}}
   if(!allowed||!(await fsp.stat(real)).isFile())throw Error('Archivo fuera de las carpetas autorizadas');
-  const send=async()=>fetch(base+'/api/import?name='+encodeURIComponent(path.basename(real)),{method:'POST',headers:{'x-bloodcut-token':await connect()},body:fs.createReadStream(real),duplex:'half'});
+  const send=async()=>fetch(base+'/api/import?name='+encodeURIComponent(path.basename(real))+(binId?'&binId='+encodeURIComponent(binId):''),{method:'POST',headers:{'x-bloodcut-token':await connect()},body:fs.createReadStream(real),duplex:'half'});
   let r=await send();if(r.status===403){token=null;r=await send();}
   const o=await r.json();if(!r.ok)throw Error(o.error||'Error de importación');return o;
 }
@@ -212,7 +217,7 @@ async function call(name,a={}) {
   if(name==='proxy_generate')return api('/api/proxies','POST',a);
   if(name==='proxy_cancel')return api('/api/proxies/cancel','POST',{});
   if(name==='sticker_list')return api('/api/stickers');
-  if(name==='media_import')return importFile(a.file);
+  if(name==='media_import')return importFile(a.file,a.binId);
   if(name==='export_start')return api('/api/export','POST',a);
   if(name==='clip_stabilize')return api('/api/stabilize','POST',a);
   if(name==='background_remove')return api('/api/remove-background','POST',a);
@@ -228,6 +233,10 @@ async function call(name,a={}) {
   if(name==='clips_paste')return api('/api/command','POST',{type:'pasteClips',...a});
   if(name==='track_audio_set')return api('/api/command','POST',{type:'setTrackAudio',...a});
   if(name==='track_order_set')return api('/api/command','POST',{type:'setTrackOrder',...a});
+  if(['media_bin_add','media_bin_update','media_bin_delete','media_info_set'].includes(name)) {
+    const type={media_bin_add:'mediaBinAdd',media_bin_update:'mediaBinUpdate',media_bin_delete:'mediaBinDelete',media_info_set:'setMediaInfo'}[name];
+    return api('/api/command','POST',{type,...a});
+  }
   if(name==='source_range_set')return api('/api/command','POST',{type:'setSourceRange',...a});
   if(name==='clip_reframe')return api('/api/reframe','POST',a);
   if(name==='subject_track')return api('/api/track-subject','POST',a);
@@ -244,7 +253,7 @@ async function dispatch(m) {
   if(m.method==='tools/list')return {tools:tools.map(([name,description,inputSchema])=>({
     name,description,inputSchema,
     annotations:{readOnlyHint:['project_inspect','export_status','job_status','sticker_list','proxy_list'].includes(name),
-      destructiveHint:['clip_delete','clip_group_delete','clip_ripple_delete','media_insert','caption_delete','title_delete','project_undo','export_cancel','proxy_cancel','job_cancel'].includes(name),
+      destructiveHint:['clip_delete','clip_group_delete','clip_ripple_delete','media_insert','media_bin_delete','caption_delete','title_delete','project_undo','export_cancel','proxy_cancel','job_cancel'].includes(name),
       openWorldHint:false}
   }))};
   if(m.method==='tools/call'){try{const result=await call(m.params?.name,m.params?.arguments);return {content:[{type:'text',text:JSON.stringify(result)}]};}catch(e){return {isError:true,content:[{type:'text',text:e.message}]};}}

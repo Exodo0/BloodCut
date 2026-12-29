@@ -30,6 +30,16 @@
       <h2 class="panel-title">Biblioteca</h2>
       <input id="files" type="file" accept="video/*,audio/*,image/png,image/jpeg,image/webp" multiple hidden>
       <button id="import" class="button primary">＋ Importar medios</button>
+      <div class="library-controls">
+        <label>Buscar<input id="library-search" type="search" placeholder="Nombre o etiqueta"></label>
+        <label>Carpeta<select id="library-bin"></select></label>
+        <div class="library-actions"><button id="library-bin-add" type="button">＋ Carpeta</button><button id="library-bin-edit" type="button">Editar carpeta</button></div>
+        <label>Tipo<select id="library-type"><option value="all">Todos</option><option value="video">Video</option><option value="image">Imagen</option><option value="audio">Audio</option></select></label>
+        <label>Ordenar<select id="library-sort"><option value="import">Importación</option><option value="name">Nombre</option><option value="duration">Duración</option></select></label>
+        <label class="check-label"><input id="library-favorites" type="checkbox"> Solo favoritos</label>
+        <div class="library-actions"><button id="library-select" type="button">Seleccionar resultados</button><button id="library-edit" type="button">Editar selección</button><button id="library-clear" type="button">Quitar selección</button></div>
+        <small id="library-count" class="muted" role="status"></small>
+      </div>
       <div id="media-list" class="media-list"></div>
       <details class="sticker-library" open>
         <summary>Gráficos originales</summary>
@@ -623,6 +633,27 @@
   <div class="dialog-actions"><button type="button" id="layer-key-add">Añadir fotograma</button><button type="button" id="layer-keys-clear">Quitar animación</button></div>
   <div id="layer-key-list"></div>
   <div class="dialog-actions"><button type="button" id="layer-reset">Restablecer</button><button type="button" id="layer-close">Cancelar</button><button type="button" id="layer-save" class="primary">Guardar</button></div>
+</dialog>
+<dialog id="library-bin-dialog" aria-labelledby="library-bin-heading">
+  <h2 id="library-bin-heading" class="panel-title">Carpeta de medios</h2>
+  <form id="library-bin-form" class="inspector-fields">
+    <label>Nombre<input id="library-bin-name" maxlength="120" required></label>
+    <label>Carpeta superior<select id="library-bin-parent"></select></label>
+    <p id="library-bin-status" class="muted" role="status"></p>
+    <div class="dialog-actions"><button id="library-bin-delete" type="button">Eliminar vacía</button><button id="library-bin-close" type="button">Cancelar</button><button type="submit" class="primary">Guardar</button></div>
+  </form>
+</dialog>
+<dialog id="library-info-dialog" aria-labelledby="library-info-heading">
+  <h2 id="library-info-heading" class="panel-title">Información de medios</h2>
+  <form id="library-info-form" class="inspector-fields">
+    <label id="library-info-name-row">Nombre<input id="library-info-name" maxlength="120"></label>
+    <label>Carpeta<select id="library-info-bin"></select></label>
+    <label>Favorito<select id="library-info-favorite"><option value="keep">Sin cambios</option><option value="yes">Sí</option><option value="no">No</option></select></label>
+    <label id="library-info-tags-toggle" class="check-label"><input id="library-info-change-tags" type="checkbox"> Reemplazar etiquetas</label>
+    <label>Etiquetas separadas por comas<input id="library-info-tags" maxlength="400"></label>
+    <p id="library-info-status" class="muted" role="status"></p>
+    <div class="dialog-actions"><button id="library-info-close" type="button">Cancelar</button><button type="submit" class="primary">Guardar</button></div>
+  </form>
 </dialog>
 <dialog id="track-order-dialog" aria-labelledby="track-order-heading">
   <h2 id="track-order-heading" class="panel-title">Orden de pistas</h2>

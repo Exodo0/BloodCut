@@ -31,6 +31,7 @@ import {createAudioMixChain} from './audio-mix.js';
 import {trackAudio,hasTrackSolo,trackAudible,trackGain} from './track-audio.js';
 import {setupTrackMixer} from './track-mixer.js';
 import {setupTrackOrderEditor} from './track-order-editor.js';
+import {setupMediaLibrary} from './media-library.js';
 import {setupAudioMixEditor} from './audio-mix-editor.js';
 import {setupSourceEditor} from './source-editor.js';
 import {setupSubjectEditor} from './subject-editor.js';
@@ -114,6 +115,7 @@ let stabilizationJob=null,stabilizationPoll=null;
 let recording=null,voiceBusy=false;
 let audioContext = null;
 let trackMixer=null;
+let mediaLibrary=null;
 const videos = new Map();
 const audio = new Map();
 const waveforms = new Map();
@@ -263,8 +265,10 @@ async function command(type, args = {}) {
 }
 function renderMedia() {
   const list = $('media-list'); list.replaceChildren();
-  if (!project.media.length) { list.append(el('div','empty','Tu biblioteca está vacía. Importa un archivo de video o audio.')); return; }
-  for (const m of project.media.filter(m=>!m.derivedFrom)) {
+  mediaLibrary?.sync();const visible=mediaLibrary?.visible()||project.media.filter(m=>!m.derivedFrom);
+  if (!visible.length) { list.append(el('div','empty',project.media.length?'No hay medios que coincidan.':'Tu biblioteca está vacía. Importa un archivo de video o audio.')); return; }
+  const limit=mediaLibrary?.getLimit()??visible.length;
+  for (const m of visible.slice(0,limit)) {
     const item = el('div','media-item'); item.draggable = true;
     item.addEventListener('dragstart', e => {dragContext={mediaId:m.id};e.dataTransfer.setData('application/bloodcut-media', m.id);});
     const icon = m.hasVideo ? el('img') : el('span','muted','♫');
@@ -277,8 +281,16 @@ function renderMedia() {
     const add = el('button','','＋'); add.title = 'Añadir a la línea de tiempo';
     add.addEventListener('click', () => addMedia(m.id).catch(fail));
     const inspect=el('button','','◉');inspect.title='Abrir visor de origen';inspect.onclick=()=>openSource(m);
-    item.append(icon, info, add,inspect); list.append(item);
+    const check=el('input');check.type='checkbox';check.checked=mediaLibrary?.selected.has(m.id)||false;check.setAttribute('aria-label','Seleccionar '+m.name);
+    check.onchange=()=>mediaLibrary.select(m.id,check.checked);
+    const favorite=el('button','',m.favorite?'★':'☆');favorite.title=m.favorite?'Quitar favorito':'Marcar favorito';favorite.setAttribute('aria-pressed',String(!!m.favorite));
+    favorite.onclick=()=>command('setMediaInfo',{mediaIds:[m.id],settings:{favorite:!m.favorite}});
+    const edit=el('button','','✎');edit.title='Editar información del medio';edit.onclick=()=>mediaLibrary.openInfo([m.id]);
+    if(m.tags?.length)info.append(el('small','muted',m.tags.join(' · ')));
+    const actions=el('div','library-item-actions');actions.append(add,inspect,favorite,edit);
+    item.append(check,icon,info,actions);list.append(item);
   }
+  if(visible.length>limit){const more=el('button','','Mostrar más');more.onclick=()=>mediaLibrary.more();list.append(more);}
 }
 async function addMedia(id, trackId, startMs) {
   const m = media(id); if (!m) return;
@@ -929,7 +941,8 @@ $('files').onchange = async e => {
   try {
     for (const file of e.target.files) {
       status('Importando ' + file.name + '…');
-      await api('/api/import?name='+encodeURIComponent(file.name),{method:'POST',body:file});
+      const binId=mediaLibrary?.getImportBin();
+      await api('/api/import?name='+encodeURIComponent(file.name)+(binId?'&binId='+encodeURIComponent(binId):''),{method:'POST',body:file});
     }
     await refresh(); status('Medios importados');
   } catch(e) {fail(e); await refresh().catch(fail);}
@@ -1100,7 +1113,7 @@ const openSource=setupSourceEditor({getProject:()=>project,getSelected:()=>proje
   saveRange:(mediaId,range)=>command('setSourceRange',{mediaId,range}),
   insert:async args=>{const clipId=uid();if(!await command('insertMedia',{...args,clipId,rememberSourceRange:true}))return false;selectOnly(clipId);position=project.clips.find(c=>c.id===clipId)?.startMs??args.startMs;render();return true;}});
 $('slip-form').onsubmit=async e=>{e.preventDefault();if(selected)await command('slip',{clipId:selected,offsetMs:Math.round(+$('slip-offset').value*1000)});};
-$('new-project').onclick = () => {if(confirm('¿Crear un proyecto vacío? Puedes deshacer este cambio.')) command('newProject');};
+$('new-project').onclick = async () => {if(confirm('¿Crear un proyecto vacío? Puedes deshacer este cambio.')&&await command('newProject')){mediaLibrary?.reset();renderMedia();}};
 $('open-project').onclick = () => $('project-file').click();
 $('project-file').onchange = async e => {
   const file=e.target.files[0];
@@ -1114,7 +1127,7 @@ $('project-file').onchange = async e => {
     } else {
       if(!await command('openProject',{project:JSON.parse(await file.text())}))return;
     }
-    timelineClipboard=null;selectOnly(null);position=0;render();status('Proyecto abierto');
+    timelineClipboard=null;mediaLibrary?.reset();selectOnly(null);position=0;render();status('Proyecto abierto');
   } catch(err){fail(err);await refresh().catch(fail);}
   finally{e.target.value='';}
 };
@@ -1484,6 +1497,7 @@ $('cancel').onclick = () => job && api('/api/cancel/'+job.id,{method:'POST'}).ca
 trackMixer=setupTrackMixer({getProject:()=>project,preview:()=>syncMedia(),
   commit:tracks=>command('setTrackAudio',{tracks}),isPlaying:()=>playing,togglePlay:()=>$('play').click(),stop});
 setupTrackOrderEditor({getProject:()=>project,commit:(trackIds,expectedRevision)=>command('setTrackOrder',{trackIds,expectedRevision})});
+mediaLibrary=setupMediaLibrary({getProject:()=>project,refresh:()=>{if(project)renderMedia();},commit:command,status});
 setupShortcuts({run:action=>{
   if(!project)return;
   if(action==='range-mark-in'||action==='range-mark-out'){markWorkRange(action==='range-mark-in'?'in':'out');return;}

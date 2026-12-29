@@ -33,6 +33,7 @@ import {renderBackground} from './background-removal.mjs';
 import {audioMixFilters} from './public/audio-mix.js';
 import {trackAudio,validTrackAudio,hasTrackSolo,trackAudible,trackGain,trackPanFilters} from './public/track-audio.js';
 import {validateTrackOrder} from './public/track-order.js';
+import {validMediaBins,validMediaLibrary,validMediaInfo} from './public/media-library-data.js';
 import {keyHex,spillFilter} from './public/chroma-key.js';
 import {planClipPaste} from './public/timeline-clipboard.js';
 import {sliceAudioMixKeys,validAudioMixKeys,audioMixCommands} from './public/audio-automation.js';
@@ -537,7 +538,7 @@ async function command(c) {
       if(p.tracks.some(t=>!t||typeof t.id!=='string'||!['video','audio'].includes(t.kind)||(t.audio!=null&&!validTrackAudio(t.audio)))||
         p.clips.some(x=>!x||typeof x.id!=='string'||!p.tracks.some(t=>t.id===x.trackId)||!media.some(m=>m.id===x.mediaId&&x.outMs<=m.durationMs)||![x.startMs,x.inMs,x.outMs].every(n=>Number.isSafeInteger(n)&&n>=0)||x.outMs<=x.inMs)||
         p.clips.some(x=>!validSettings(clipDefaults(x),duration(x))||(x.keyframes!=null&&!validFrames(x.keyframes,duration(x)))||(x.cropFrames!=null&&!validCropFrames(x.cropFrames,duration(x)))||(x.trackingAnchors!=null&&!validTrackingAnchors(x.trackingAnchors,0,media.find(m=>m.id===x.mediaId)?.durationMs??0))||(x.trackingFrames!=null&&!validTrackingFrames(x.trackingFrames,media.find(m=>m.id===x.mediaId)?.durationMs??0))||['volumeKeyframes','duckKeyframes'].some(k=>x[k]!=null&&!validVolumeFrames(x[k],duration(x))))||
-        !validCanvasProject(p)||(p.sourceRanges!=null&&!validSourceRanges(p.sourceRanges,media))||
+        !validCanvasProject(p)||!validMediaLibrary({...p,media})||(p.sourceRanges!=null&&!validSourceRanges(p.sourceRanges,media))||
         (p.workRange!=null&&!validWorkRange(p.workRange,timelineExtent(p)))||
         (p.titles!=null&&(!Array.isArray(p.titles)||p.titles.some(t=>typeof t.id!=='string'||!validTitle(t))))||
         (p.markers!=null&&(!Array.isArray(p.markers)||p.markers.some(m=>!m||typeof m.id!=='string'||!Number.isSafeInteger(m.timeMs)||m.timeMs<0||typeof m.label!=='string'||m.label.length>80)))||
@@ -548,6 +549,31 @@ async function command(c) {
       if(!['video','audio'].includes(c.kind)) throw Error('Tipo de pista inválido');
       const count=project.tracks.filter(t=>t.kind===c.kind).length+1;
       return save({...project,revision:project.revision+1,tracks:[...project.tracks,{id:randomUUID(),kind:c.kind,name:String(c.name||((c.kind==='video'?'Video':'Audio')+' '+count)).slice(0,80)}]});
+    }
+    if(['mediaBinAdd','mediaBinUpdate','mediaBinDelete'].includes(c.type)) {
+      const bins=project.mediaBins||[];let next;
+      if(c.type==='mediaBinAdd') {
+        const id=c.id??randomUUID();if(typeof id!=='string'||!id||bins.some(b=>b.id===id))throw Error('Carpeta inválida');
+        next=[...bins,{id,name:c.name,parentId:c.parentId??null}];
+      } else {
+        if(!bins.some(b=>b.id===c.id))throw Error('Carpeta no encontrada');
+        if(c.type==='mediaBinDelete') {
+          if(bins.some(b=>b.parentId===c.id)||project.media.some(m=>m.binId===c.id))throw Error('La carpeta debe estar vacía');
+          next=bins.filter(b=>b.id!==c.id);
+        } else {
+          if(!c.settings||Object.keys(c.settings).some(k=>!['name','parentId'].includes(k)))throw Error('Carpeta inválida');
+          next=bins.map(b=>b.id===c.id?{...b,...c.settings}:b);
+        }
+      }
+      if(!validMediaBins(next))throw Error('Nombre, ubicación o profundidad de carpeta inválidos');
+      return save({...project,mediaBins:next,revision:project.revision+1});
+    }
+    if(c.type==='setMediaInfo') {
+      if(!Array.isArray(c.mediaIds)||!c.mediaIds.length||c.mediaIds.length>500||new Set(c.mediaIds).size!==c.mediaIds.length||
+        c.mediaIds.some(id=>!project.media.some(m=>m.id===id&&!m.derivedFrom))||!c.settings||Array.isArray(c.settings)||
+        !validMediaInfo(c.settings,project.mediaBins||[])||('name' in c.settings&&(c.mediaIds.length!==1||c.settings.name==null)))throw Error('Información de medios inválida');
+      const ids=new Set(c.mediaIds);
+      return save({...project,media:project.media.map(m=>ids.has(m.id)?{...m,...c.settings}:m),revision:project.revision+1});
     }
     if(c.type==='setTrack') {
       const track=project.tracks.find(t=>t.id===c.trackId);
@@ -1003,13 +1029,17 @@ async function probe(file) {
   const hasAlpha=!!v&&(/^(yuva|rgba|argb|bgra|abgr|gbrap|ayuv|ya)/i.test(v.pix_fmt||'')||v.tags?.alpha_mode==='1');
   return {durationMs,width:v?.width||0,height:v?.height||0,hasAudio:!!a,hasVideo:!!v,hasImage,hasAlpha,fps:Number.isFinite(fps)?fps:0};
 }
-async function importMedia(req,name) {
+async function importMedia(req,name,binId=null) {
   const id=randomUUID(), ext=path.extname(name).toLowerCase();
   if(!['.mp4','.mov','.mkv','.webm','.avi','.mp3','.wav','.m4a','.aac','.ogg','.png','.jpg','.jpeg','.webp'].includes(ext)) throw Error('Formato no permitido');
   const file=path.join(mediaDir,id+ext);
   const out=fs.createWriteStream(file,{flags:'wx'}); let size=0;
   try {for await(const chunk of req) {size+=chunk.length; if(size>2*1024**3) throw Error('Archivo demasiado grande'); if(!out.write(chunk)) await new Promise(r=>out.once('drain',r));} await new Promise((r,j)=>out.end(e=>e?j(e):r())); const info=await probe(file);
-    return await serial(async()=>{const item={id,name:path.basename(name),path:file,...info}; await save({...project,revision:project.revision+1,media:[...project.media,item]}); return item;});
+    return await serial(async()=>{
+      if(binId!=null&&!(project.mediaBins||[]).some(b=>b.id===binId))throw Error('Carpeta de destino no encontrada');
+      const item={id,name:path.basename(name),path:file,...info,...(binId?{binId}:{})};
+      await save({...project,revision:project.revision+1,media:[...project.media,item]});return item;
+    });
   } catch(e) {out.destroy(); await fsp.rm(file,{force:true}).catch(()=>{}); throw e;}
 }
 function json(res,status,obj) {res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(obj));}
@@ -1760,7 +1790,7 @@ const server=http.createServer(async(req,res)=>{
         return json(res,200,result);
       } finally {await fsp.rm(file,{force:true}).catch(()=>{});}
     }
-    if(p==='/api/import'&&req.method==='POST') return json(res,200,await importMedia(req,u.searchParams.get('name')||''));
+    if(p==='/api/import'&&req.method==='POST') return json(res,200,await importMedia(req,u.searchParams.get('name')||'',u.searchParams.get('binId')));
     if(p.startsWith('/api/media/')&&req.method==='GET') {const m=project.media.find(x=>x.id===p.split('/').pop());if(!m) return json(res,404,{error:'Medio no encontrado'});return serveFile(req,res,m.path);}
     if(p.startsWith('/api/thumbnail/')&&req.method==='GET') {
       const m=project.media.find(x=>x.id===p.split('/').pop());if(!m?.hasVideo)return json(res,404,{error:'Miniatura no disponible'});

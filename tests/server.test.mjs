@@ -1764,6 +1764,31 @@ test('La automatización de panorama y EQ se exporta y conserva al dividir', {ti
   } finally {await cleanup(s,dir);}
 });
 
+test('Biblioteca organiza medios y conserva carpetas en paquetes portátiles', {timeout:120000,skip:!fsSync.existsSync(engine)},async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-library-'));let a,b;
+  try {
+    a=await startServer(path.join(dir,'a'));b=await startServer(path.join(dir,'b'));
+    const cmd=async c=>{const r=await request(a,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
+    await cmd({type:'mediaBinAdd',id:'shoot',name:'Rodaje'});
+    await cmd({type:'mediaBinAdd',id:'cam',name:'Cámara',parentId:'shoot'});
+    assert.equal((await request(a,'/api/command',{type:'mediaBinUpdate',id:'shoot',settings:{parentId:'cam'}})).status,400);
+    const file=path.join(dir,'tone.wav');await exec(process.env.FFMPEG||'ffmpeg',['-v','error','-f','lavfi','-i','sine=frequency=440:duration=1',file]);
+    const imported=await fetch(a.url+'/api/import?name=tone.wav&binId=cam',{method:'POST',headers:{'x-bloodcut-token':a.token},body:await fs.readFile(file)});
+    assert.equal(imported.status,200);const m=await imported.json();assert.equal(m.binId,'cam');
+    const state=await cmd({type:'setMediaInfo',mediaIds:[m.id],settings:{name:'Voz principal',favorite:true,tags:['Voz','Estudio']}});
+    assert.equal(state.media[0].name,'Voz principal');assert.equal(state.media[0].path,m.path);
+    assert.equal((await request(a,'/api/command',{type:'mediaBinDelete',id:'cam'})).status,400);
+    assert.equal((await request(a,'/api/command',{type:'setMediaInfo',mediaIds:[m.id],settings:{tags:['Voz','voz']}})).status,400);
+    const bundle=await (await fetch(a.url+'/api/project/bundle?key='+a.token)).arrayBuffer();
+    const importedBundle=await fetch(b.url+'/api/project/import',{method:'POST',headers:{'x-bloodcut-token':b.token,'x-bloodcut-revision':'0'},body:bundle});
+    assert.equal(importedBundle.status,200,await importedBundle.clone().text());const restored=await importedBundle.json();
+    assert.equal(restored.mediaBins[1].parentId,'shoot');assert.deepEqual(restored.media[0].tags,['Voz','Estudio']);assert.equal(restored.media[0].favorite,true);
+    await cmd({type:'setMediaInfo',mediaIds:[m.id],settings:{binId:null}});
+    await cmd({type:'mediaBinDelete',id:'cam'});await cmd({type:'mediaBinDelete',id:'shoot'});
+    const undone=await cmd({type:'undo'});assert.equal(undone.mediaBins.length,1);
+  } finally {if(b){b.child.kill();await new Promise(r=>b.child.exitCode!==null?r():b.child.once('close',r));}await cleanup(a,dir);}
+});
+
 test('Ordenar pistas cambia la composición exportada y respeta bloqueos', {timeout:120000,skip:!fsSync.existsSync(engine)},async()=>{
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-track-order-'));let s;
   try {
