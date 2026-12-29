@@ -731,7 +731,8 @@ async function command(c) {
       const s=clipDefaults(source);
       const audio={id,mediaId:source.mediaId,trackId:track.id,startMs:source.startMs,inMs:source.inMs,outMs:source.outMs,
         label:'Audio · '+medium.name,speedPct:s.speedPct,speedCurve:s.speedCurve,volumePct:s.volumePct,gainDb:s.gainDb,
-        audioMix:s.audioMix,fadeInMs:s.fadeInMs,fadeOutMs:s.fadeOutMs,audioTailMs:s.audioTailMs,muted:!!sourceTrack.muted,
+        audioMix:s.audioMix,fadeInMs:s.fadeInMs,fadeOutMs:s.fadeOutMs,audioTailMs:s.audioTailMs,
+        audioFadeInCurve:s.audioFadeInCurve,audioFadeOutCurve:s.audioFadeOutCurve,muted:!!sourceTrack.muted,
         volumeKeyframes:source.volumeKeyframes||[],duckKeyframes:source.duckKeyframes||[]};
       if(c.link===true) {
         const linkId=source.linkId||randomUUID();
@@ -740,6 +741,29 @@ async function command(c) {
       }
       next=await runEngine({type:'addClip',clip:audio},next);
       return save({...next,revision:project.revision+1,clips:next.clips.map(x=>x.id===source.id?{...x,muted:true}:x)});
+    }
+    if(c.type==='audioCrossfade') {
+      const incoming=project.clips.find(x=>x.id===c.clipId);
+      const track=project.tracks.find(t=>t.id===incoming?.trackId);
+      const onTrack=project.clips.filter(x=>x.trackId===track?.id);
+      const matches=onTrack.filter(x=>x.id!==incoming?.id&&x.startMs+duration(x)===incoming?.startMs);
+      const previous=matches[0],ms=c.durationMs,curve=c.curve??'equalPower';
+      if(!incoming||track?.kind!=='audio'||track.locked||matches.length!==1||
+        !['linear','equalPower'].includes(curve)||!Number.isSafeInteger(ms)||ms<100||
+        ms>=duration(previous)||ms>=duration(incoming)||
+        ms+Math.max(incoming.fadeOutMs||0,incoming.audioTailMs||0)>duration(incoming))
+        throw Error('Se requieren dos clips de audio consecutivos y un fundido válido');
+      const moving=onTrack.filter(x=>x.startMs>=incoming.startMs);
+      if([previous,...moving].some(x=>x.linkId))throw Error('Desvincula los clips afectados antes del fundido');
+      if(onTrack.some(x=>x.id!==previous.id&&x.id!==incoming.id&&x.startMs<incoming.startMs+duration(incoming)&&x.startMs+duration(x)>previous.startMs))
+        throw Error('Hay otros clips superpuestos en la transición');
+      const clips=project.clips.map(x=>{
+        if(x.id===previous.id)return {...x,fadeOutMs:ms,audioTailMs:0,audioFadeOutCurve:curve,fadeInMs:Math.min(x.fadeInMs||0,duration(x)-ms)};
+        if(x.trackId===track.id&&x.startMs>=incoming.startMs)
+          return {...x,startMs:x.startMs-ms,...(x.id===incoming.id?{fadeInMs:ms,audioFadeInCurve:curve}:{})};
+        return x;
+      });
+      return save({...project,clips,revision:project.revision+1});
     }
     if(c.type==='crossfade') {
       const incoming=project.clips.find(x=>x.id===c.clipId);
@@ -1312,9 +1336,9 @@ async function exportVideo(options={}) {
         const d=clip.duckKeyframes?.length?curve(clip.duckKeyframes,'volumePct',0,100):'100';
         af+=",volume='("+v+")/100*("+d+")/100*"+gain+"':eval=frame";
       } else af+=',volume='+settings.volumePct/100*gain;
-      if(fadeIn)af+=',afade=t=in:st=0:d='+fadeIn;
+      if(fadeIn)af+=',afade=t=in:st=0:d='+fadeIn+':curve='+(settings.audioFadeInCurve==='equalPower'?'qsin':'tri');
       const audioOut=Math.max(fadeOut,settings.audioTailMs/1000);
-      if(audioOut)af+=',afade=t=out:st='+Math.max(0,len/1000-audioOut)+':d='+audioOut;
+      if(audioOut)af+=',afade=t=out:st='+Math.max(0,len/1000-audioOut)+':d='+audioOut+':curve='+(settings.audioFadeOutCurve==='equalPower'?'qsin':'tri');
       filters.push(af+',adelay='+Math.round(start*1000)+'|'+Math.round(start*1000)+'[a'+n+']');audios.push('a'+n);
     }
     n++;

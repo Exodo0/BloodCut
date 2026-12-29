@@ -8,7 +8,7 @@ export const attributeGroups={
   mask:{label:'Máscara',kind:'video',fields:['maskType','maskX','maskY','maskWidth','maskHeight','maskFeather','maskPoints','maskBezier','maskKeyframes']},
   canvas:{label:'Fondo del lienzo',kind:'video',fields:['canvasBackground']},
   audio:{label:'Audio y mezcla',kind:'audio',fields:['volumePct','gainDb','muted','audioMix','volumeKeyframes']},
-  fades:{label:'Fundidos y transición',kind:'any',fields:['fadeInMs','fadeOutMs','audioTailMs','transitionType']}
+  fades:{label:'Fundidos y transición',kind:'any',fields:['fadeInMs','fadeOutMs','audioTailMs','transitionType','audioFadeInCurve','audioFadeOutCurve']}
 };
 const timed=new Set(['keyframes','cropFrames','opacityKeyframes','layerEffectKeys','maskKeyframes','volumeKeyframes']);
 export function clipKinds(clip,track,medium) {

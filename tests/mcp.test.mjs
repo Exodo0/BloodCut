@@ -43,6 +43,9 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     assert.ok(list.result.tools.find(t=>t.name==='clip_settings').inputSchema.properties.settings.properties.audioMix);
     assert.ok(list.result.tools.find(t=>t.name==='clip_settings').inputSchema.properties.settings.properties.canvasBackground);
     assert.ok(list.result.tools.find(t=>t.name==='clip_settings').inputSchema.properties.settings.properties.opacityKeyframes);
+    assert.deepEqual(list.result.tools.find(t=>t.name==='audio_crossfade').inputSchema.properties.curve.enum,['linear','equalPower']);
+    const badCrossfade=await rpc('tools/call',{name:'audio_crossfade',arguments:{clipId:'missing',durationMs:500}});
+    assert.equal(badCrossfade.result.isError,true);
     for(const name of ['background_remove','background_clear','job_status','job_cancel','audio_detach','clip_link','clip_unlink'])assert.ok(list.result.tools.some(t=>t.name===name));
     for(const name of ['adjustment_add','adjustment_update','adjustment_delete'])assert.ok(list.result.tools.some(t=>t.name===name));
     const adjustment=await rpc('tools/call',{name:'adjustment_add',arguments:{id:'grade',settings:{startMs:0,endMs:1000,look:'mono'}}});

@@ -918,6 +918,41 @@ test('Exportación de audio WAV y MP3 sin video', {timeout:120000,skip:!fsSync.e
   }finally{await cleanup(s,dir);}
 });
 
+test('Fundido cruzado de audio: curvas, desplazamiento, historial y exportación', {timeout:120000,skip:!fsSync.existsSync(engine)},async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-audio-crossfade-'));let s;
+  try {
+    const ffmpeg=process.env.FFMPEG||'ffmpeg',source=path.join(dir,'constant.wav');
+    await exec(ffmpeg,['-v','error','-f','lavfi','-i','aevalsrc=0.2:s=48000:d=1','-y',source]);
+    s=await startServer(dir);
+    const imported=await fetch(s.url+'/api/import?name=constant.wav',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(source)});
+    assert.equal(imported.status,200);const m=await imported.json();
+    const cmd=async c=>{const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
+    for(const [id,startMs] of [['a',0],['b',1000],['c',2000]])
+      await cmd({type:'addClip',clip:{id,mediaId:m.id,trackId:'audio-1',startMs,inMs:0,outMs:1000}});
+    assert.equal((await request(s,'/api/command',{type:'audioCrossfade',clipId:'b',durationMs:1000})).status,400);
+    assert.equal((await request(s,'/api/command',{type:'audioCrossfade',clipId:'b',durationMs:500,curve:'bad'})).status,400);
+    const render=async name=>{
+      const start=await request(s,'/api/export',{format:'wav'});assert.equal(start.status,200);
+      let job;for(let i=0;i<1000;i++){job=(await request(s,'/api/jobs/'+start.value.id)).value;if(job.status!=='running')break;await delay(100);}
+      assert.equal(job.status,'complete',job.error);
+      const out=path.join(dir,name+'.wav');await fs.writeFile(out,Buffer.from(await (await fetch(s.url+job.download)).arrayBuffer()));
+      const raw=(await exec(ffmpeg,['-v','error','-i',out,'-f','f32le','-ac','1','-ar','48000','-'],{encoding:'buffer',maxBuffer:2e6})).stdout;
+      return raw.readFloatLE(36000*4);
+    };
+    const state=await cmd({type:'audioCrossfade',clipId:'b',durationMs:500,curve:'linear'});
+    assert.equal(state.clips.find(c=>c.id==='b').startMs,500);
+    assert.equal(state.clips.find(c=>c.id==='c').startMs,1500);
+    const linear=await render('linear');
+    await cmd({type:'undo'});
+    const equal=await cmd({type:'audioCrossfade',clipId:'b',durationMs:500,curve:'equalPower'});
+    assert.equal(equal.clips.find(c=>c.id==='a').audioFadeOutCurve,'equalPower');
+    const power=await render('power');
+    assert.ok(linear>0.05&&Math.abs(power/linear-Math.SQRT2)<0.03,{linear,power});
+    await cmd({type:'setTrack',trackId:'audio-1',muted:false,hidden:false,locked:true});
+    assert.equal((await request(s,'/api/command',{type:'audioCrossfade',clipId:'b',durationMs:100})).status,400);
+  }finally{await cleanup(s,dir);}
+});
+
 test('Interpolación suave de transformaciones conserva la curva al dividir', {timeout:120000,skip:!fsSync.existsSync(engine)}, async()=>{
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-ease-'));let s;
   try {

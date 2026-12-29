@@ -23,6 +23,7 @@ export const duration = c => Math.round(sourceToTime(c,c.outMs-c.inMs));
 export const clipDefaults = c => ({
   speedPct:c.speedPct ?? 100, volumePct:c.volumePct ?? 100, muted:c.muted ?? false,
   fadeInMs:c.fadeInMs ?? 0, fadeOutMs:c.fadeOutMs ?? 0, audioTailMs:c.audioTailMs ?? 0, look:c.look ?? 'normal',
+  audioFadeInCurve:c.audioFadeInCurve??'linear',audioFadeOutCurve:c.audioFadeOutCurve??'linear',
   keyColor:c.keyColor ?? 'none',keySimilarity:c.keySimilarity ?? 20,keyBlend:c.keyBlend ?? 10,fit:c.fit ?? 'contain',
   canvasBackground:c.canvasBackground??defaultCanvasBackground(),
   opacityPct:c.opacityPct??100,opacityKeyframes:c.opacityKeyframes??[],
@@ -38,6 +39,7 @@ export function validSettings(s, len) {
     Number.isInteger(s.volumePct)&&s.volumePct>=0&&s.volumePct<=200&&typeof s.muted==='boolean'&&
     Number.isSafeInteger(s.fadeInMs)&&Number.isSafeInteger(s.fadeOutMs)&&s.fadeInMs>=0&&s.fadeOutMs>=0&&
     Number.isSafeInteger(s.audioTailMs)&&s.audioTailMs>=0&&s.fadeInMs+Math.max(s.fadeOutMs,s.audioTailMs)<=len&&Object.hasOwn(looks,s.look)&&
+    [s.audioFadeInCurve,s.audioFadeOutCurve].every(v=>['linear','equalPower'].includes(v))&&
     ['none','green','blue'].includes(s.keyColor)&&Number.isInteger(s.keySimilarity)&&s.keySimilarity>=1&&s.keySimilarity<=100&&
     Number.isInteger(s.keyBlend)&&s.keyBlend>=0&&s.keyBlend<=100&&['contain','cover'].includes(s.fit)&&
     ['none','rectangle','ellipse','polygon','bezier'].includes(s.maskType)&&validPolygon(s.maskPoints)&&validBezier(s.maskBezier)&&validMaskKeys(s.maskKeyframes,s.maskBezier,len)&&[s.maskX,s.maskY,s.maskFeather].every(n=>Number.isInteger(n)&&n>=0&&n<=100)&&
@@ -74,5 +76,7 @@ export function cropAt(c,time) {
 export function fadeLevel(c,elapsed,audio=false) {
   const fadeInMs=audio||!c.transitionType||c.transitionType==='dissolve'?(c.fadeInMs||0):0,fadeOutMs=c.fadeOutMs||0,len=duration(c);
   const tail=audio?Math.max(fadeOutMs,c.audioTailMs||0):fadeOutMs;
-  return Math.max(0,Math.min(1,fadeInMs?elapsed/fadeInMs:1,tail?(len-elapsed)/tail:1));
+  const clamp=v=>Math.max(0,Math.min(1,v));
+  const shape=(v,curve)=>audio&&curve==='equalPower'?Math.sin(clamp(v)*Math.PI/2):clamp(v);
+  return Math.min(shape(fadeInMs?elapsed/fadeInMs:1,c.audioFadeInCurve),shape(tail?(len-elapsed)/tail:1,c.audioFadeOutCurve));
 }

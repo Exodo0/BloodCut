@@ -507,6 +507,7 @@ function renderInspector() {
   $('effects-form').hidden = !c;
   $('canvas-background-fields').hidden=!c||trackIndex.get(c.trackId)?.kind!=='video';
   $('transition-form').hidden = !c || project.tracks.find(t=>t.id===c.trackId)?.kind!=='video';
+  $('audio-transition-form').hidden = !c || trackIndex.get(c.trackId)?.kind!=='audio';
   $('stabilize-panel').hidden=!c||!media(c.mediaId)?.hasVideo||media(c.mediaId)?.hasImage||project.tracks.find(t=>t.id===c.trackId)?.kind!=='video';
   $('background-panel').hidden=!c||!media(c.mediaId)?.hasVideo||trackIndex.get(c.trackId)?.kind!=='video';
   $('background-start').hidden=!!c?.backgroundSource;
@@ -1161,6 +1162,9 @@ $('curve-add').onclick=()=>{
 $('curve-pulse').onclick=()=>{curveDraft=[{at:0,rate:100},{at:350,rate:50},{at:650,rate:50},{at:1000,rate:100}];renderCurveEditor();};
 $('transition-form').onsubmit = e => {
   e.preventDefault();if(selected)command('crossfade',{clipId:selected,durationMs:Math.round(+$('transition-ms').value*1000),transitionType:$('transition-type').value});
+};
+$('audio-transition-form').onsubmit = e => {
+  e.preventDefault();if(selected)command('audioCrossfade',{clipId:selected,durationMs:Math.round(+$('audio-transition-ms').value*1000),curve:$('audio-transition-curve').value});
 };
 async function startProcessing(route,options,label) {
   if(!selected||stabilizationJob)return;

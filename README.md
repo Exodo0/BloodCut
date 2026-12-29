@@ -1,6 +1,6 @@
 # BloodCut
 
-Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.29 incorpora exportación por rango de la línea de tiempo.
+Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.30 incorpora fundidos cruzados de audio lineales y de potencia constante.
 
 ## Funciones
 
@@ -24,6 +24,7 @@ Editor de video local para Windows x64, con interfaz de escritorio WebView2, mot
 - Rellenar el lienzo con un color sólido o una copia desenfocada del medio de origen.
 - Elegir entre ocho formatos de lienzo o definir dimensiones personalizadas. Exportar con el tamaño exacto del lienzo.
 - Ajustar cinco bandas de ecualización, panorama y compresión por clip. El inspector ofrece preajustes y escucha previa.
+- Cruzar clips de audio consecutivos desde el inspector o con `audio_crossfade` en MCP. El cruce desplaza los clips posteriores de la pista. Los clips vinculados deben desvincularse primero.
 - Crear títulos animados con posición, tamaño, color y fondo. Añadir gráficos originales editables. Crear y editar subtítulos, importar y exportar SRT.
 - Mover y recortar títulos y subtítulos en la línea de tiempo. Dividirlos o duplicarlos y ver los textos solapados en carriles separados.
 - Personalizar títulos y subtítulos con Plex Sans, Serif o Mono, peso, alineación, contorno, sombra, fondo y espacio entre líneas. Los títulos admiten colores personalizados.

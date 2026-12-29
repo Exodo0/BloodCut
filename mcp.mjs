@@ -103,6 +103,7 @@ const tools=[
   ['clip_settings','Ajustar velocidad, volumen, color y fundidos',schema({clipId:str,settings:{type:'object',properties:{
     speedPct:{type:'integer',minimum:25,maximum:400},volumePct:{type:'integer',minimum:0,maximum:200},
     muted:{type:'boolean'},look:{type:'string',enum:['normal','mono','vivid','bright','soft']},fadeInMs:num,fadeOutMs:num,audioTailMs:num,
+    audioFadeInCurve:{type:'string',enum:['linear','equalPower']},audioFadeOutCurve:{type:'string',enum:['linear','equalPower']},
     blendMode:{type:'string',enum:['normal','multiply','screen','overlay','darken','lighten','difference']},
     opacityPct:{type:'number',minimum:0,maximum:100},
     opacityKeyframes:{type:'array',maxItems:100,items:schema({timeMs:num,opacityPct:{type:'number',minimum:0,maximum:100},
@@ -152,6 +153,7 @@ const tools=[
   ['reverse_clear','Restaurar la dirección original del clip',schema({clipId:str,...rev},['clipId'])],
   ['stabilization_clear','Quitar la estabilización de un clip',schema({clipId:str,...rev},['clipId'])],
   ['transition_dissolve','Aplicar una transición desde el clip anterior y desplazar los clips siguientes',schema({clipId:str,durationMs:num,transitionType:{type:'string',enum:transitionTypes},...rev},['clipId','durationMs'])],
+  ['audio_crossfade','Cruzar dos clips de audio consecutivos y desplazar los siguientes',schema({clipId:str,durationMs:num,curve:{type:'string',enum:['linear','equalPower']},...rev},['clipId','durationMs'])],
   ['canvas_set','Cambiar el formato del lienzo. Para custom indica dimensiones pares.',schema({
     canvas:{type:'string',enum:[...Object.keys(canvases),'custom']},
     canvasSize:schema({width:{type:'integer',minimum:160,maximum:7680,multipleOf:2},height:{type:'integer',minimum:160,maximum:7680,multipleOf:2}},['width','height']),...rev
@@ -205,6 +207,7 @@ async function call(name,a={}) {
   if(name==='audio_normalize')return api('/api/normalize','POST',a);
   if(name==='audio_detach')return api('/api/command','POST',{type:'detachAudio',...a});
   if(name==='audio_duck')return api('/api/duck','POST',a);
+  if(name==='audio_crossfade')return api('/api/command','POST',{type:'audioCrossfade',...a});
   if(name==='clip_reframe')return api('/api/reframe','POST',a);
   if(name==='subject_track')return api('/api/track-subject','POST',a);
   if(name==='export_status')return api('/api/jobs/'+encodeURIComponent(a.id));

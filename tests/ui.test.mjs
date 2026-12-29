@@ -140,6 +140,16 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:60000,skip:!
       await evaluate("document.getElementById('unlink-clips').click();true");
       await waitFor(()=>evaluate("document.getElementById('status').textContent==='Clips desvinculados'"));
       assert.equal(await evaluate("document.querySelectorAll('#tracks .clip.selected').length"),1);
+      await evaluate("Array.from(document.querySelectorAll('#tracks .clip')).find(e=>e.textContent.includes('Audio · sample.mp4')).click();document.getElementById('duplicate').click();true");
+      await waitFor(()=>evaluate("document.querySelectorAll('#tracks .clip').length===3 && !document.getElementById('audio-transition-form').hidden"));
+      const beforeCrossfade=await evaluate("document.getElementById('revision').textContent");
+      await evaluate("document.getElementById('audio-transition-ms').value='.5';document.getElementById('audio-transition-curve').value='equalPower';document.getElementById('audio-transition-form').requestSubmit();true");
+      await waitFor(()=>evaluate("document.getElementById('revision').textContent!=="+JSON.stringify(beforeCrossfade)));
+      const crossfadeRevision=await evaluate("document.getElementById('revision').textContent");
+      await evaluate("document.getElementById('undo').click();true");
+      await waitFor(()=>evaluate("document.getElementById('revision').textContent!=="+JSON.stringify(crossfadeRevision)));
+      await evaluate("document.getElementById('undo').click();true");
+      await waitFor(()=>evaluate("document.querySelectorAll('#tracks .clip').length===2"));
       await evaluate("document.getElementById('undo').click();true");
       await waitFor(()=>evaluate("Array.from(document.querySelectorAll('#tracks .clip-name')).every(e=>e.textContent.startsWith('↔ '))"));
       const detachedRevision=await evaluate("document.getElementById('revision').textContent");
