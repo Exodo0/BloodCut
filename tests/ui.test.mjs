@@ -547,9 +547,13 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:240000,skip:
       await waitFor(()=>evaluate("!document.getElementById('polygon-dialog').open && document.getElementById('mask-type').value === 'polygon'"));
       await evaluate("document.getElementById('multi-mask-open').click();document.getElementById('multi-mask-add').click();true");
       assert.equal(await evaluate("document.getElementById('multi-mask-dialog').open && document.querySelectorAll('#multi-mask-rows fieldset').length===1"),true);
+      await evaluate("[...document.querySelectorAll('#multi-mask-rows button')].find(b=>b.textContent==='Animar límites').click();[...document.querySelectorAll('#multi-mask-rows button')].find(b=>b.textContent==='Añadir clave').click();true");
+      assert.equal(await evaluate("!!document.querySelector('#multi-mask-rows select option:nth-child(2)')"),true);
+      await evaluate("{const label=[...document.querySelectorAll('#multi-mask-rows label')].find(l=>l.textContent==='Centro X (%)');const input=label.querySelector('input');input.value='70';input.dispatchEvent(new Event('input'));}true");
       await evaluate("document.getElementById('multi-mask-form').requestSubmit();true");
       await waitFor(()=>evaluate("!document.getElementById('multi-mask-dialog').open && document.getElementById('multi-mask-open').textContent.includes('(1)')"));
-      await evaluate("document.getElementById('multi-mask-open').click();document.querySelector('#multi-mask-rows button').click();document.getElementById('multi-mask-form').requestSubmit();true");
+      assert.equal(await evaluate("(async()=>{const {token}=await (await fetch('/api/session')).json(),p=await (await fetch('/api/state',{headers:{'x-bloodcut-token':token}})).json();return p.clips.some(c=>c.extraMasks?.some(m=>m.keys?.length===2&&m.keys.some(k=>k.x===70)));})()"),true);
+      await evaluate("document.getElementById('multi-mask-open').click();[...document.querySelectorAll('#multi-mask-rows button')].find(b=>b.textContent==='Eliminar máscara').click();document.getElementById('multi-mask-form').requestSubmit();true");
       await waitFor(()=>evaluate("!document.getElementById('multi-mask-dialog').open && document.getElementById('multi-mask-open').textContent.includes('(0)')"));
       await evaluate("document.getElementById('color-curves-open').click();document.getElementById('curve-output').value='20';document.getElementById('curve-output').dispatchEvent(new Event('change'));document.getElementById('curve-save').click();true");
       await waitFor(()=>evaluate("!document.getElementById('color-curves-dialog').open && document.getElementById('color-curve-filters') !== null"));

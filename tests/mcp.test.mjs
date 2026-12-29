@@ -176,7 +176,8 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     await rpc('tools/call',{name:'project_undo',arguments:{}});
     const masked=await rpc('tools/call',{name:'clip_settings',arguments:{clipId:clip.id,settings:{maskType:'polygon',maskPoints:[{x:100,y:100},{x:900,y:100},{x:500,y:900}]}}});
     assert.ok(!masked.result.isError,JSON.stringify(masked));
-    const extraMask={type:'ellipse',operation:'subtract',x:50,y:50,width:30,height:30,feather:10,inverted:false};
+    const extraMask={type:'ellipse',operation:'subtract',x:50,y:50,width:30,height:30,feather:10,inverted:false,
+      keys:[{timeMs:0,x:30,y:50,width:30,height:30,feather:10},{timeMs:400,x:70,y:50,width:30,height:30,feather:10,easing:'easeIn'}]};
     const combined=await rpc('tools/call',{name:'clip_settings',arguments:{clipId:clip.id,settings:{extraMasks:[extraMask]}}});
     assert.ok(!combined.result.isError,JSON.stringify(combined));
     assert.deepEqual(JSON.parse(combined.result.content[0].text).clips.find(c=>c.id===clip.id).extraMasks,[extraMask]);

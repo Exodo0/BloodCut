@@ -4,7 +4,7 @@
   <img src="assets/blood-moon-hero.png" alt="Luna de sangre atravesada por un corte diagonal luminoso" width="900">
 </p>
 
-Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.68 incorpora máscaras combinadas y clips compuestos editables.
+Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.69 incorpora animación de máscaras combinadas y clips compuestos editables.
 
 ## Funciones
 
@@ -168,7 +168,7 @@ En **Máscara**, elige **Bézier animable** y abre el editor. Selecciona un punt
 
 Para rectángulos y elipses, abre **Animar posición y tamaño** y añade claves de centro, dimensiones y suavizado. **Invertir máscara** revela la zona exterior de cualquier forma. Codex puede usar `maskBoundsKeys` y `maskInverted` mediante `clip_settings`.
 
-Para crear huecos o combinar zonas, aplica primero una máscara principal y abre **Máscaras adicionales**. Añade hasta tres rectángulos o elipses y elige restar, intersecar o añadir en orden. Cada forma tiene medidas, suavizado e inversión propios. La máscara principal puede estar animada. Codex puede editar la lista `extraMasks` mediante `clip_settings`.
+Para crear huecos o combinar zonas, aplica primero una máscara principal y abre **Máscaras adicionales**. Añade hasta tres rectángulos o elipses y elige restar, intersecar o añadir en orden. Cada forma tiene medidas, suavizado e inversión propios. Usa **Animar límites** y **Añadir clave** para mover y cambiar el tamaño de cada forma a lo largo del clip. Puedes editar los tiempos y la interpolación. Codex puede editar `extraMasks` y sus listas `keys` mediante `clip_settings`.
 
 En títulos y subtítulos, selecciona **Entrada y salida independientes** para configurar dirección, escala, duración e interpolación de cada fase. Elige un preajuste de impulso, rebote, zoom o deslizamiento y pulsa **Aplicar preajuste**. Las operaciones de dividir, mover y duplicar conservan el intervalo de animación. Codex puede enviar `motion` mediante `title_add`, `title_update`, `caption_add` y `caption_update`. Los tipos de fase incluyen `pop`, `zoom` y `bounce`.
 

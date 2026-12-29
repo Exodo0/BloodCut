@@ -1182,6 +1182,7 @@ function updateMaskControls() {
 }
 $('mask-type').onchange=updateMaskControls;
 setupMultiMaskEditor({getClip:()=>project?.clips.find(c=>c.id===selected),
+  getPosition:()=>position,seekTo:ms=>{stop();seek(ms);},
   save:extraMasks=>command('setClipSettings',{clipId:selected,settings:{extraMasks}})});
 setupPolygonEditor({
   getClip:()=>project?.clips.find(c=>c.id===selected),

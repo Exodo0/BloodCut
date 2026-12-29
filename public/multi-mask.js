@@ -1,13 +1,25 @@
-import {boundsAt} from './mask-bounds.js';
+import {boundsAt,sliceBounds,validBoundsKeys} from './mask-bounds.js';
 import {bezierAt,rasterizeBezier} from './bezier.js';
 import {defaultPolygon,rasterizePolygon} from './masks.js';
 
 export const defaultExtraMask=()=>({type:'ellipse',operation:'subtract',x:50,y:50,width:35,height:35,feather:0,inverted:false});
-export function validExtraMasks(masks) {
+export function validExtraMasks(masks,len=Infinity) {
   return masks==null||Array.isArray(masks)&&masks.length<=3&&masks.every(m=>m&&
-    Object.keys(m).length===8&&['rectangle','ellipse'].includes(m.type)&&['intersect','subtract','add'].includes(m.operation)&&
+    Object.keys(m).every(k=>['type','operation','x','y','width','height','feather','inverted','keys'].includes(k))&&
+    ['rectangle','ellipse'].includes(m.type)&&['intersect','subtract','add'].includes(m.operation)&&
     [m.x,m.y,m.feather].every(v=>Number.isInteger(v)&&v>=0&&v<=100)&&
-    [m.width,m.height].every(v=>Number.isInteger(v)&&v>=1&&v<=100)&&typeof m.inverted==='boolean');
+    [m.width,m.height].every(v=>Number.isInteger(v)&&v>=1&&v<=100)&&typeof m.inverted==='boolean'&&
+    (m.keys==null||validBoundsKeys(m.keys,len)));
+}
+const asBounds=m=>({maskType:m.type,maskX:m.x,maskY:m.y,maskWidth:m.width,maskHeight:m.height,maskFeather:m.feather,maskBoundsKeys:m.keys});
+export const extraMaskAt=(m,time=0)=>boundsAt(asBounds(m),time);
+export function sliceExtraMasks(masks,from,to) {
+  return (masks||[]).map(m=>m.keys?.length?{...m,keys:sliceBounds(asBounds(m),from,to)}:{...m});
+}
+export function retimeExtraMasks(masks,mapTime) {
+  return (masks||[]).map(m=>m.keys?.length?{...m,keys:[...new Map(m.keys.map(k=>{
+    const timeMs=mapTime(k.timeMs);return [timeMs,{...k,timeMs}];
+  })).values()].sort((a,b)=>a.timeMs-b.timeMs)}:{...m});
 }
 function boundsAlpha(b,type,w,h) {
   const out=new Uint8Array(w*h),rx=b.width/200,ry=b.height/200,f=b.feather/100;
@@ -19,8 +31,8 @@ function boundsAlpha(b,type,w,h) {
   return out;
 }
 export function hasAnimatedMultiMask(s) {
-  return s.maskType==='bezier'?!!(s.maskKeyframes?.length>1):
-    ['rectangle','ellipse'].includes(s.maskType)&&s.maskBoundsKeys?.length>1;
+  return !!s.extraMasks?.some(m=>m.keys?.length>1)||(s.maskType==='bezier'?!!(s.maskKeyframes?.length>1):
+    ['rectangle','ellipse'].includes(s.maskType)&&s.maskBoundsKeys?.length>1);
 }
 export function rasterizeMultiMask(s,time,w,h) {
   let out;
@@ -30,7 +42,7 @@ export function rasterizeMultiMask(s,time,w,h) {
   else out=new Uint8Array(w*h).fill(255);
   if(s.maskInverted&&s.maskType!=='none')for(let i=0;i<out.length;i++)out[i]=255-out[i];
   for(const m of s.extraMasks||[]) {
-    const b=boundsAlpha(m,m.type,w,h);
+    const b=boundsAlpha(extraMaskAt(m,time),m.type,w,h);
     for(let i=0;i<out.length;i++) {
       const a=out[i]/255,v=(m.inverted?255-b[i]:b[i])/255;
       out[i]=Math.round(255*(m.operation==='subtract'?a*(1-v):m.operation==='add'?a+v-a*v:a*v));

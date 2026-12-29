@@ -10,7 +10,7 @@ import {promisify} from 'node:util';
 import {Worker} from 'node:worker_threads';
 import {canvases,speed,duration,clipDefaults,validSettings,colorFilters,volumeAt,cropAt} from './public/editing.js';
 import {maskFilter,wipeFilter,rasterizePolygon} from './public/masks.js';
-import {rasterizeMultiMask,hasAnimatedMultiMask} from './public/multi-mask.js';
+import {rasterizeMultiMask,hasAnimatedMultiMask,sliceExtraMasks,retimeExtraMasks} from './public/multi-mask.js';
 import {sourceToTime,timeToSource,sliceCurve,validCurve,ptsExpression} from './public/retiming.js';
 import {validSourceRange,validSourceRanges} from './public/source-range.js';
 import {titleMotionExpr,captionMotionExpr,validTitleMotion,textSizeFilter} from './public/title-motion.js';
@@ -298,6 +298,7 @@ async function splitProject(input,clip,atMs,newId) {
   if(clip.cropFrames?.length){left.cropFrames=sliceCrop(clip,0,cut);right.cropFrames=sliceCrop(clip,cut,len);}
   if(clip.maskKeyframes?.length){left.maskKeyframes=sliceMaskKeys(clip,0,cut);right.maskKeyframes=sliceMaskKeys(clip,cut,len);}
   if(clip.maskBoundsKeys?.length){left.maskBoundsKeys=sliceBounds(clip,0,cut);right.maskBoundsKeys=sliceBounds(clip,cut,len);}
+  if(clip.extraMasks?.length){left.extraMasks=sliceExtraMasks(clip.extraMasks,0,cut);right.extraMasks=sliceExtraMasks(clip.extraMasks,cut,len);}
   if(clip.audioMixKeys?.length){left.audioMixKeys=sliceAudioMixKeys(clip,0,cut);right.audioMixKeys=sliceAudioMixKeys(clip,cut,len);}
   if(clip.layerEffectKeys?.length){left.layerEffectKeys=sliceLayerEffectKeys(clip,0,cut);right.layerEffectKeys=sliceLayerEffectKeys(clip,cut,len);}
   return next;
@@ -428,6 +429,7 @@ async function trimProject(input,c) {
   if(original.cropFrames?.length)trimmed.cropFrames=sliceCrop(original,a,b);
   if(original.maskKeyframes?.length)trimmed.maskKeyframes=sliceMaskKeys(original,Math.round(a),Math.round(b));
   if(original.maskBoundsKeys?.length)trimmed.maskBoundsKeys=sliceBounds(original,Math.round(a),Math.round(b));
+  if(original.extraMasks?.length)trimmed.extraMasks=sliceExtraMasks(original.extraMasks,Math.round(a),Math.round(b));
   if(original.audioMixKeys?.length)trimmed.audioMixKeys=sliceAudioMixKeys(original,Math.round(a),Math.round(b));
   if(original.layerEffectKeys?.length)trimmed.layerEffectKeys=sliceLayerEffectKeys(original,Math.round(a),Math.round(b));
   trimmed.fadeInMs=Math.min(original.fadeInMs||0,len);
@@ -996,6 +998,7 @@ async function command(c) {
         if(clip.cropFrames?.length){left.cropFrames=sliceCrop(clip,0,cut);right.cropFrames=sliceCrop(clip,cut,len);}
         if(clip.maskKeyframes?.length){left.maskKeyframes=sliceMaskKeys(clip,0,cut);right.maskKeyframes=sliceMaskKeys(clip,cut,len);}
         if(clip.maskBoundsKeys?.length){left.maskBoundsKeys=sliceBounds(clip,0,cut);right.maskBoundsKeys=sliceBounds(clip,cut,len);}
+        if(clip.extraMasks?.length){left.extraMasks=sliceExtraMasks(clip.extraMasks,0,cut);right.extraMasks=sliceExtraMasks(clip.extraMasks,cut,len);}
         if(clip.layerEffectKeys?.length){left.layerEffectKeys=sliceLayerEffectKeys(clip,0,cut);right.layerEffectKeys=sliceLayerEffectKeys(clip,cut,len);}
         next.clips=next.clips.map(x=>x.id!==left.id&&x.trackId===clip.trackId&&x.startMs>=c.atMs?{...x,startMs:x.id===rightId?x.startMs:x.startMs+c.durationMs}:x);
         next.media=[...next.media,image];
@@ -1006,6 +1009,7 @@ async function command(c) {
           cropFrames:clip.cropFrames?.length?[{timeMs:0,...cropAt(clip,cut)}]:[],
           maskKeyframes:clip.maskKeyframes?.length?sliceMaskKeys(clip,cut,cut):[],
           maskBoundsKeys:clip.maskBoundsKeys?.length?sliceBounds(clip,cut,cut):[],
+          extraMasks:sliceExtraMasks(clip.extraMasks,cut,cut),
           audioMixKeys:[],
           layerEffectKeys:clip.layerEffectKeys?.length?sliceLayerEffectKeys(clip,cut,cut):[],
           keyframes:sampled?[{...sampled,timeMs:0}]:[]};
@@ -1104,6 +1108,7 @@ async function command(c) {
       if(clip.speedCurve&&s.speedCurve&&s.speedPct!==(clip.speedPct??100))throw Error('Desactiva la curva para usar velocidad fija');
       const check={...s,maskKeyframes:Object.hasOwn(c.settings,'maskKeyframes')?s.maskKeyframes:[],
         maskBoundsKeys:Object.hasOwn(c.settings,'maskBoundsKeys')?s.maskBoundsKeys:[],
+        extraMasks:Object.hasOwn(c.settings,'extraMasks')?s.extraMasks:s.extraMasks.map(m=>({...m,keys:[]})),
         audioMixKeys:Object.hasOwn(c.settings,'audioMixKeys')?s.audioMixKeys:[],
         layerEffectKeys:Object.hasOwn(c.settings,'layerEffectKeys')?s.layerEffectKeys:[],
         opacityKeyframes:Object.hasOwn(c.settings,'opacityKeyframes')?s.opacityKeyframes:[]};
@@ -1140,6 +1145,9 @@ async function command(c) {
         updated.maskBoundsKeys=[...new Map(clip.maskBoundsKeys.map(k=>{const timeMs=Math.max(0,Math.min(duration(updated),Math.round(sourceToTime(updated,timeToSource(clip,k.timeMs)))));return [timeMs,{...k,timeMs}];})).values()];
       }
       if(!validBoundsKeys(updated.maskBoundsKeys,duration(updated)))throw Error('Claves de límites de máscara incompatibles');
+      if(!Object.hasOwn(c.settings,'extraMasks')&&(speed(clip)!==speed(updated)||JSON.stringify(clip.speedCurve??null)!==JSON.stringify(updated.speedCurve??null))) {
+        updated.extraMasks=retimeExtraMasks(clip.extraMasks,t=>Math.max(0,Math.min(duration(updated),Math.round(sourceToTime(updated,timeToSource(clip,t))))));
+      }
       if(clip.audioMixKeys?.length&&!Object.hasOwn(c.settings,'audioMixKeys')&&(speed(clip)!==speed(updated)||JSON.stringify(clip.speedCurve??null)!==JSON.stringify(updated.speedCurve??null))) {
         updated.audioMixKeys=[...new Map(clip.audioMixKeys.map(k=>{const timeMs=Math.max(0,Math.min(duration(updated),Math.round(sourceToTime(updated,timeToSource(clip,k.timeMs)))));return [timeMs,{...k,timeMs}];})).values()];
       }
@@ -1156,6 +1164,7 @@ async function command(c) {
           throw Error('Las fuentes vinculadas tienen velocidades distintas. Desvincúlalas primero.');
         const copy={...other,speedPct:updated.speedPct,speedCurve:updated.speedCurve};
         copy.clipMotion=resetClipMotionWindow(copy.clipMotion);
+        copy.extraMasks=retimeExtraMasks(other.extraMasks,t=>Math.max(0,Math.min(duration(copy),Math.round(sourceToTime(copy,timeToSource(other,t))))));
         if(!validSettings({...clipDefaults(copy),opacityKeyframes:[],audioMixKeys:[]},duration(copy)))throw Error('La velocidad excede los ajustes del clip vinculado');
         for(const key of ['keyframes','volumeKeyframes','duckKeyframes','opacityKeyframes','cropFrames','maskKeyframes','maskBoundsKeys','audioMixKeys','layerEffectKeys']) {
           if(!other[key]?.length)continue;

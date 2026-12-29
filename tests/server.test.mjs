@@ -2680,5 +2680,17 @@ test('Las máscaras combinadas se exportan con huecos y límites animados',{time
       {timeMs:0,x:25,y:50,width:45,height:80,feather:0},{timeMs:1000,x:75,y:50,width:45,height:80,feather:0}]}});
     out=await render();const early=await pixel(out,50,90,.04),late=await pixel(out,50,90,.92),right=await pixel(out,260,90,.92);
     assert.ok(early[1]>150&&late[2]>150&&right[1]>150,'La máscara principal animada conserva su movimiento');
+    const moving={...hole,width:20,height:40,keys:[{timeMs:0,x:25,y:50,width:20,height:40,feather:0,easing:'easeIn'},
+      {timeMs:1000,x:75,y:50,width:20,height:40,feather:0,easing:'linear'}]};
+    await cmd({type:'setClipSettings',clipId:'fg',settings:{maskBoundsKeys:[],extraMasks:[moving]}});
+    out=await render();const holeStart=await pixel(out,80,90,.04),holeEnd=await pixel(out,230,90,.90),middle=await pixel(out,160,90,.90);
+    assert.ok(holeStart[2]>150&&holeEnd[2]>150&&middle[1]>150,'El hueco se desplaza en la exportación '+JSON.stringify([Array.from(holeStart),Array.from(holeEnd),Array.from(middle)]));
+    let split=await cmd({type:'split',clipId:'fg',atMs:500,newId:'fg-right'});
+    const key=split.clips.find(c=>c.id==='fg-right').extraMasks[0].keys[0];
+    assert.equal(key.timeMs,0);assert.equal(key.x,37.5);
+    split=await cmd({type:'setClipSettings',clipId:'fg-right',settings:{speedPct:200}});
+    assert.equal(split.clips.find(c=>c.id==='fg-right').extraMasks[0].keys.at(-1).timeMs,250);
+    const trimmed=await cmd({type:'trim',clipId:'fg',inMs:100,outMs:400});
+    assert.equal(trimmed.clips.find(c=>c.id==='fg').extraMasks[0].keys[0].timeMs,0);
   }finally{await cleanup(s,dir);}
 });

@@ -45,7 +45,7 @@ export const clipDefaults = c => ({
   layerEffects:c.layerEffects??defaultLayerEffects(),layerEffectKeys:c.layerEffectKeys??[],audioMix:c.audioMix??defaultAudioMix(),audioMixKeys:c.audioMixKeys??[]
 });
 export function validSettings(s, len) {
-  if(!validExtraMasks(s.extraMasks)||s.extraMasks?.length&&s.maskType==='none')return false;
+  if(!validExtraMasks(s.extraMasks,len)||s.extraMasks?.length&&s.maskType==='none')return false;
   if(!validLutSettings(s.lutId,s.lutStrength))return false;
   if(!validSourceCrop(s.sourceCrop))return false;
   return Number.isInteger(s.speedPct)&&s.speedPct>=25&&s.speedPct<=400&&

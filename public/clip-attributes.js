@@ -1,5 +1,6 @@
 import {clipDefaults,duration} from './editing.js';
 import {resetClipMotionWindow} from './clip-motion.js';
+import {retimeExtraMasks} from './multi-mask.js';
 
 export const attributeGroups={
   transform:{label:'Transformación y recorte',kind:'video',fields:['fit','sourceCrop','cropX','cropY','cropFrames','flipX','flipY','rotation','keyframes']},
@@ -50,6 +51,7 @@ export function pasteAttributes(clip,kinds,clipboard,selectedGroups) {
         if(!Array.isArray(value)||value.length>100||value.some(k=>!k||!Number.isSafeInteger(k.timeMs)||k.timeMs<0||k.timeMs>clipboard.durationMs))throw Error('Claves de atributos inválidas');
         value=[...new Map(value.map(k=>{const timeMs=Math.max(0,Math.min(len,Math.round(k.timeMs*ratio)));return [timeMs,{...k,timeMs}];})).values()].sort((a,b)=>a.timeMs-b.timeMs);
       }
+      if(field==='extraMasks')value=retimeExtraMasks(value,t=>Math.max(0,Math.min(len,Math.round(t*ratio))));
       if(['fadeInMs','fadeOutMs','audioTailMs'].includes(field))value=Math.max(0,Math.round(value*ratio));
       if(field==='clipMotion')value=resetClipMotionWindow(value);
       result[field]=value;
