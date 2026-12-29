@@ -12,6 +12,9 @@ import {colorCurveCss} from './color-curves.js';
 import {setupColorCurves} from './color-curve-editor.js';
 import {setupSourceEditor} from './source-editor.js';
 import {setupSubjectEditor} from './subject-editor.js';
+import {setupProxies} from './proxy-client.js';
+import {PreviewCache} from './playback-cache.js';
+import {TimelineIndex} from './timeline-index.js';
 import {transitionMotion} from './transitions.js';
 const $ = id => document.getElementById(id);
 for(const [value,label] of Object.entries(blendModes)){const option=document.createElement('option');option.value=value;option.textContent=label;$('blend-mode').append(option);}
@@ -41,6 +44,22 @@ let audioContext = null;
 const videos = new Map();
 const audio = new Map();
 const waveforms = new Map();
+const previewCache=new PreviewCache();
+const pendingPlayback=new WeakSet();
+function setPlayback(element,shouldPlay) {
+  if(!shouldPlay){if(!element.paused)element.pause();return;}
+  if(element.paused&&!pendingPlayback.has(element)) {
+    pendingPlayback.add(element);element.play().catch(()=>{}).finally(()=>pendingPlayback.delete(element));
+  }
+}
+let indexOwner=undefined,timelineIndex=null,mediaIndex=new Map(),trackIndex=new Map(),trackOrder=new Map(),projectEnd=0;
+function indexProject() {
+  if(indexOwner===project)return;
+  indexOwner=project;mediaIndex=new Map((project?.media||[]).map(m=>[m.id,m]));
+  trackIndex=new Map((project?.tracks||[]).map(t=>[t.id,t]));trackOrder=new Map((project?.tracks||[]).map((t,i)=>[t.id,i]));
+  timelineIndex=new TimelineIndex(project?.clips||[]);
+  projectEnd=Math.max(timelineIndex.end,...(project?.captions||[]).map(c=>c.endMs),...(project?.titles||[]).map(c=>c.endMs),...(project?.markers||[]).map(c=>c.timeMs));
+}
 const uid = () => crypto.randomUUID();
 const status = message => { $('status').textContent = message; };
 const seconds = ms => (ms / 1000).toFixed(3);
@@ -61,8 +80,7 @@ async function api(url, options = {}) {
   return value;
 }
 const fail = e => status(e.message || String(e));
-const total = () => Math.max(0, ...(project?.clips || []).map(c => c.startMs + duration(c)),
-  ...(project?.captions || []).map(c => c.endMs), ...(project?.titles || []).map(c=>c.endMs),...(project?.markers||[]).map(m=>m.timeMs),recording?position:0);
+const total = () => {indexProject();return Math.max(projectEnd,recording?position:0);};
 function snapTime(at,ignore,disabled=false) {
   if(disabled||!$('snap').checked)return Math.max(0,at);
   const points=[0,position,...project.clips.filter(c=>c.id!==ignore).flatMap(c=>[c.startMs,c.startMs+duration(c)])];
@@ -104,7 +122,7 @@ function trimHandle(clip,c,lane,scale,side) {
   });
   return handle;
 }
-const media = id => project.media.find(m => m.id === id);
+const media = id => {indexProject();return mediaIndex.get(id);};
 function renderStickers() {
   const list=$('sticker-list');
   for(const sticker of stickers) {
@@ -146,6 +164,9 @@ function renderMedia() {
     if(m.hasVideo){icon.src='/api/thumbnail/'+encodeURIComponent(m.id);icon.alt='';icon.loading='lazy';}
     const info = el('div'); info.style.flex = '1';
     info.append(el('div','',m.name), el('small','muted',m.hasImage?'Imagen':clock(m.durationMs)));
+    const proxy=proxyController.status(m.id);
+    if(proxy?.status==='ready')info.append(el('div','proxy-badge','Proxy listo'));
+    else if(['queued','running'].includes(proxy?.status))info.append(el('div','proxy-badge','Proxy en proceso'));
     const add = el('button','','＋'); add.title = 'Añadir a la línea de tiempo';
     add.addEventListener('click', () => addMedia(m.id).catch(fail));
     const inspect=el('button','','◉');inspect.title='Abrir visor de origen';inspect.onclick=()=>openSource(m);
@@ -415,25 +436,29 @@ function renderInspector() {
 }
 function syncMedia() {
   if (!project) return;
-  const track = c => project.tracks.find(t => t.id === c.trackId);
-  const active = project.clips.filter(c => !track(c)?.hidden && position >= c.startMs && position < c.startMs+duration(c));
+  indexProject();
+  const track = c => trackIndex.get(c.trackId);
+  const active = timelineIndex.active(position).filter(c=>!track(c)?.hidden);
   const visible = active.filter(c => track(c)?.kind === 'video' && media(c.mediaId)?.hasVideo)
-    .sort((a,b)=>project.tracks.findIndex(t=>t.id===a.trackId)-project.tracks.findIndex(t=>t.id===b.trackId)||a.startMs-b.startMs);
+    .sort((a,b)=>trackOrder.get(a.trackId)-trackOrder.get(b.trackId)||a.startMs-b.startMs);
+  const upcoming=timelineIndex.upcoming(position,2000).filter(c=>!track(c)?.hidden&&track(c)?.kind==='video'&&media(c.mediaId)?.hasVideo&&!media(c.mediaId)?.hasImage);
+  proxyController.ensure([...visible,...upcoming.slice(0,3)].map(c=>c.stabilizedId||c.mediaId));
   const wantedVideos=new Set();
   for(const [index,c] of visible.entries()) {
     wantedVideos.add(c.id);
-    const previewId=project.media.find(m=>m.id===c.stabilizedId&&m.derivedFrom===c.mediaId)?.id||c.mediaId;
+    const previewId=media(c.stabilizedId)?.derivedFrom===c.mediaId?c.stabilizedId:c.mediaId;
+    const previewUrl=proxyController.url(previewId);
     if(!videos.has(c.id)) {
-      const layer=el('div','preview-layer'),video=el(media(c.mediaId)?.hasImage?'img':'video');
+      const layer=el('div','preview-layer'),video=media(c.mediaId)?.hasImage?el('img'):(previewCache.take(c.id,previewUrl)||el('video'));
       if(video.tagName==='VIDEO'){video.playsInline=true;video.muted=true;video.preload='auto';}
-      video.src='/api/media/'+previewId;
-      const entry={layer,video,mediaId:previewId,canvas:null};
-      const repaint=()=>{const clip=project?.clips.find(x=>x.id===c.id);if(entry.canvas&&clip)drawKeyed(entry.canvas,video,clip.keyColor,clip.keySimilarity??20,clip.keyBlend??10,clip.fit,cropAt(clip,position-clip.startMs));};
+      if(!video.getAttribute('src'))video.src=previewUrl;
+      const entry={layer,video,mediaId:previewId,url:previewUrl,canvas:null};
+      const repaint=()=>{entry.keyedSignature='';const clip=project?.clips.find(x=>x.id===c.id);if(entry.canvas&&clip)drawKeyed(entry.canvas,video,clip.keyColor,clip.keySimilarity??20,clip.keyBlend??10,clip.fit,cropAt(clip,position-clip.startMs));};
       video.addEventListener('loadeddata',repaint);video.addEventListener('seeked',repaint);video.addEventListener('load',repaint);
       layer.append(video);$('preview-layers').append(layer);videos.set(c.id,entry);
     }
     const entry=videos.get(c.id),{layer,video}=entry;
-    if(entry.mediaId!==previewId){entry.mediaId=previewId;video.src='/api/media/'+previewId;}
+    if(entry.url!==previewUrl){entry.mediaId=previewId;entry.url=previewUrl;video.src=previewUrl;}
     layer.style.zIndex=String(index);
     const keys=(c.keyframes||[]).slice().sort((a,b)=>a.timeMs-b.timeMs);
     const elapsed=position-c.startMs;
@@ -460,39 +485,46 @@ function syncMedia() {
       if(!entry.canvas){entry.canvas=el('canvas','keyed-preview');layer.append(entry.canvas);}
       entry.canvas.style.transform=orientation;
       video.style.visibility='hidden';entry.canvas.style.filter=look;
-      drawKeyed(entry.canvas,video,c.keyColor,c.keySimilarity??20,c.keyBlend??10,c.fit,crop);
+      const mediaTime=video.tagName==='VIDEO'?Math.floor(video.currentTime*(media(previewId)?.fps||30)):0;
+      const keyedSignature=[mediaTime,c.keyColor,c.keySimilarity,c.keyBlend,c.fit,crop.x.toFixed(2),crop.y.toFixed(2),layer.clientWidth,layer.clientHeight].join('|');
+      if(entry.keyedSignature!==keyedSignature&&(video.videoWidth||video.naturalWidth)) {
+        drawKeyed(entry.canvas,video,c.keyColor,c.keySimilarity??20,c.keyBlend??10,c.fit,crop);entry.keyedSignature=keyedSignature;
+      }
     } else {
-      entry.canvas?.remove();entry.canvas=null;video.style.visibility='';video.style.filter=look;
+      entry.canvas?.remove();entry.canvas=null;entry.keyedSignature='';video.style.visibility='';video.style.filter=look;
     }
     if(video.tagName==='VIDEO') {
       const source=timeToSource(c,elapsed);
-      video.playbackRate=rateAtSource(c,source);
+      const rate=rateAtSource(c,source);if(Math.abs(video.playbackRate-rate)>.001)video.playbackRate=rate;
       const target = (source + c.inMs) / 1000;
-      if (Math.abs(video.currentTime-target) > .14) {try {video.currentTime=target;} catch {}}
-      if (playing && video.paused) video.play().catch(() => {});
-      if (!playing && !video.paused) video.pause();
+      if (Math.abs(video.currentTime-target) > (playing ? .14 : .001)) {try {video.currentTime=target;} catch {}}
+      setPlayback(video,playing);
     }
   }
-  for(const [id,{layer,video}] of videos)if(!wantedVideos.has(id)){if(video.tagName==='VIDEO')video.pause();layer.remove();videos.delete(id);}
+  for(const [id,{layer,video}] of videos)if(!wantedVideos.has(id)){
+    if(video.tagName==='VIDEO')previewCache.release(video);layer.remove();videos.delete(id);
+  }
+  previewCache.update(upcoming.slice(0,3).map(c=>({id:c.id,url:proxyController.url(c.stabilizedId||c.mediaId),time:c.inMs/1000})));
   $('preview-empty').hidden=!!visible.length;
   const wanted = new Set();
   for (const c of active) {
     if (!media(c.mediaId)?.hasAudio || c.muted || track(c)?.muted || (!c.volumeKeyframes?.length&&c.volumePct===0)) continue;
     wanted.add(c.id);
+    const audioUrl=proxyController.url(c.mediaId);
     if (!audio.has(c.id)) {
-      const element=new Audio('/api/media/'+c.mediaId);
+      const element=new Audio(audioUrl);
       let gain=null;
       if(audioContext){try {gain=audioContext.createGain();audioContext.createMediaElementSource(element).connect(gain);gain.connect(audioContext.destination);} catch {}}
-      audio.set(c.id,{element,gain});
+      audio.set(c.id,{element,gain,url:audioUrl});
     }
-    const {element:a,gain} = audio.get(c.id), elapsed=position-c.startMs;
+    const entry=audio.get(c.id),{element:a,gain}=entry,elapsed=position-c.startMs;
+    if(entry.url!==audioUrl){entry.url=audioUrl;a.src=audioUrl;}
     const source=timeToSource(c,elapsed),target=(source+c.inMs)/1000;
     const level=volumeAt(c,elapsed)/100*duckAt(c,elapsed)*Math.pow(10,(c.gainDb||0)/20)*fadeLevel(c,elapsed,true);
     if(gain)gain.gain.value=level;else a.volume=Math.min(1,level);
-    a.playbackRate=rateAtSource(c,source);
-    if (Math.abs(a.currentTime-target) > .15) {try {a.currentTime=target;} catch {}}
-    if (playing && a.paused) a.play().catch(() => {});
-    if (!playing && !a.paused) a.pause();
+    const rate=rateAtSource(c,source);if(Math.abs(a.playbackRate-rate)>.001)a.playbackRate=rate;
+    if (Math.abs(a.currentTime-target) > (playing ? .15 : .002)) {try {a.currentTime=target;} catch {}}
+    setPlayback(a,playing);
   }
   for (const [id,{element:a,gain}] of audio) if (!wanted.has(id)) {a.pause();gain?.disconnect();audio.delete(id);}
   const caps = (project.captions || []).filter(c => position >= c.startMs && position < c.endMs);
@@ -625,6 +657,7 @@ setupPolygonEditor({
   save:points=>command('setClipSettings',{clipId:selected,settings:{maskType:'polygon',maskPoints:points}})
 });
 setupColorCurves({getClip:()=>project?.clips.find(c=>c.id===selected),save:curves=>command('setClipSettings',{clipId:selected,settings:{colorCurves:curves}})});
+const proxyController=setupProxies({api,report:status,onChange:()=>{if(project){renderMedia();syncMedia();}}});
 const openSource=setupSourceEditor({getProject:()=>project,getSelected:()=>project?.clips.find(c=>c.id===selected),getPosition:()=>position,prepare:()=>stop(),
   insert:async args=>{const clipId=uid();if(!await command('insertMedia',{...args,clipId}))return false;selectOnly(clipId);position=args.startMs;render();return true;}});
 $('slip-form').onsubmit=async e=>{e.preventDefault();if(selected)await command('slip',{clipId:selected,offsetMs:Math.round(+$('slip-offset').value*1000)});};
@@ -848,7 +881,7 @@ document.addEventListener('keydown',e => {
   if ((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==='d') {e.preventDefault();$('duplicate').click();}
 });
 try {
-  token=(await api('/api/session')).token; await refresh(); status('BloodCut listo');
+  token=(await api('/api/session')).token; await refresh();proxyController.start();status('BloodCut listo');
   setInterval(async () => {
     if (playing || document.activeElement?.matches('input,textarea,select')) return;
     try {const next=await api('/api/state');if (next.revision!==project.revision) {project=next;render();status('Proyecto actualizado desde otra conexión');}} catch {}

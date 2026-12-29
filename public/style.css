@@ -266,3 +266,9 @@ button.polygon-handle[aria-pressed="true"] { background: #7656dc; outline: 2px s
 #subject-box { inset: auto; border: 2px solid #ffbd70; background: #ffbd7020; pointer-events: none; }
 #subject-anchors { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
 #subject-anchors > div { display: flex; gap: 4px; }
+.proxy-controls { width: 100%; }
+.proxy-controls summary { cursor: pointer; color: var(--muted); padding: 6px 0; }
+.proxy-fields { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; padding: 10px 0; }
+.proxy-fields label { flex: 1 1 100px; }
+.proxy-fields span { flex: 1 1 100%; }
+.proxy-badge { font-size: 10px; color: var(--muted); }

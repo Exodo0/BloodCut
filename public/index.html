@@ -42,6 +42,17 @@
           <option value="square">Cuadrado · 1:1</option>
         </select>
       </label>
+      <details class="proxy-controls">
+        <summary>Reproducción y proxies</summary>
+        <div class="proxy-fields">
+          <label>Medios del visor<select id="proxy-mode"><option value="auto">Automático</option><option value="proxy">Preferir proxy</option><option value="original">Original</option></select></label>
+          <label>Resolución de proxy<select id="proxy-profile"><option value="540">540p</option><option value="720">720p</option></select></label>
+          <button type="button" id="proxy-generate">Generar proxies del proyecto</button>
+          <button type="button" id="proxy-cancel" hidden>Cancelar cola</button>
+          <button type="button" id="proxy-clear">Vaciar caché de proxies</button>
+          <span id="proxy-status" class="muted" role="status"></span>
+        </div>
+      </details>
       <div class="preview-stage">
         <div class="preview-frame" style="position:relative">
           <div id="preview-layers" aria-hidden="true"></div>

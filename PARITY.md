@@ -1,8 +1,8 @@
 # Cobertura y próximas fases
 
-BloodCut busca cubrir la edición cotidiana de video corto con una interfaz y gráficos propios. La versión 0.6 no ofrece paridad completa con CapCut. La revisión toma como referencia las funciones descritas en las guías oficiales de [CapCut para PC](https://www.capcut.com/resource/how-to-use-capcut-on-pc) y del [editor de escritorio](https://www.capcut.com/tools/desktop-video-editor). Las funciones de CapCut pueden variar por plataforma y región.
+BloodCut busca cubrir la edición cotidiana de video corto con una interfaz y gráficos propios. La versión 0.7 no ofrece paridad completa con CapCut. La revisión toma como referencia las funciones descritas en las guías oficiales de [CapCut para PC](https://www.capcut.com/resource/how-to-use-capcut-on-pc) y del [editor de escritorio](https://www.capcut.com/tools/desktop-video-editor). Las funciones de CapCut pueden variar por plataforma y región.
 
-## Disponible en 0.6
+## Disponible en 0.7
 
 | Área | Alcance |
 | --- | --- |
@@ -13,12 +13,13 @@ BloodCut busca cubrir la edición cotidiana de video corto con una interfaz y gr
 | Audio | Voz en off, volumen animado, ganancia, fundidos, normalización y atenuación de música según la voz. |
 | Texto y gráficos | Títulos animados, subtítulos manuales y SRT, siete gráficos originales transformables. |
 | Salida | MP4, MOV, WAV y MP3. Video hasta 4K y 60 fps. Proyecto local y operaciones MCP para Codex. |
+| Rendimiento | Proxies locales 540p y 720p, selección automática o manual, cola cancelable, caché de archivos e indexación y precarga de clips próximos. Exportación desde originales. |
 
 ## Fases siguientes
 
 1. **Pulir el montaje.** Añadir edición de rodaje, pistas magnéticas configurables y atajos configurables. Validar con proyectos largos y pruebas de deshacer y rehacer.
 2. **Composición avanzada.** Añadir máscaras Bézier, animación de máscaras, controles HSL y más transiciones propias. Verificar la correspondencia entre visor y exportación con imágenes de referencia.
-3. **Rendimiento.** Incorporar proxies y caché de reproducción. Medir tiempos y fluidez con material 1080p y 4K antes de elegir aceleración por hardware. Mejorar la recuperación del seguimiento tras oclusiones.
+3. **Rendimiento.** Medir fluidez y consumo con proyectos largos y material real 1080p y 4K antes de elegir aceleración por hardware. Evaluar una caché de fotogramas renderizados. Mejorar la recuperación del seguimiento tras oclusiones.
 4. **Herramientas opcionales.** Incorporar transcripción local con revisión de subtítulos cuando se retome esa función. Evaluar eliminación de fondo y herramientas de IA con modelos y licencias compatibles con la distribución.
 5. **Distribución.** Ampliar gráficos y plantillas originales, probar instalación en equipos limpios y mejorar diagnósticos de dependencias y recuperación de proyectos.
 

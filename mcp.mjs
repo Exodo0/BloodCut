@@ -35,6 +35,9 @@ const titleFields={text:str,startMs:num,endMs:num,size:{type:'integer',minimum:2
 const titleMotionFields={animation:{type:'string',enum:['none','fade','rise','slide']},animationMs:{type:'integer',minimum:100,maximum:5000}};
 const tools=[
   ['project_inspect','Consultar el proyecto activo',schema()],
+  ['proxy_list','Consultar proxies locales del proyecto',schema({profile:{type:'integer',enum:[540,720]}})],
+  ['proxy_generate','Preparar proxies locales de medios de video',schema({mediaIds:{type:'array',minItems:1,maxItems:200,items:str},profile:{type:'integer',enum:[540,720]}},['mediaIds'])],
+  ['proxy_cancel','Cancelar la cola de proxies',schema()],
   ['sticker_list','Consultar los gráficos originales incluidos',schema()],
   ['sticker_add','Añadir un gráfico original a la línea de tiempo',schema({stickerId:str,startMs:num,durationMs:num,scale:{type:'number',minimum:.1,maximum:4},x:{type:'number',minimum:-2,maximum:2},y:{type:'number',minimum:-2,maximum:2},...rev},['stickerId','startMs'])],
   ['clip_split','Dividir un clip en una posición de la línea de tiempo en ms',schema({clipId:str,atMs:num,newId:str,...rev},['clipId','atMs'])],
@@ -127,6 +130,9 @@ async function importFile(file) {
 async function call(name,a={}) {
   const t=tools.find(x=>x[0]===name);if(!t)throw Error('Herramienta desconocida');validate(t,a);
   if(name==='project_inspect')return api('/api/state');
+  if(name==='proxy_list')return api('/api/proxies?profile='+(a.profile||540));
+  if(name==='proxy_generate')return api('/api/proxies','POST',a);
+  if(name==='proxy_cancel')return api('/api/proxies/cancel','POST',{});
   if(name==='sticker_list')return api('/api/stickers');
   if(name==='media_import')return importFile(a.file);
   if(name==='export_start')return api('/api/export','POST',a);
@@ -148,8 +154,8 @@ async function dispatch(m) {
   if(m.method==='ping')return {};
   if(m.method==='tools/list')return {tools:tools.map(([name,description,inputSchema])=>({
     name,description,inputSchema,
-    annotations:{readOnlyHint:['project_inspect','export_status','sticker_list'].includes(name),
-      destructiveHint:['clip_delete','clip_group_delete','clip_ripple_delete','media_insert','caption_delete','title_delete','project_undo','export_cancel'].includes(name),
+    annotations:{readOnlyHint:['project_inspect','export_status','sticker_list','proxy_list'].includes(name),
+      destructiveHint:['clip_delete','clip_group_delete','clip_ripple_delete','media_insert','caption_delete','title_delete','project_undo','export_cancel','proxy_cancel'].includes(name),
       openWorldHint:false}
   }))};
   if(m.method==='tools/call'){try{const result=await call(m.params?.name,m.params?.arguments);return {content:[{type:'text',text:JSON.stringify(result)}]};}catch(e){return {isError:true,content:[{type:'text',text:e.message}]};}}

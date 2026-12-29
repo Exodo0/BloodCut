@@ -724,3 +724,62 @@ test('Seguimiento guiado local usa el sujeto elegido y guarda referencias reutil
     const cleared=await request(s,'/api/command',{type:'clearReframe',clipId:'c'});assert.equal(cleared.value.clips[0].trackingAnchors,null);
   }finally{await cleanup(s,dir);}
 });
+
+test('Proxies locales conservan duración, usan video ligero y nunca sustituyen el original', {timeout:120000,skip:!fsSync.existsSync(engine)},async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-proxy-'));let s;
+  try {
+    const ffmpeg=process.env.FFMPEG||'ffmpeg',file=path.join(dir,'source.mp4');
+    await exec(ffmpeg,['-v','error','-f','lavfi','-i','testsrc2=s=1280x720:r=30:d=1','-f','lavfi','-i','sine=frequency=440:duration=1','-c:v','libx264','-preset','ultrafast','-c:a','aac','-shortest',file]);
+    s=await startServer(dir);
+    const imported=await fetch(s.url+'/api/import?name=source.mp4',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(file)});
+    assert.equal(imported.status,200);const m=await imported.json();
+    const before=await request(s,'/api/proxies?profile=540');assert.equal(before.value.items[0].auto,false);
+    const queued=await request(s,'/api/proxies',{mediaIds:[m.id],profile:540});assert.equal(queued.status,200);
+    const id=queued.value.items[0].jobId;assert.ok(id);
+    const duplicate=await request(s,'/api/proxies',{mediaIds:[m.id],profile:540});assert.equal(duplicate.value.items[0].jobId,id);
+    let job;for(let i=0;i<1000;i++){job=(await request(s,'/api/jobs/'+id)).value;if(!['queued','running'].includes(job.status))break;await delay(100);}
+    assert.equal(job.status,'complete',job.error);
+    const list=await request(s,'/api/proxies?profile=540');assert.equal(list.value.items[0].status,'ready');assert.ok(list.value.items[0].bytes>0);
+    const range=await fetch(s.url+'/api/proxy-media/'+m.id+'?profile=540',{headers:{range:'bytes=0-99'}});
+    assert.equal(range.status,206);assert.equal((await range.arrayBuffer()).byteLength,100);
+    const proxy=path.join(dir,'proxy.mp4');await fs.writeFile(proxy,Buffer.from(await (await fetch(s.url+'/api/proxy-media/'+m.id+'?profile=540')).arrayBuffer()));
+    const probe=async f=>JSON.parse((await exec(process.env.FFPROBE||'ffprobe',['-v','error','-show_streams','-show_format','-of','json',f])).stdout);
+    const info=await probe(proxy);assert.equal(info.streams[0].width,960);assert.equal(info.streams[0].height,540);assert.ok(info.streams.some(x=>x.codec_name==='aac'));
+    assert.ok(Math.abs(+info.format.duration-1)<.1);
+    const original=await probe(file);assert.equal(original.streams[0].width,1280);assert.ok(original.streams.some(x=>x.codec_type==='audio'));
+    const portrait=path.join(dir,'portrait.mp4');
+    await exec(ffmpeg,['-v','error','-f','lavfi','-i','color=blue:s=720x1280:r=24:d=0.5','-c:v','libx264','-preset','ultrafast',portrait]);
+    const pi=await fetch(s.url+'/api/import?name=portrait.mp4',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(portrait)});
+    const pm=await pi.json();assert.equal(pi.status,200);
+    const pq=await request(s,'/api/proxies',{mediaIds:[pm.id],profile:540});
+    for(let i=0;i<1000;i++){job=(await request(s,'/api/jobs/'+pq.value.items[0].jobId)).value;if(!['queued','running'].includes(job.status))break;await delay(100);}
+    assert.equal(job.status,'complete',job.error);
+    const portraitProxy=path.join(dir,'portrait-proxy.mp4');await fs.writeFile(portraitProxy,Buffer.from(await (await fetch(s.url+'/api/proxy-media/'+pm.id)).arrayBuffer()));
+    const pp=await probe(portraitProxy);assert.equal(pp.streams[0].width,540);assert.equal(pp.streams[0].height,960);
+    const alpha=path.join(dir,'alpha.mov');
+    await exec(ffmpeg,['-v','error','-f','lavfi','-i','color=c=red@0.5:s=160x90:r=24:d=0.5,format=rgba','-c:v','qtrle','-pix_fmt','argb',alpha]);
+    const ai=await fetch(s.url+'/api/import?name=alpha.mov',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(alpha)});
+    const am=await ai.json();assert.equal(ai.status,200);assert.equal(am.hasAlpha,true);
+    const aq=await request(s,'/api/proxies',{mediaIds:[am.id]});assert.equal(aq.value.items[0].status,'unavailable');
+    const uhd=path.join(dir,'uhd.mp4');
+    await exec(ffmpeg,['-v','error','-f','lavfi','-i','color=black:s=3840x2160:r=6:d=0.5','-c:v','libx264','-threads','2','-preset','ultrafast',uhd]);
+    const ui=await fetch(s.url+'/api/import?name=uhd.mp4',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(uhd)});
+    const um=await ui.json();assert.equal(ui.status,200);
+    const ul=await request(s,'/api/proxies?profile=720');assert.equal(ul.value.items.find(x=>x.mediaId===um.id).auto,true);
+    const uq=await request(s,'/api/proxies',{mediaIds:[um.id],profile:720});
+    for(let i=0;i<1000;i++){job=(await request(s,'/api/jobs/'+uq.value.items[0].jobId)).value;if(!['queued','running'].includes(job.status))break;await delay(100);}
+    assert.equal(job.status,'complete',job.error);
+    const uhdProxy=path.join(dir,'uhd-proxy.mp4');await fs.writeFile(uhdProxy,Buffer.from(await (await fetch(s.url+'/api/proxy-media/'+um.id+'?profile=720')).arrayBuffer()));
+    const up=await probe(uhdProxy);assert.equal(up.streams[0].width,1280);assert.equal(up.streams[0].height,720);
+    const add=await request(s,'/api/command',{type:'addClip',clip:{id:'c',mediaId:m.id,trackId:'video-1',startMs:0,inMs:0,outMs:1000}});assert.equal(add.status,200);
+    const exported=await request(s,'/api/export',{resolution:720,fps:24,quality:'small'});
+    for(let i=0;i<1000;i++){job=(await request(s,'/api/jobs/'+exported.value.id)).value;if(job.status!=='running')break;await delay(100);}
+    assert.equal(job.status,'complete',job.error);
+    const output=path.join(dir,'export.mp4');await fs.writeFile(output,Buffer.from(await (await fetch(s.url+job.download)).arrayBuffer()));
+    assert.ok((await probe(output)).streams.some(x=>x.codec_type==='audio'),'La exportación usa el audio original');
+    const cleared=await request(s,'/api/proxies/clear',{});assert.equal(cleared.value.count,3);
+    assert.equal((await fetch(s.url+'/api/proxy-media/'+m.id+'?profile=540')).status,404);
+    assert.equal((await fetch(s.url+'/api/media/'+m.id)).status,200);
+    assert.equal((await request(s,'/api/proxies?profile=999')).status,400);
+  }finally{await cleanup(s,dir);}
+});

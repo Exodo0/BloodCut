@@ -19,6 +19,7 @@ import {colorCurveFilter} from './public/color-curves.js';
 import {transitionTypes,transitionScale,slideOffset,isZoom,isSlide} from './public/transitions.js';
 import {validTrackingAnchors,validTrackingFrames} from './public/subject-tracking.js';
 import {subjectOverlayFrames} from './public/subject-projection.js';
+import {createProxyCache} from './proxy-cache.mjs';
 const exec = promisify(execFile);
 const root = path.dirname(fileURLToPath(import.meta.url));
 const data = path.resolve(process.env.BLOODCUT_DATA || path.join(root,'.bloodcut'));
@@ -482,7 +483,8 @@ async function probe(file) {
   const durationMs=hasImage?3600000:Math.round(Number(p.format.duration||v?.duration||a?.duration)*1000);
   if(!Number.isFinite(durationMs)||durationMs<=0||(!v&&!a)) throw Error('Archivo multimedia inválido');
   const rate=String(v?.avg_frame_rate||'0/1').split('/').map(Number),fps=rate[1]?rate[0]/rate[1]:0;
-  return {durationMs,width:v?.width||0,height:v?.height||0,hasAudio:!!a,hasVideo:!!v,hasImage,fps:Number.isFinite(fps)?fps:0};
+  const hasAlpha=!!v&&(/^(yuva|rgba|argb|bgra|abgr|gbrap|ayuv|ya)/i.test(v.pix_fmt||'')||v.tags?.alpha_mode==='1');
+  return {durationMs,width:v?.width||0,height:v?.height||0,hasAudio:!!a,hasVideo:!!v,hasImage,hasAlpha,fps:Number.isFinite(fps)?fps:0};
 }
 async function importMedia(req,name) {
   const id=randomUUID(), ext=path.extname(name).toLowerCase();
@@ -503,6 +505,8 @@ function serveFile(req,res,file) {
   else {res.writeHead(200,{...headers,'Content-Length':st.size});fs.createReadStream(file).pipe(res);}
 }
 const jobs=new Map();
+const proxies=createProxyCache({directory:path.join(data,'proxies'),jobs,
+  getMedia:id=>id==null?project.media:project.media.find(m=>m.id===id)});
 async function autoReframe(clipId) {
   const clip=project.clips.find(c=>c.id===clipId),source=project.media.find(m=>m.id===clip?.mediaId);
   if(!clip||!source?.hasVideo||source.hasImage||project.tracks.find(t=>t.id===clip.trackId)?.kind!=='video')
@@ -973,7 +977,7 @@ async function exportVideo(options={}) {
   child.on('close',code=>{for(const [i] of polygonMasks.entries())fsp.rm(path.join(dir,'mask-'+id+'-'+i+'.pgm'),{force:true}).catch(()=>{});if(job.status==='cancelled')return;job.status=code===0?'complete':'failed';job.progress=code===0?1:job.progress;if(code)job.error=err;});
   return {id,status:job.status};
 }
-function publicJob(j){return j&&{id:j.id,kind:j.kind||'export',format:j.format,status:j.status,progress:j.progress,error:j.error,clipId:j.clipId,quality:j.quality,
+function publicJob(j){return j&&{id:j.id,kind:j.kind||'export',format:j.format,status:j.status,progress:j.progress,error:j.error,clipId:j.clipId,quality:j.quality,mediaId:j.mediaId,profile:j.profile,
   download:j.status==='complete'&&!j.kind?'/api/export/'+j.id:null};}
 const server=http.createServer(async(req,res)=>{
   try {
@@ -981,9 +985,17 @@ const server=http.createServer(async(req,res)=>{
     const origin=req.headers.origin;if(origin&&!['http://127.0.0.1:'+port,'http://localhost:'+port].includes(origin)) return json(res,403,{error:'Origen inválido'});
     const u=new URL(req.url,'http://127.0.0.1:'+port), p=u.pathname;
     if(p==='/api/session'&&req.method==='GET') return json(res,200,{token});
-    if(p.startsWith('/api/') && req.headers['x-bloodcut-token']!==token && !p.startsWith('/api/media/') && !p.startsWith('/api/thumbnail/') && !p.startsWith('/api/export/')) return json(res,403,{error:'Acceso denegado'});
+    if(p.startsWith('/api/') && req.headers['x-bloodcut-token']!==token && !p.startsWith('/api/media/') && !p.startsWith('/api/proxy-media/') && !p.startsWith('/api/thumbnail/') && !p.startsWith('/api/export/')) return json(res,403,{error:'Acceso denegado'});
     if(p==='/api/state'&&req.method==='GET') return json(res,200,project);
     if(p==='/api/stickers'&&req.method==='GET') return json(res,200,stickers);
+    if(p==='/api/proxies'&&req.method==='GET')return json(res,200,await proxies.list(u.searchParams.get('profile')??540));
+    if(p==='/api/proxies'&&req.method==='POST'){const b=await body(req);return json(res,200,await proxies.enqueue(b.mediaIds,b.profile??540));}
+    if(p==='/api/proxies/cancel'&&req.method==='POST')return json(res,200,proxies.cancel());
+    if(p==='/api/proxies/clear'&&req.method==='POST')return json(res,200,await proxies.clear());
+    if(p.startsWith('/api/proxy-media/')&&req.method==='GET') {
+      const file=await proxies.fileFor(p.split('/').pop(),u.searchParams.get('profile')??540);
+      return file?serveFile(req,res,file):json(res,404,{error:'Proxy no disponible'});
+    }
     if(p==='/api/captions.srt'&&req.method==='GET') {
       const stamp=n=>{const ms=n%1000,s=Math.floor(n/1000)%60,m=Math.floor(n/60000)%60,h=Math.floor(n/3600000);return [h,m,s].map(x=>String(x).padStart(2,'0')).join(':')+','+String(ms).padStart(3,'0');};
       const srt=(project.captions||[]).map((c,i)=>(i+1)+'\n'+stamp(c.startMs)+' --> '+stamp(c.endMs)+'\n'+c.text+'\n').join('\n');
@@ -1016,7 +1028,7 @@ const server=http.createServer(async(req,res)=>{
     if(p==='/api/reframe'&&req.method==='POST') {const b=await body(req);return json(res,200,await autoReframe(b.clipId));}
     if(p==='/api/track-subject'&&req.method==='POST') {const b=await body(req);return json(res,200,await trackReframe(b.clipId,b.anchors,b.mode));}
     if(p.startsWith('/api/jobs/')&&req.method==='GET') {const j=jobs.get(p.split('/').pop());return json(res,j?200:404,publicJob(j)||{});}
-    if(p.startsWith('/api/cancel/')&&req.method==='POST') {const j=jobs.get(p.split('/').pop());if(!j)return json(res,404,{});if(j.status==='running'){j.status='cancelled';j.child?.kill();j.worker?.terminate();}return json(res,200,publicJob(j));}
+    if(p.startsWith('/api/cancel/')&&req.method==='POST') {const j=jobs.get(p.split('/').pop());if(!j)return json(res,404,{});if(['running','queued'].includes(j.status)){j.status='cancelled';j.child?.kill();j.worker?.terminate();}return json(res,200,publicJob(j));}
     if(p.startsWith('/api/export/')&&req.method==='GET') {const j=jobs.get(p.split('/').pop());if(j?.status!=='complete')return json(res,404,{});return serveFile(req,res,j.output);}
     const base=p.startsWith('/assets/')?path.join(root,'assets'):path.join(root,'public');const rel=p.startsWith('/assets/')?p.slice(8):p==='/'?'index.html':p.slice(1);
     const f=path.resolve(base,decodeURIComponent(rel));if(!f.startsWith(base+path.sep)||!fs.existsSync(f)||!fs.statSync(f).isFile())return json(res,404,{error:'No encontrado'});return serveFile(req,res,f);

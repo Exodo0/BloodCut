@@ -1,6 +1,6 @@
 # BloodCut
 
-Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.6 incorpora edición multicapa y lienzos verticales, horizontales y cuadrados.
+Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.7 incorpora proxies locales y precarga de reproducción.
 
 ## Funciones
 
@@ -18,6 +18,7 @@ Editor de video local para Windows x64, con interfaz de escritorio WebView2, mot
 - Crear títulos animados con posición, tamaño, color y fondo. Añadir gráficos originales editables. Crear y editar subtítulos, importar y exportar SRT.
 - Exportar MP4 o MOV con audio, títulos y subtítulos a 720p, 1080p o 4K, con 24, 30 o 60 fotogramas por segundo. Exportar audio en WAV o MP3. Consultar el progreso y cancelar.
 - Guardar y abrir proyectos JSON con extensión `.bloodcut`.
+- Crear proxies de video y audio a 540p o 720p para el visor. El modo automático los prepara al usar medios de alta resolución o frecuencia. La exportación siempre usa los medios originales.
 - Consultar y editar el proyecto compartido mediante MCP por stdio.
 
 La transcripción automática local queda para una fase posterior. El reencuadre detecta movimiento y puede seguir elementos ajenos al sujeto deseado. La cobertura y las fases pendientes están en [la revisión de funciones](PARITY.md).
@@ -35,6 +36,8 @@ Usa Ctrl o Mayús al pulsar un clip para añadirlo o quitarlo de la selección. 
 Abre el visor de origen con el botón circular de un medio. Marca el tramo y elige la pista de destino. Insertar desplaza los clips posteriores de esa pista, mientras que sobrescribir reemplaza el intervalo elegido. El inspector permite deslizar el contenido de un clip dentro de los límites del medio.
 
 Para seguir un sujeto, selecciona un video y pulsa **Elegir sujeto y seguir**. Dibuja un rectángulo alrededor del sujeto y guarda referencias adicionales en otros instantes si hace falta. El resultado puede reencuadrar el video o guardar la trayectoria para vincular un gráfico de una pista superior que coincida en el tiempo. Los vínculos se recalculan al cambiar la geometría del video. Al desvincular se conservan los fotogramas clave. El seguimiento compara textura local, puede perder el sujeto durante oclusiones y señala los fotogramas de baja confianza. Las referencias manuales ayudan a corregirlos.
+
+En **Reproducción y proxies** puedes elegir el original, preferir proxies o dejar la selección automática. Esta última prepara copias cuando el lado largo supera 1280 píxeles, el corto supera 720 o la frecuencia supera 40 fps. También puedes generar copias manualmente, cancelar la cola y vaciar la caché. Los medios con transparencia se reproducen desde el original. El visor precarga hasta tres clips próximos cuando están disponibles. Las copias se guardan en `.bloodcut/proxies/` y se regeneran si cambia el archivo de origen.
 
 ## Requisitos
 
@@ -61,7 +64,7 @@ codex mcp add bloodcut -- node "C:\ruta\BloodCut\mcp.mjs"
 codex mcp list
 ```
 
-El adaptador inicia el servicio si aún no está activo. Las herramientas permiten inspeccionar el proyecto, importar medios, editar clips y subtítulos, añadir pistas y gráficos, procesar audio y video y gestionar exportaciones. La importación por MCP se limita a la carpeta del proyecto de código de forma predeterminada. Configura `BLOODCUT_IMPORT_ROOTS` con carpetas separadas por punto y coma en Windows para autorizar otras ubicaciones.
+El adaptador inicia el servicio si aún no está activo. Las herramientas permiten inspeccionar el proyecto, importar medios, editar clips y subtítulos, añadir pistas y gráficos, procesar audio y video y gestionar exportaciones y proxies mediante `proxy_list`, `proxy_generate` y `proxy_cancel`. La importación por MCP se limita a la carpeta del proyecto de código de forma predeterminada. Configura `BLOODCUT_IMPORT_ROOTS` con carpetas separadas por punto y coma en Windows para autorizar otras ubicaciones.
 
 ## Desarrollo
 
@@ -78,7 +81,7 @@ Para probar también la ventana WebView2, define `BLOODCUT_TEST_DESKTOP=1` antes
 ## Arquitectura
 
 - `blood/main.blood` contiene las operaciones de edición y sus validaciones. El ejecutable Windows incluido se acompaña de su SHA-256.
-- `server.mjs` coordina el proyecto, el historial, FFmpeg, las importaciones y las solicitudes locales. `tracking-worker.mjs` ejecuta el seguimiento de imagen en un hilo de trabajo independiente.
+- `server.mjs` coordina el proyecto, el historial, FFmpeg, las importaciones y las solicitudes locales. `tracking-worker.mjs` ejecuta el seguimiento de imagen en un hilo de trabajo independiente. `proxy-cache.mjs` administra la cola de proxies.
 - `public/` contiene la interfaz web. `desktop/` aloja esa interfaz en WebView2.
 - `mcp.mjs` adapta las herramientas MCP al servicio compartido.
 - `assets/` contiene los iconos y los gráficos originales. Los PNG de gráficos se pueden regenerar con `assets/stickers/render.py` y Pillow.

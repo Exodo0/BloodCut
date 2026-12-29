@@ -43,7 +43,7 @@ export function validSettings(s, len) {
     [s.cropX,s.cropY].every(n=>Number.isInteger(n)&&n>=0&&n<=100)&&Object.hasOwn(blendModes,s.blendMode)&&validColorCurves(s.colorCurves);
 }
 export function colorFilters(c) {
-  const s=clipDefaults(c),base=looks[s.look]||looks.normal,css=base.css==='none'?'':base.css,ff=base.ffmpeg;
+  const s={brightness:c.brightness??0,contrast:c.contrast??100,saturation:c.saturation??100,look:c.look??'normal'},base=looks[s.look]||looks.normal,css=base.css==='none'?'':base.css,ff=base.ffmpeg;
   const adjusted=s.brightness!==0||s.contrast!==100||s.saturation!==100;
   return {
     css:[css,adjusted?'brightness('+(1+s.brightness/200)+') contrast('+s.contrast/100+') saturate('+s.saturation/100+')':''].filter(Boolean).join(' ')||'none',
@@ -64,7 +64,7 @@ export function cropAt(c,time) {
   return {x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f};
 }
 export function fadeLevel(c,elapsed,audio=false) {
-  const s=clipDefaults(c),fadeInMs=audio||s.transitionType==='dissolve'?s.fadeInMs:0,fadeOutMs=s.fadeOutMs,len=duration(c);
+  const fadeInMs=audio||!c.transitionType||c.transitionType==='dissolve'?(c.fadeInMs||0):0,fadeOutMs=c.fadeOutMs||0,len=duration(c);
   const tail=audio?Math.max(fadeOutMs,c.audioTailMs||0):fadeOutMs;
   return Math.max(0,Math.min(1,fadeInMs?elapsed/fadeInMs:1,tail?(len-elapsed)/tail:1));
 }

@@ -43,6 +43,10 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:30000,skip:!
       const input=await send('DOM.querySelector',{nodeId:doc.root.nodeId,selector:'#files'});
       await send('DOM.setFileInputFiles',{nodeId:input.nodeId,files:[clip]});
       await waitFor(()=>evaluate("document.querySelector('#media-list .media-item button') !== null"));
+      await waitFor(()=>evaluate("!document.getElementById('proxy-generate').disabled"));
+      await evaluate("document.getElementById('proxy-generate').click();true");
+      await waitFor(()=>evaluate("document.querySelector('#media-list').textContent.includes('Proxy listo')"));
+      await evaluate("document.getElementById('proxy-mode').value='proxy';document.getElementById('proxy-mode').dispatchEvent(new Event('change'));true");
       await evaluate("document.querySelector('#media-list button[title=\"Abrir visor de origen\"]').click();true");
       await waitFor(()=>evaluate("document.getElementById('source-dialog').open && document.getElementById('source-track').options.length > 0"));
       await evaluate("document.getElementById('source-in').value='.2';document.getElementById('source-out').value='1';document.getElementById('source-out').dispatchEvent(new Event('input'));document.getElementById('source-insert').click();true");
@@ -51,6 +55,10 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:30000,skip:!
       await waitFor(()=>evaluate("document.querySelectorAll('#tracks .clip').length === 0"));
       await evaluate("document.querySelector('#media-list .media-item button').click(); true");
       await waitFor(()=>evaluate("document.querySelectorAll('#tracks .clip').length === 1"));
+      await waitFor(()=>evaluate("document.querySelector('#preview-layers video')?.src.includes('/api/proxy-media/')"));
+      await evaluate("document.getElementById('play').click();true");
+      await waitFor(()=>evaluate("document.querySelector('#preview-layers video')?.currentTime > .1"));
+      await evaluate("document.getElementById('play').click();true");
       await evaluate("const slider=document.getElementById('seek');slider.value='1000';slider.dispatchEvent(new Event('input'));document.getElementById('split').click();true");
       await waitFor(()=>evaluate("document.querySelectorAll('#tracks .clip').length === 2"));
       await evaluate("document.getElementById('undo').click(); true");
