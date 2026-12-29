@@ -410,6 +410,9 @@
       <button id="attributes-copy" title="Copiar atributos del clip activo">Copiar atributos</button>
       <button id="attributes-paste" title="Pegar atributos en la selección">Pegar atributos</button>
       <button id="layout-open" title="Distribuir los clips seleccionados en pantalla">Pantalla dividida</button>
+      <button id="compound-open" type="button" title="Crear un compuesto con los clips seleccionados">Crear compuesto</button>
+      <button id="compound-edit" type="button" title="Editar el contenido del compuesto">Editar compuesto</button>
+      <button id="compound-unpack" type="button" title="Restaurar los clips originales del compuesto">Desagrupar compuesto</button>
         <button id="link-clips" title="Vincular clips alineados de pistas distintas">Vincular</button>
         <button id="unlink-clips" title="Separar los vínculos de la selección">Desvincular</button>
       <button id="select-all" title="Seleccionar todos los clips desbloqueados">Seleccionar todo</button>
@@ -1010,6 +1013,17 @@
   <div id="caption-words-times" class="caption-words-times"></div>
   <p id="caption-words-error" class="muted" role="status"></p>
   <div class="dialog-actions"><button id="caption-words-close" type="button">Cancelar</button><button id="caption-words-save" class="primary" type="button">Usar en subtítulo</button></div>
+</dialog>
+<dialog id="compound-dialog" aria-labelledby="compound-heading">
+  <h2 id="compound-heading" class="panel-title">Crear clip compuesto</h2>
+  <p class="muted">La selección se renderiza con transparencia y audio. Los clips originales se conservan para desagruparlos y editarlos.</p>
+  <form id="compound-form" class="inspector-fields">
+    <label id="compound-name-row">Nombre<input id="compound-name" required maxlength="120" value="Compuesto"></label>
+    <fieldset id="compound-fields" hidden><legend>Clips internos</legend><p class="muted">Los tiempos son relativos al compuesto. Mantén sincronizados los clips vinculados.</p><div id="compound-rows"></div></fieldset>
+    <progress id="compound-progress" max="1" value="0" hidden></progress>
+    <p id="compound-status" class="muted" role="status"></p>
+    <div class="dialog-actions"><button id="compound-close" type="button">Cancelar</button><button id="compound-create" type="submit" class="primary">Crear compuesto</button></div>
+  </form>
 </dialog>
 </body>
 </html>

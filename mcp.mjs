@@ -139,6 +139,12 @@ const tools=[
   ['clip_move','Mover un clip a una pista y posición en ms',schema({clipId:str,trackId:str,startMs:num,...rev},['clipId','trackId','startMs'])],
   ['clip_group_move','Mover clips juntos conservando sus distancias',schema({clipIds:{type:'array',items:str,minItems:1,maxItems:200},anchorId:str,trackId:str,startMs:num,...rev},['clipIds','anchorId','trackId','startMs'])],
   ['clip_group_delete','Eliminar juntos varios clips',schema({clipIds:{type:'array',items:str,minItems:1,maxItems:200},...rev},['clipIds'])],
+  ['compound_create','Renderizar y crear un compuesto conservando sus clips originales. Consultar el progreso con job_status.',schema({
+    clipIds:{type:'array',items:str,minItems:1,maxItems:200},name:str,...rev},['clipIds','name'])],
+  ['compound_unpack','Restaurar los clips originales de un compuesto sin ajustes externos',schema({clipId:str,...rev},['clipId'])],
+  ['compound_edit','Editar tiempos, volumen u opacidad de clips internos. Actualiza todas las instancias y compuestos superiores.',schema({
+    mediaId:str,changes:{type:'array',minItems:1,maxItems:200,items:schema({id:str,settings:schema({startMs:num,inMs:num,outMs:num,
+      volumePct:{type:'integer',minimum:0,maximum:200},opacityPct:{type:'integer',minimum:0,maximum:100}})},['id','settings'])},...rev},['mediaId','changes'])],
   ['clip_link','Vincular clips alineados de pistas distintas',schema({clipIds:{type:'array',items:str,minItems:2,maxItems:200},...rev},['clipIds'])],
   ['clip_unlink','Desvincular los grupos de los clips indicados',schema({clipIds:{type:'array',items:str,minItems:1,maxItems:200},...rev},['clipIds'])],
   ['clip_trim','Cambiar los límites de origen y, opcionalmente, la posición en ms',schema({clipId:str,inMs:num,outMs:num,startMs:num,...rev},['clipId','inMs','outMs'])],
@@ -400,6 +406,9 @@ async function call(name,a={}) {
   if(name==='audio_crossfade')return api('/api/command','POST',{type:'audioCrossfade',...a});
   if(name==='clips_copy')return api('/api/clipboard','POST',a);
   if(name==='clips_paste')return api('/api/command','POST',{type:'pasteClips',...a});
+  if(name==='compound_create')return api('/api/compound','POST',{...a,expectedRevision:a.expectedRevision??(await api('/api/state')).revision});
+  if(name==='compound_edit')return api('/api/compound','POST',{...a,expectedRevision:a.expectedRevision??(await api('/api/state')).revision});
+  if(name==='compound_unpack')return api('/api/command','POST',{type:'unpackCompound',...a});
   if(name==='track_audio_set')return api('/api/command','POST',{type:'setTrackAudio',...a});
   if(name==='track_order_set')return api('/api/command','POST',{type:'setTrackOrder',...a});
   if(name==='media_remove')return api('/api/command','POST',{type:'removeMedia',...a});
@@ -424,7 +433,7 @@ async function dispatch(m) {
   if(m.method==='tools/list')return {tools:tools.map(([name,description,inputSchema])=>({
     name,description,inputSchema,
     annotations:{readOnlyHint:['project_inspect','caption_export_vtt','recovery_list','export_status','export_queue_list','speed_ramp_list','color_lut_list','job_status','sticker_list','proxy_list','text_style_list','title_template_list','transition_batch_preview','export_encoders'].includes(name),
-      destructiveHint:['recovery_restore','recovery_delete','color_lut_delete','title_template_delete','clip_delete','clip_group_delete','clip_ripple_delete','media_insert','media_bin_delete','media_remove','caption_delete','title_delete','text_style_delete','timeline_range_remove','project_undo','export_cancel','export_queue_action','proxy_cancel','job_cancel'].includes(name),
+      destructiveHint:['recovery_restore','recovery_delete','color_lut_delete','title_template_delete','clip_delete','clip_group_delete','clip_ripple_delete','compound_create','compound_unpack','media_insert','media_bin_delete','media_remove','caption_delete','title_delete','text_style_delete','timeline_range_remove','project_undo','export_cancel','export_queue_action','proxy_cancel','job_cancel'].includes(name),
       openWorldHint:false}
   }))};
   if(m.method==='tools/call'){try{const result=await call(m.params?.name,m.params?.arguments);return {content:[{type:'text',text:JSON.stringify(result)}]};}catch(e){return {isError:true,content:[{type:'text',text:e.message}]};}}

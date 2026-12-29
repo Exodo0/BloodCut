@@ -72,6 +72,11 @@ import {canvasBlurSigma,canvasBlurScale,defaultCanvasBackground} from './canvas-
 import {captionWordParts,wordColorAt} from './caption-words.js';
 import {setupCaptionWordsEditor} from './caption-words-editor.js';
 import {formatWebVtt} from './webvtt.js';
+import {setupCompoundEditor} from './compound-editor.js';
+function mediaPreviewUrl(id) {
+  const url=proxyController.url(id),m=media(id);
+  return m?.compound?url+(url.includes('?')?'&':'?')+'v='+m.sha256:url;
+}
 const $ = id => document.getElementById(id);
 const captionWordsEditor=setupCaptionWordsEditor();
 const filmstrips=createFilmstripRenderer(()=>timelineViewport());
@@ -308,6 +313,8 @@ setupSplitLayoutEditor({getProject:()=>project,getSelection:()=>[...selection],c
 setupTextStyleEditor({getProject:()=>project,getSelectedText:()=>selectedText,commit:command});
 setupTitleTemplates({getProject:()=>project,getPosition:()=>position,commit:command});
 setupTransitionBatch({getProject:()=>project,getSelected:()=>selected,commit:command});
+const compoundEditor=setupCompoundEditor({getProject:()=>project,getSelection:()=>[...selection],api,commit:command,refresh,
+  select:id=>{selectOnly(id);render();},prepare:()=>stop(),status});
 function renderMedia() {
   const list = $('media-list'); list.replaceChildren();
   mediaLibrary?.sync();const visible=mediaLibrary?.visible()||project.media.filter(m=>!m.derivedFrom);
@@ -553,6 +560,7 @@ function renderTracks() {
     });
     for (const c of trackClips.get(t.id)||[]) {
       const clip = el('div','clip' + (selection.has(c.id) ? ' selected' : ''));
+      clip.dataset.clipId=c.id;
       const medium=media(c.mediaId);
       if(t.kind==='video'&&medium?.hasVideo&&!medium.offline) {
         const strip=el('canvas','clip-filmstrip');strip.setAttribute('aria-hidden','true');clip.append(strip);
@@ -826,7 +834,7 @@ function syncMedia() {
     const c=visualDraft?.type==='clip'&&visualDraft.value.id===original.id?visualDraft.value:original;
     wantedVideos.add(c.id);
     const previewId=media(c.stabilizedId)?.derivedFrom===c.mediaId?c.stabilizedId:c.mediaId;
-    const previewUrl=proxyController.url(previewId);
+    const previewUrl=mediaPreviewUrl(previewId);
     if(!videos.has(c.id)) {
       const layer=el('div','preview-layer'),video=media(c.mediaId)?.hasImage?el('img'):(previewCache.take(c.id,previewUrl)||el('video'));
       if(video.tagName==='VIDEO'){video.playsInline=true;video.muted=true;video.preload='auto';}
@@ -942,7 +950,7 @@ function syncMedia() {
     else Object.assign(overlay.style,{backdropFilter:adjustmentCss(a,w,h),maskImage:'none',maskComposite:'add',backgroundColor:'transparent'});
   }
   for(const [id,overlay] of adjustmentOverlays)if(!wantedAdjustments.has(id)){overlay.remove();adjustmentOverlays.delete(id);}
-  previewCache.update(upcoming.slice(0,3).map(c=>({id:c.id,url:proxyController.url(c.stabilizedId||c.mediaId),time:c.inMs/1000})));
+  previewCache.update(upcoming.slice(0,3).map(c=>({id:c.id,url:mediaPreviewUrl(c.stabilizedId||c.mediaId),time:c.inMs/1000})));
   $('preview-empty').hidden=!!visible.length;
   $('preview-empty').textContent=active.some(c=>track(c)?.kind==='video'&&(media(c.mediaId)?.offline||media(c.stabilizedId)?.offline))?'Medio sin conexión. Reenlázalo desde la biblioteca.':'Importa un video para comenzar';
   const wanted = new Set();
@@ -951,7 +959,7 @@ function syncMedia() {
     const volume=volumePreview?.id===c.id?{...c,...volumePreview.settings}:c;
     if (!media(c.mediaId)?.hasAudio || media(c.mediaId)?.offline || c.muted || !trackAudible(audioTrack,solo) || (!volume.volumeKeyframes?.length&&volume.volumePct===0)) continue;
     wanted.add(c.id);
-    const audioUrl=proxyController.url(c.mediaId);
+    const audioUrl=mediaPreviewUrl(c.mediaId);
     if (!audio.has(c.id)) {
       const element=new Audio(audioUrl);
       let chain=null;
@@ -1058,6 +1066,7 @@ function render() {
   const layoutClips=[...selection].map(id=>project.clips.find(c=>c.id===id)).filter(c=>project.tracks.find(t=>t.id===c?.trackId)?.kind==='video');
   $('layout-open').disabled=layoutClips.length<2||layoutClips.length>4||new Set(layoutClips.map(c=>c.trackId)).size!==layoutClips.length;
   $('unlink-clips').disabled=![...selection].some(id=>project.clips.find(c=>c.id===id)?.linkId);
+  compoundEditor.update();
   const canvas=resolveCanvas(project);
   $('canvas-select').value=project.canvas||'vertical';
   $('canvas-custom-open').hidden=project.canvas!=='custom';

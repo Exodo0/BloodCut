@@ -627,6 +627,28 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:240000,skip:
     await send('DOM.setFileInputFiles',{nodeId:vttInput.nodeId,files:[vtt]});
     await waitFor(()=>evaluate("document.getElementById('captions').textContent.includes('Texto VTT')"));
     assert.equal(await evaluate("!document.getElementById('vtt-export').disabled"),true);
+    if(fsSync.existsSync(engine)) {
+      await evaluate([
+        "(async()=>{",
+        "const {token}=await (await fetch('/api/session')).json(),headers={'x-bloodcut-token':token,'content-type':'application/json'};",
+        "const cmd=async body=>{const r=await fetch('/api/command',{method:'POST',headers,body:JSON.stringify(body)});if(!r.ok)throw Error(await r.text());return r.json();};",
+        "await cmd({type:'setCanvas',canvas:'custom',canvasSize:{width:320,height:180}});",
+        "const p=await cmd({type:'addTrack',kind:'video',name:'Compuestos UI'}),track=p.tracks.at(-1),m=p.media.find(m=>m.name==='sample.mp4');",
+        "await cmd({type:'addClip',clip:{id:'compound-ui-clip',mediaId:m.id,trackId:track.id,startMs:0,inMs:0,outMs:1000}});return true;})()"
+      ].join(''));
+      const origin=await evaluate("performance.timeOrigin");await send('Page.reload');
+      await waitFor(()=>evaluate("performance.timeOrigin>"+origin+" && document.getElementById('status')?.textContent==='BloodCut listo'"));
+      await evaluate("document.querySelector('[data-clip-id=\"compound-ui-clip\"]').click();document.getElementById('compound-open').click();true");
+      assert.equal(await evaluate("document.getElementById('compound-dialog').open"),true);
+      await evaluate("document.getElementById('compound-name').value='Grupo UI';document.getElementById('compound-form').requestSubmit();true");
+      await waitFor(()=>evaluate("!document.getElementById('compound-dialog').open && document.getElementById('status').textContent==='Compuesto creado'"));
+      await evaluate("document.getElementById('compound-edit').click();true");
+      assert.equal(await evaluate("document.querySelectorAll('.compound-row').length"),1);
+      await evaluate("document.querySelectorAll('.compound-row input')[4].value='50';document.getElementById('compound-form').requestSubmit();true");
+      await waitFor(()=>evaluate("!document.getElementById('compound-dialog').open && document.getElementById('status').textContent==='Compuesto actualizado'"));
+      await evaluate("document.getElementById('compound-unpack').click();true");
+      await waitFor(()=>evaluate("document.getElementById('status').textContent==='Clips originales restaurados'"));
+    }
   }finally{
     ws?.close();browser?.kill();server.kill();
     await new Promise(r=>server.exitCode!==null?r():server.once('close',r));

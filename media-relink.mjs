@@ -43,5 +43,7 @@ export async function resolveProjectMedia(root,m,probe) {
     if(!validOfflineMedia(m))throw Error('Metadatos de medio desconectado inválidos');
     return {...m,path:file,offline:true};
   }
-  return {...m,path:file,...await probe(file),offline:false};
+  const info=await probe(file);
+  if(m.compound&&Number.isSafeInteger(m.compound.durationMs))info.durationMs=Math.max(info.durationMs,m.compound.durationMs);
+  return {...m,path:file,...info,offline:false};
 }

@@ -57,6 +57,67 @@ async function cleanup(s, dir) {
   await fs.rm(dir, {recursive: true, force: true, maxRetries: 5, retryDelay: 100});
 }
 
+test('Los compuestos conservan transparencia, audio, fuentes y se pueden desagrupar',{timeout:120000},async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-compound-'));let s;
+  try {
+    const ff=process.env.FFMPEG||'ffmpeg';
+    for(const color of ['red','green'])await exec(ff,['-v','error','-f','lavfi','-i','color='+color+':s=320x180:r=30:d=1',
+      '-f','lavfi','-i','sine=frequency=440:duration=1','-c:v','libx264','-pix_fmt','yuv420p','-c:a','aac','-shortest',path.join(dir,color+'.mp4')]);
+    s=await startServer(dir);
+    const cmd=async c=>{const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
+    await cmd({type:'setCanvas',canvas:'custom',canvasSize:{width:320,height:180}});
+    let state=await cmd({type:'addTrack',kind:'video',name:'Superposición'});
+    const top=state.tracks.at(-1).id,media=[];
+    for(const color of ['red','green']) {
+      const r=await fetch(s.url+'/api/import?name='+color+'.mp4',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(path.join(dir,color+'.mp4'))});
+      assert.equal(r.status,200);media.push(await r.json());
+    }
+    await cmd({type:'addClip',clip:{id:'bg',mediaId:media[1].id,trackId:'video-1',startMs:0,inMs:0,outMs:1000}});
+    for(const [id,startMs] of [['r1',0],['r2',500]]) {
+      await cmd({type:'addClip',clip:{id,mediaId:media[0].id,trackId:top,startMs,inMs:0,outMs:500}});
+      await cmd({type:'setTransform',clipId:id,keyframes:[{timeMs:0,scale:.5,x:0,y:0}]});
+    }
+    state=(await request(s,'/api/state')).value;
+    const created=await request(s,'/api/compound',{clipIds:['r1','r2'],name:'Grupo rojo',expectedRevision:state.revision});
+    assert.equal(created.status,200,JSON.stringify(created.value));
+    let result;for(let i=0;i<600;i++){result=(await request(s,'/api/jobs/'+created.value.id)).value;if(result.status!=='running')break;await delay(100);}
+    assert.equal(result.status,'complete',result.error);
+    state=(await request(s,'/api/state')).value;
+    const wrapper=state.clips.find(c=>c.id===result.result.clipId),compound=state.media.find(m=>m.id===result.result.mediaId);
+    assert.equal(compound.compound.clips.length,2);assert.ok(compound.hasAlpha);assert.ok(compound.hasAudio);
+    const job=await request(s,'/api/export',{format:'png',resolution:'canvas',frameMs:250});
+    assert.equal(job.status,200,JSON.stringify(job.value));
+    let out;for(let i=0;i<500;i++){out=(await request(s,'/api/jobs/'+job.value.id)).value;if(out.status!=='running')break;await delay(100);}
+    assert.equal(out.status,'complete',out.error);
+    const file=path.join(dir,'composed.png');await fs.writeFile(file,Buffer.from(await (await fetch(s.url+out.download)).arrayBuffer()));
+    const rgb=(await exec(ff,['-v','error','-i',file,'-vf','format=rgb24','-frames:v','1','-f','rawvideo','pipe:1'],{encoding:'buffer'})).stdout;
+    const pixel=(x,y)=>[...rgb.subarray((y*320+x)*3,(y*320+x)*3+3)];
+    const corner=pixel(10,10),center=pixel(160,90);
+    assert.ok(corner[1]>70&&corner[0]<60,'El fondo debe verse por la transparencia '+corner);
+    assert.ok(center[0]>150&&center[1]<80,'El centro debe conservar el compuesto '+center);
+    assert.equal((await request(s,'/api/command',{type:'removeMedia',mediaIds:[media[0].id]})).status,400);
+    const outerJob=await request(s,'/api/compound',{clipIds:[wrapper.id],name:'Compuesto exterior',expectedRevision:state.revision});
+    assert.equal(outerJob.status,200,JSON.stringify(outerJob.value));
+    const waitJob=async id=>{let j;for(let i=0;i<600;i++){j=(await request(s,'/api/jobs/'+id)).value;if(j.status!=='running')break;await delay(100);}assert.equal(j.status,'complete',j.error);return j;};
+    const outer=await waitJob(outerJob.value.id);
+    state=(await request(s,'/api/state')).value;
+    const oldOuter=state.media.find(m=>m.id===outer.result.mediaId).sha256;
+    const edit=await request(s,'/api/compound',{mediaId:compound.id,changes:[{id:'r1',settings:{opacityPct:50}}],expectedRevision:state.revision});
+    assert.equal(edit.status,200,JSON.stringify(edit.value));await waitJob(edit.value.id);
+    state=(await request(s,'/api/state')).value;
+    assert.equal(state.media.find(m=>m.id===compound.id).compound.clips.find(c=>c.id==='r1').opacityPct,50);
+    assert.notEqual(state.media.find(m=>m.id===outer.result.mediaId).sha256,oldOuter);
+    const bundle=await fetch(s.url+'/api/project/bundle',{headers:{'x-bloodcut-token':s.token}});
+    assert.equal(bundle.status,200);
+    const reopened=await fetch(s.url+'/api/project/import',{method:'POST',headers:{'x-bloodcut-token':s.token,'x-bloodcut-revision':String(state.revision)},body:await bundle.arrayBuffer()});
+    assert.equal(reopened.status,200,await reopened.clone().text());state=await reopened.json();
+    assert.ok(state.media.find(m=>m.id===compound.id).compound);
+    state=await cmd({type:'unpackCompound',clipId:outer.result.clipId});
+    state=await cmd({type:'unpackCompound',clipId:state.clips.find(c=>c.mediaId===compound.id).id});
+    assert.equal(state.clips.length,3);assert.equal(state.clips.filter(c=>c.trackId===top).length,2);
+  }finally{await cleanup(s,dir);}
+});
+
 test('WebVTT se importa de forma atómica y conserva marcas hasta editar el texto',{timeout:20000},async()=>{
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-vtt-'));let s;
   try {

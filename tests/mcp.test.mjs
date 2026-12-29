@@ -14,7 +14,7 @@ async function port() {
   const s=net.createServer();await new Promise(r=>s.listen(0,'127.0.0.1',r));
   const p=s.address().port;await new Promise(r=>s.close(r));return p;
 }
-test('MCP stdio: initialize, discover, edit shared project and reject invalid calls',{timeout:20000},async()=>{
+test('MCP stdio: initialize, discover, edit shared project and reject invalid calls',{timeout:60000},async()=>{
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-mcp-')),p=await port();
   const env={...process.env,BLOODCUT_DATA:dir,BLOODCUT_PORT:String(p),BLOODCUT_IMPORT_ROOTS:dir};
   const server=spawn(process.execPath,['server.mjs'],{cwd:root,env,stdio:'ignore',windowsHide:true});
@@ -338,6 +338,19 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     const exportedVtt=await rpc('tools/call',{name:'caption_export_vtt',arguments:{}});
     assert.match(JSON.parse(exportedVtt.result.content[0].text).text,/<b>Hola VTT<\/b>/);
     assert.equal(list.result.tools.find(t=>t.name==='caption_export_vtt').annotations.readOnlyHint,true);
+    for(const name of ['compound_create','compound_edit','compound_unpack'])assert.ok(list.result.tools.some(t=>t.name===name));
+    const local=async body=>{const r=await fetch(base+'/api/command',{method:'POST',headers:{...headers,'content-type':'application/json'},body:JSON.stringify(body)});assert.equal(r.status,200,await r.clone().text());return r.json();};
+    await local({type:'setCanvas',canvas:'custom',canvasSize:{width:320,height:180}});
+    const tracks=await local({type:'addTrack',kind:'video',name:'Compuestos MCP'}),track=tracks.tracks.at(-1).id;
+    await local({type:'addClip',clip:{id:'compound-mcp',mediaId:medium.id,trackId:track,startMs:0,inMs:0,outMs:500}});
+    const compound=await rpc('tools/call',{name:'compound_create',arguments:{clipIds:['compound-mcp'],name:'Grupo MCP'}});
+    assert.ok(!compound.result.isError,JSON.stringify(compound));
+    const waitCompound=async id=>{let job;for(let i=0;i<300;i++){const r=await rpc('tools/call',{name:'job_status',arguments:{id}});job=JSON.parse(r.result.content[0].text);if(job.status!=='running')break;await sleep(50);}assert.equal(job.status,'complete',job.error);return job;};
+    const created=await waitCompound(JSON.parse(compound.result.content[0].text).id);
+    const edited=await rpc('tools/call',{name:'compound_edit',arguments:{mediaId:created.result.mediaId,changes:[{id:'compound-mcp',settings:{opacityPct:50}}]}});
+    assert.ok(!edited.result.isError,JSON.stringify(edited));await waitCompound(JSON.parse(edited.result.content[0].text).id);
+    const unpacked=await rpc('tools/call',{name:'compound_unpack',arguments:{clipId:created.result.clipId}});
+    assert.ok(!unpacked.result.isError,JSON.stringify(unpacked));
   } finally {
     reader?.close();mcp?.kill();server.kill();
     await new Promise(r=>server.exitCode!==null?r():server.once('close',r));

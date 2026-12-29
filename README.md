@@ -4,7 +4,7 @@
   <img src="assets/blood-moon-hero.png" alt="Luna de sangre atravesada por un corte diagonal luminoso" width="900">
 </p>
 
-Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.66 incorpora intercambio WebVTT y mejora la exportación tipográfica del resaltado.
+Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.67 incorpora clips compuestos editables y anidados.
 
 ## Funciones
 
@@ -18,6 +18,7 @@ Editor de video local para Windows x64, con interfaz de escritorio WebView2, mot
 - Aplicar estilos de títulos y subtítulos en lote y guardar estilos propios en el proyecto.
 - Crear aperturas, nombres en pantalla, capítulos, citas, cierres y títulos de impacto desde diseños animados editables.
 - Aplicar transiciones a varios cortes de una pista con revisión del desplazamiento y conservación de clips vinculados.
+- Agrupar clips de video y audio en compuestos reutilizables, editar sus tiempos, volumen y opacidad, y recuperar los clips originales.
 - Levantar o extraer un rango de todas las pistas con una sola operación reversible.
 - Mover, recortar, dividir, duplicar y eliminar clips. Seleccionar y mover o eliminar grupos, bloquear pistas, cerrar huecos, ajustar a bordes, ampliar la línea de tiempo y deshacer o rehacer cambios.
 - Cortar, copiar y pegar selecciones de clips con sus vínculos y distancias. Elegir el tiempo y la pista de destino, o pegar en el cursor sobre las pistas originales.
@@ -98,6 +99,8 @@ La transcripción automática local queda para una fase posterior. El reencuadre
 **Resaltar palabras.** Escribe o selecciona un subtítulo y pulsa **Resaltar por palabras**. Elige el modo y los colores, ajusta los intervalos relativos al inicio y revisa la vista previa. Al cambiar la duración se adaptan los tiempos. Al cambiar el texto se redistribuyen. La exportación del resaltado requiere el filtro ass de FFmpeg. MCP ofrece caption_word_highlight con tiempos opcionales en milisegundos. SRT conserva el texto y el intervalo del subtítulo.
 
 **WebVTT.** Usa **Importar SRT / VTT** o **Guardar VTT** en Subtítulos. Los bloques NOTE, STYLE y REGION se conservan para exportar. Los estilos y la posición propios de WebVTT se conservan en el archivo y la vista del editor usa la tipografía de BloodCut. Si editas el texto se elimina su marcado interno al exportar. Los tiempos internos se ajustan al cambiar el intervalo. Al combinar archivos se conservan los bloques distintos, que pueden contener identificadores de región o reglas de estilo en conflicto. MCP ofrece caption_import_vtt y caption_export_vtt.
+
+**Clips compuestos.** Selecciona clips de video y audio y pulsa **Crear compuesto**. La creación genera una copia de reproducción con transparencia y conserva los clips internos. **Editar compuesto** modifica los tiempos, volumen y opacidad internos y actualiza todas las instancias, incluidos los compuestos que lo contienen. **Desagrupar compuesto** restaura los clips en sus pistas originales. Para editar otros atributos, desagrupa primero. El compuesto debe estar en su pista original, sin recortes ni ajustes externos, para desagruparlo. Las pistas ocupadas o bloqueadas y los modos de mezcla distintos de normal pueden impedir la operación. La generación requiere FFmpeg con libvpx-vp9 y libopus. MCP ofrece compound_create, compound_edit y compound_unpack; job_status muestra el progreso.
 
 ## Flujo de edición
 
