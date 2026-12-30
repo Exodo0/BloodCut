@@ -134,7 +134,7 @@ export function unpackCompound(p,wrapper,makeId) {
   if(!c||wrapper.trackId!==c.trackId||wrapper.inMs!==0||wrapper.outMs!==c.durationMs||
     JSON.stringify(clipDefaults(wrapper))!==JSON.stringify(clipDefaults({}))||
     ['keyframes','cropFrames','volumeKeyframes','duckKeyframes','maskKeyframes','maskBoundsKeys','layerEffectKeys'].some(k=>wrapper[k]?.length)||
-    wrapper.linkId||wrapper.stabilizedId||wrapper.reverseSource||wrapper.backgroundSource||wrapper.subjectLink)
+    wrapper.linkId||wrapper.stabilizedId||wrapper.smoothMotion||wrapper.reverseSource||wrapper.backgroundSource||wrapper.subjectLink)
     throw Error('Restablece los ajustes y el recorte del compuesto antes de desagruparlo');
   const links=new Map(),restored=c.clips.map(x=>{
     const y={...structuredClone(x),id:makeId(),startMs:wrapper.startMs+x.startMs};

@@ -1877,6 +1877,38 @@ test('Curva de velocidad: exportación con audio, división y recorte', {timeout
   }finally{await cleanup(s,dir);}
 });
 
+test('Cámara lenta fluida: interpolar, exportar y restaurar sin cambiar el original', {timeout:120000,skip:!fsSync.existsSync(engine)},async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-smooth-'));let s;
+  try {
+    const ff=process.env.FFMPEG||'ffmpeg',source=path.join(dir,'motion.mp4');
+    await exec(ff,['-v','error','-f','lavfi','-i','testsrc2=s=160x90:r=10:d=2',
+      '-f','lavfi','-i','sine=frequency=440:duration=2','-c:v','libx264','-pix_fmt','yuv420p','-c:a','aac','-shortest',source]);
+    s=await startServer(dir);
+    const imp=await fetch(s.url+'/api/import?name=motion.mp4',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(source)});
+    assert.equal(imp.status,200);const m=await imp.json();
+    const cmd=async c=>{const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
+    await cmd({type:'setCanvas',canvas:'custom',canvasSize:{width:320,height:180}});
+    await cmd({type:'addClip',clip:{id:'c',mediaId:m.id,trackId:'video-1',startMs:0,inMs:500,outMs:1500}});
+    assert.equal((await request(s,'/api/smooth-motion',{clipId:'c',fps:30})).status,400);
+    await cmd({type:'setClipSettings',clipId:'c',settings:{speedPct:50}});
+    const start=await request(s,'/api/smooth-motion',{clipId:'c',fps:30});assert.equal(start.status,200,JSON.stringify(start.value));
+    let job;for(let i=0;i<600;i++){job=(await request(s,'/api/jobs/'+start.value.id)).value;if(job.status!=='running')break;await delay(100);}
+    assert.equal(job.status,'complete',job.error);
+    const state=(await request(s,'/api/state')).value,clip=state.clips.find(c=>c.id==='c');
+    assert.equal(clip.mediaId,m.id);assert.equal(clip.inMs,500);
+    const derived=state.media.find(x=>x.id===clip.smoothMotion.mediaId);
+    assert.equal(derived.derivedFrom,m.id);assert.ok(derived.fps>=59);assert.ok(derived.hasAudio);
+    const rendered=await request(s,'/api/export',{resolution:'canvas',fps:30,quality:'small'});
+    for(let i=0;i<600;i++){job=(await request(s,'/api/jobs/'+rendered.value.id)).value;if(job.status!=='running')break;await delay(100);}
+    assert.equal(job.status,'complete',job.error);
+    const out=path.join(dir,'export.mp4');await fs.writeFile(out,Buffer.from(await (await fetch(s.url+job.download)).arrayBuffer()));
+    const probe=JSON.parse((await exec(process.env.FFPROBE||'ffprobe',['-v','error','-show_format','-show_streams','-of','json',out])).stdout);
+    assert.ok(Math.abs(Number(probe.format.duration)-2)<.15);assert.ok(probe.streams.some(x=>x.codec_type==='audio'));
+    const cleared=await cmd({type:'clearSmoothMotion',clipId:'c'});assert.ok(!cleared.clips[0].smoothMotion);
+    const undo=await cmd({type:'undo'});assert.deepEqual(undo.clips[0].smoothMotion,clip.smoothMotion);
+  }finally{await cleanup(s,dir);}
+});
+
 test('Estabilización local: analizar, aplicar, reutilizar y quitar', {timeout:120000,skip:!fsSync.existsSync(engine)}, async t=>{
   const ffmpeg=process.env.FFMPEG||'ffmpeg';
   const available=await exec(ffmpeg,['-hide_banner','-filters']);

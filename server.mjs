@@ -43,6 +43,7 @@ import {trackAudio,validTrackAudio,hasTrackSolo,trackAudible,trackGain,trackPanF
 import {validateTrackOrder} from './public/track-order.js';
 import {validMediaBins,validMediaLibrary,validMediaInfo} from './public/media-library-data.js';
 import {mediaRemovalSet} from './public/media-usage.js';
+import {smoothMediaForClip} from './public/smooth-motion.js';
 import {mediaExtensions,sameMediaShape,hashFile,receiveMedia,resolveProjectMedia} from './media-relink.mjs';
 import {detectScenes} from './scene-detection.mjs';
 import {splitLayouts,layoutSettings} from './public/split-layouts.js';
@@ -1067,6 +1068,10 @@ async function command(c) {
       return save({...next,...(c.rememberSourceRange===true?{sourceRanges:{...next.sourceRanges,[m.id]:{inMs,outMs}}}:{}),revision:project.revision+1});
     }
     if(c.type==='split')return save({...await splitProject(project,project.clips.find(x=>x.id===c.clipId),c.atMs,c.newId),revision:project.revision+1});
+    if(c.type==='clearSmoothMotion') {
+      if(!project.clips.some(x=>x.id===c.clipId))throw Error('Clip no encontrado');
+      return save({...project,revision:project.revision+1,clips:project.clips.map(x=>x.id===c.clipId?{...x,smoothMotion:null}:x)});
+    }
     if(c.type==='clearStabilization') {
       if(!project.clips.some(x=>x.id===c.clipId))throw Error('Clip no encontrado');
       return save({...project,revision:project.revision+1,clips:project.clips.map(x=>x.id===c.clipId?{...x,stabilizedId:null}:x)});
@@ -1822,6 +1827,58 @@ async function reverseClip(clipId) {
   })();
   return {id,status:job.status,kind:job.kind};
 }
+async function smoothMotion(clipId,fps) {
+  const clip=project.clips.find(c=>c.id===clipId),original=project.media.find(m=>m.id===clip?.mediaId);
+  const track=project.tracks.find(t=>t.id===clip?.trackId);
+  const source=project.media.find(m=>m.id===clip?.stabilizedId&&m.derivedFrom===original?.id)||original;
+  const speedPct=clip?.speedPct??100;
+  if(!clip||!source?.hasVideo||source.hasImage||source.hasAlpha||source.offline||track?.kind!=='video'||track.locked||
+    clip.speedCurve||!Number.isInteger(speedPct)||speedPct<25||speedPct>=100||![30,60].includes(fps)||clip.outMs-clip.inMs<500)
+    throw Error('Selecciona un video de al menos 0,5 s con velocidad fija entre 25 % y 99 %');
+  const sourceFps=Math.ceil(fps*100/speedPct);
+  if(source.fps>=sourceFps)throw Error('El video ya tiene suficientes fotogramas para esta velocidad y frecuencia');
+  const spec={offsetMs:clip.inMs,endMs:clip.outMs,speedPct,fps};
+  const cached=project.media.find(m=>!m.offline&&m.derivedFrom===source.id&&m.smoothMotion&&
+    Object.keys(spec).every(k=>m.smoothMotion[k]===spec[k]));
+  const id=randomUUID(),job={id,kind:'smooth-motion',status:'running',progress:0};jobs.set(id,job);
+  const mediaId=randomUUID(),output=path.join(mediaDir,mediaId+'.mp4'),len=(clip.outMs-clip.inMs)/1000;
+  (async()=>{
+    try {
+      let derived=cached;
+      if(!derived) {
+        await new Promise((resolve,reject)=>{
+          const vf='scale=trunc(iw/2)*2:trunc(ih/2)*2,tpad=start_mode=clone:start_duration=0.2:stop_mode=clone:stop_duration=0.4,'+
+            'minterpolate=fps='+sourceFps+':mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1,trim=start=0.2:duration='+len+',setpts=PTS-STARTPTS,format=yuv420p';
+          const child=spawn(process.env.FFMPEG||'ffmpeg',['-hide_banner','-y','-ss',String(clip.inMs/1000),'-t',String(len),'-i',source.path,
+            '-map','0:v:0','-map','0:a:0?','-vf',vf,'-c:v','libx264','-preset','fast','-crf','18','-c:a','aac',
+            '-t',String(len),'-movflags','+faststart','-progress','pipe:1',output],{windowsHide:true});
+          job.child=child;let error='';
+          child.stdout.on('data',d=>{for(const m of d.toString().matchAll(/out_time_us=(\d+)/g))job.progress=Math.min(.99,+m[1]/(len*1000000));});
+          child.stderr.on('data',d=>{error=(error+d).slice(-4000);});
+          child.on('error',reject);child.on('close',code=>code===0?resolve():reject(Error(error||'Falló la interpolación')));
+        });
+        derived={id:mediaId,name:source.name+' · Cámara lenta fluida',path:output,...await probe(output),
+          sha256:await hashFile(output),derivedFrom:source.id,smoothMotion:spec};
+      }
+      await serial(async()=>{
+        if(job.status==='cancelled')throw Error('Cancelado');
+        const current=project.clips.find(c=>c.id===clipId);
+        if(!current||current.mediaId!==clip.mediaId||current.inMs!==clip.inMs||current.outMs!==clip.outMs||
+          (current.speedPct??100)!==speedPct||current.speedCurve||current.stabilizedId!==clip.stabilizedId||
+          project.tracks.find(t=>t.id===current.trackId)?.locked)throw Error('El clip cambió durante el procesamiento');
+        job.committing=true;
+        await save({...project,revision:project.revision+1,
+          media:cached?project.media:[...project.media,derived],
+          clips:project.clips.map(c=>c.id===clipId?{...c,smoothMotion:{...spec,mediaId:derived.id,sourceId:source.id}}:c)});
+      });
+      job.status='complete';job.progress=1;job.clipId=clipId;job.committing=false;
+    } catch(e) {
+      if(job.status!=='cancelled'){job.status='failed';job.error=e.message;}
+      if(!cached)await fsp.rm(output,{force:true}).catch(()=>{});
+    }
+  })();
+  return {id,status:job.status,kind:job.kind};
+}
 async function stabilize(clipId,strength='medium') {
   const clip=project.clips.find(c=>c.id===clipId),source=project.media.find(m=>m.id===clip?.mediaId);
   const smoothing={low:10,medium:30,high:60}[strength];
@@ -2016,7 +2073,8 @@ async function exportVideo(options={},source=project,internal={}) {
   const ordered=[...snapshot.clips].sort((a,b)=>snapshot.tracks.findIndex(t=>t.id===a.trackId)-snapshot.tracks.findIndex(t=>t.id===b.trackId)||a.startMs-b.startMs);
   for(const clip of ordered) {
     const source=snapshot.media.find(x=>x.id===clip.mediaId);if(!source) throw Error('Medio ausente');
-    const m=snapshot.media.find(x=>x.id===clip.stabilizedId&&x.derivedFrom===source.id)||source;
+    const smooth=smoothMediaForClip(clip,id=>snapshot.media.find(x=>x.id===id));
+    const m=smooth||snapshot.media.find(x=>x.id===clip.stabilizedId&&x.derivedFrom===source.id)||source;
     const track=snapshot.tracks.find(t=>t.id===clip.trackId);
     const settings=clipDefaults(clip),len=duration(clip);if(len<=0) continue;
     const start=clip.startMs/1000, end=(clip.startMs+len)/1000;totalDuration=Math.max(totalDuration,end);
@@ -2028,7 +2086,7 @@ async function exportVideo(options={},source=project,internal={}) {
     if(!needed)continue;
     if(m.offline||!fs.existsSync(m.path))throw Error('Medio sin conexión: '+m.name+'. Reenlázalo antes de exportar.');
     if(m.hasImage)args.push('-loop','1','-framerate','30');
-    args.push('-ss',String(clip.inMs/1000),'-t',String((clip.outMs-clip.inMs)/1000));
+    args.push('-ss',String((clip.inMs-(smooth?clip.smoothMotion.offsetMs:0))/1000),'-t',String((clip.outMs-clip.inMs)/1000));
     if((m.backgroundRemoval||m.compound||m.hasAlpha&&path.extname(m.path).toLowerCase()==='.webm')&&!m.hasImage)
       args.push('-c:v',m.videoCodec==='vp8'?'libvpx':'libvpx-vp9');
     args.push('-i',m.path);
@@ -2690,6 +2748,7 @@ const server=http.createServer(async(req,res)=>{
     }
     if(p==='/api/export'&&req.method==='POST') return json(res,200,await exportVideo(await body(req)));
     if(p==='/api/compound'&&req.method==='POST')return json(res,200,await createCompound(await body(req)));
+    if(p==='/api/smooth-motion'&&req.method==='POST') {const b=await body(req);return json(res,200,await smoothMotion(b.clipId,b.fps));}
     if(p==='/api/stabilize'&&req.method==='POST') {const b=await body(req);return json(res,200,await stabilize(b.clipId,b.strength));}
     if(p==='/api/remove-background'&&req.method==='POST') {const b=await body(req);return json(res,200,await removeBackground(b.clipId));}
     if(p==='/api/reverse'&&req.method==='POST') {const b=await body(req);return json(res,200,await reverseClip(b.clipId));}

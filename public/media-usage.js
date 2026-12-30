@@ -1,12 +1,12 @@
 // Follow both the media currently shown and the originals needed to restore effects.
 function dependencies(media) {
   return [media.derivedFrom,media.backgroundRemoval?.sourceId,...(media.compound?.clips||[]).flatMap(c=>
-    [c.mediaId,c.stabilizedId,c.reverseSource?.mediaId,c.reverseSource?.stabilizedId,c.backgroundSource?.mediaId])]
+    [c.mediaId,c.stabilizedId,c.smoothMotion?.mediaId,c.reverseSource?.mediaId,c.reverseSource?.stabilizedId,c.backgroundSource?.mediaId])]
     .filter(id=>typeof id==='string');
 }
 export function usedMediaIds(project) {
   const media=new Map(project.media.map(m=>[m.id,m])),used=new Set(),pending=[];
-  for(const c of project.clips)pending.push(c.mediaId,c.stabilizedId,c.reverseSource?.mediaId,
+  for(const c of project.clips)pending.push(c.mediaId,c.stabilizedId,c.smoothMotion?.mediaId,c.reverseSource?.mediaId,
     c.reverseSource?.stabilizedId,c.backgroundSource?.mediaId);
   while(pending.length) {
     const id=pending.pop(),m=media.get(id);if(!m||used.has(id))continue;

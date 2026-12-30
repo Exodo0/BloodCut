@@ -869,6 +869,25 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:240000,skip:
       await waitFor(()=>evaluate("!document.getElementById('montage-dialog').open"));
       assert.equal(await evaluate("document.querySelector('#tracks').textContent.includes('Montaje al ritmo')"),true);
       }
+      {
+      const file=path.join(dir,'smooth-ui.mp4'),base='http://127.0.0.1:'+p;
+      await exec(process.env.FFMPEG||'ffmpeg',['-v','error','-f','lavfi','-i','testsrc2=s=160x90:r=10:d=1.2','-c:v','libx264','-pix_fmt','yuv420p',file]);
+      const {token}=await (await fetch(base+'/api/session')).json(),headers={'x-bloodcut-token':token,'content-type':'application/json'};
+      const imported=await fetch(base+'/api/import?name=smooth-ui.mp4',{method:'POST',headers:{'x-bloodcut-token':token},body:await fs.readFile(file)});
+      const m=await imported.json();
+      const cmd=async body=>{const r=await fetch(base+'/api/command',{method:'POST',headers,body:JSON.stringify(body)});assert.equal(r.status,200);return r.json();};
+      const track=(await cmd({type:'addTrack',kind:'video',name:'Cámara lenta UI'})).tracks.at(-1).id;
+      await cmd({type:'addClip',clip:{id:'smooth-ui',mediaId:m.id,trackId:track,startMs:20000,inMs:100,outMs:1100}});
+      await cmd({type:'setClipSettings',clipId:'smooth-ui',settings:{speedPct:50}});
+      const origin=await evaluate('performance.timeOrigin');await send('Page.reload');
+      await waitFor(()=>evaluate('performance.timeOrigin>'+origin+" && document.getElementById('status')?.textContent==='BloodCut listo'"));
+      await evaluate("document.querySelector('[data-clip-id=smooth-ui]').click();true");
+      assert.equal(await evaluate("!document.getElementById('smooth-start').disabled"),true);
+      await evaluate("document.getElementById('smooth-start').click();true");
+      await waitFor(()=>evaluate("document.getElementById('smooth-status').textContent==='Interpolación activa'"));
+      await evaluate("document.getElementById('smooth-clear').click();true");
+      await waitFor(()=>evaluate("document.getElementById('smooth-clear').hidden"));
+      }
     }
   }finally{
     ws?.close();browser?.kill();server.kill();

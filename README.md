@@ -4,9 +4,11 @@
   <img src="assets/blood-moon-hero.png" alt="Luna de sangre atravesada por un corte diagonal luminoso" width="900">
 </p>
 
-Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.92 incorpora montaje al ritmo.
+Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.93 incorpora cámara lenta con interpolación local.
 
 ## Funciones
+
+- Crear cámara lenta fluida mediante interpolación local de fotogramas, conservando el medio original.
 
 - Crear una pista de montaje al ritmo de un clip de audio con medios visuales de la biblioteca.
 
@@ -218,6 +220,8 @@ En títulos y subtítulos, selecciona **Entrada y salida independientes** para c
 En **Exportar**, elige GIF para generar una animación del proyecto o del rango de trabajo. Puedes ajustar frecuencia, calidad y repetición. La conversión utiliza archivos temporales locales y puede requerir bastante espacio. Para guardar una imagen del montaje, elige PNG y selecciona el tiempo y la frecuencia de muestreo. Codex puede usar `export_start` con `format: "gif"` o `format: "png"`, además de `gifLoop` o `frameMs` según corresponda.
 
 **Montaje al ritmo.** Selecciona un clip con audio y pulsa **Montaje al ritmo** en la barra del montaje. Elige los medios visuales y ordénalos con las flechas. Ajusta la frecuencia de corte y la duración mínima, analiza y revisa la lista antes de crear la pista. La música conserva su posición. Los clips visuales nuevos quedan silenciados y se pueden editar o deshacer. Si un medio es corto, pueden aparecer cortes adicionales. Codex puede usar `beat_montage_analyze`, consultar `job_status` y enviar `config` y `revision` a `beat_montage_apply` como `expectedRevision`.
+
+**Cámara lenta fluida.** Ajusta la velocidad fija de un clip de video por debajo de 100 % y pulsa **Interpolar fotogramas** en el inspector. Elige 30 o 60 fps de reproducción. El proceso crea un medio local para el rango seleccionado y conserva el original. La vista previa y la exportación lo usan mientras coincidan el rango y la velocidad. Si amplías el rango o cambias la velocidad, vuelve a interpolar. La interpolación consume CPU y puede producir artefactos en movimientos complejos. No admite transparencia ni curvas de velocidad. Codex puede usar `clip_smooth_motion`, consultar `job_status` y restaurar con `smooth_motion_clear`. La frecuencia final se elige al exportar.
 
 Para conservar el canal alfa, elige MOV o PNG y activa **Fondo transparente**. WebM exporta siempre con transparencia. MOV utiliza ProRes 4444 y WebM utiliza VP9. Los fondos añadidos al montaje siguen siendo visibles. Un video opaco conserva su fondo hasta que se le aplique una máscara o clave de color. Codex puede enviar `alpha: true` con `format: "mov"`, `"webm"` o `"png"` mediante `export_start`. `export_alpha_encoders` consulta los codificadores disponibles.
 

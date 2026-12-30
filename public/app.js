@@ -1,4 +1,5 @@
 import {speed,duration,clipDefaults,fadeLevel,colorFilters,volumeAt,duckAt,cropAt} from './editing.js';
+import {smoothMediaForClip} from './smooth-motion.js';
 import {resolveCanvas,validCanvasSize,exportDimensions} from './canvas-formats.js';
 import {opacityAt} from './opacity.js';
 import {attributeGroups,clipKinds,availableGroups,copyAttributes} from './clip-attributes.js';
@@ -811,6 +812,11 @@ function renderInspector() {
   $('freeze-form').hidden=$('stabilize-panel').hidden;
   $('slip-form').hidden=!c;$('slip-offset').value='0';
   $('stabilize-clear').hidden=!c?.stabilizedId;
+  $('smooth-panel').hidden=$('stabilize-panel').hidden;
+  $('smooth-start').disabled=!!stabilizationJob||!!trackIndex.get(c?.trackId)?.locked||!!media(c?.mediaId)?.hasAlpha||
+    !!media(c?.mediaId)?.offline||!!c?.speedCurve||(c?.speedPct??100)>=100||!c||c.outMs-c.inMs<500;
+  $('smooth-clear').hidden=!c?.smoothMotion;
+  $('smooth-status').textContent=c?.smoothMotion?(smoothMediaForClip(c,id=>media(id))?'Interpolación activa':'Reprocesa para estos ajustes'):'Ajusta primero la velocidad por debajo de 100 %.';
   $('stabilize-start').disabled=!!stabilizationJob||!!c?.reverseSource||!!media(c?.mediaId)?.hasAlpha;
   $('reverse-start').hidden=!!c?.reverseSource;$('reverse-start').disabled=!!stabilizationJob||!!media(c?.mediaId)?.hasAlpha;
   $('reverse-clear').hidden=!c?.reverseSource;
@@ -930,12 +936,14 @@ function syncMedia() {
   const visualOrder=[...visible,...activeAdjustments].sort((a,b)=>visualCompare(order,a,b));
   const z=new Map(visualOrder.map((c,i)=>[c.id,i*4+4]));
   const upcoming=timelineIndex.upcoming(position,2000).filter(c=>!track(c)?.hidden&&track(c)?.kind==='video'&&media(c.mediaId)?.hasVideo&&!media(c.mediaId)?.offline&&!media(c.stabilizedId)?.offline&&!media(c.mediaId)?.hasImage);
-  proxyController.ensure([...visible,...upcoming.slice(0,3)].map(c=>c.stabilizedId||c.mediaId));
+  proxyController.ensure([...visible,...upcoming.slice(0,3)].map(c=>smoothMediaForClip(c,id=>media(id))?.id||c.stabilizedId||c.mediaId));
   const wantedVideos=new Set();
   for(const original of visible) {
     const c=visualDraft?.type==='clip'&&visualDraft.value.id===original.id?visualDraft.value:original;
     wantedVideos.add(c.id);
-    const previewId=media(c.stabilizedId)?.derivedFrom===c.mediaId?c.stabilizedId:c.mediaId;
+    const smooth=smoothMediaForClip(c,id=>media(id));
+    const previewId=smooth?.id||(media(c.stabilizedId)?.derivedFrom===c.mediaId?c.stabilizedId:c.mediaId);
+    const previewOffset=smooth?c.smoothMotion.offsetMs:0;
     const previewUrl=mediaPreviewUrl(previewId);
     if(!videos.has(c.id)) {
       const layer=el('div','preview-layer'),video=media(c.mediaId)?.hasImage?el('img'):(previewCache.take(c.id,previewUrl)||el('video'));
@@ -970,7 +978,7 @@ function syncMedia() {
         b.style.filter=bg.blur?'blur('+canvasBlurSigma(bg,layer.clientWidth,layer.clientHeight)+'px)':'none';
         b.style.transform='scale('+canvasBlurScale(bg)+')';
         if(b.tagName==='VIDEO') {
-          const source=timeToSource(c,elapsed),target=(source+c.inMs)/1000,rate=rateAtSource(c,source);
+          const source=timeToSource(c,elapsed),target=(source+c.inMs-previewOffset)/1000,rate=rateAtSource(c,source);
           if(Math.abs(b.playbackRate-rate)>.001)b.playbackRate=rate;
           if(Math.abs(b.currentTime-target)>(playing ? .14 : .001)){try{b.currentTime=target;}catch{}}
           setPlayback(b,playing);
@@ -1037,7 +1045,7 @@ function syncMedia() {
     if(video.tagName==='VIDEO') {
       const source=timeToSource(c,elapsed);
       const rate=rateAtSource(c,source);if(Math.abs(video.playbackRate-rate)>.001)video.playbackRate=rate;
-      const target = (source + c.inMs) / 1000;
+      const target = (source + c.inMs - previewOffset) / 1000;
       if (Math.abs(video.currentTime-target) > (playing ? .14 : .001)) {try {video.currentTime=target;} catch {}}
       setPlayback(video,playing);
     }
@@ -1063,7 +1071,7 @@ function syncMedia() {
     }
   }
   for(const [id,overlay] of adjustmentOverlays)if(!wantedAdjustments.has(id)){overlay.effectPreview?.destroy();overlay.remove();adjustmentOverlays.delete(id);}
-  previewCache.update(upcoming.slice(0,3).map(c=>({id:c.id,url:mediaPreviewUrl(c.stabilizedId||c.mediaId),time:c.inMs/1000})));
+  previewCache.update(upcoming.slice(0,3).map(c=>({id:c.id,url:mediaPreviewUrl(smoothMediaForClip(c,id=>media(id))?.id||c.stabilizedId||c.mediaId),time:(c.inMs-(smoothMediaForClip(c,id=>media(id))?c.smoothMotion.offsetMs:0))/1000})));
   $('preview-empty').hidden=!!visible.length;
   $('preview-empty').textContent=active.some(c=>track(c)?.kind==='video'&&(media(c.mediaId)?.offline||media(c.stabilizedId)?.offline))?'Medio sin conexión. Reenlázalo desde la biblioteca.':'Importa un video para comenzar';
   const wanted = new Set();
@@ -1694,6 +1702,8 @@ $('subject-refresh').onclick=()=>{
 };
 $('subject-detach').onclick=()=>selected&&command('detachSubject',{clipId:selected});
 $('stabilize-start').onclick=()=>startProcessing('/api/stabilize',{strength:$('stabilize-strength').value},'Estabilización');
+$('smooth-start').onclick=()=>startProcessing('/api/smooth-motion',{fps:+$('smooth-fps').value},'Interpolación');
+$('smooth-clear').onclick=()=>selected&&command('clearSmoothMotion',{clipId:selected});
 $('background-start').onclick=()=>startProcessing('/api/remove-background',{},'Eliminación de fondo');
 $('background-clear').onclick=()=>selected&&command('clearBackground',{clipId:selected});
 $('reverse-start').onclick=()=>startProcessing('/api/reverse',{},'Inversión');
