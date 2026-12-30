@@ -13,6 +13,7 @@ foreach ($name in @('public','assets','blood','desktop','tests','benchmarks','se
 }
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'project-recovery.mjs') -Destination $folder
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'project-library.mjs') -Destination $folder
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'project-timeline-import.mjs') -Destination $folder
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'speech.mjs') -Destination $folder
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'speech-synthesis.ps1') -Destination $folder
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'export-queue.mjs') -Destination $folder

@@ -169,6 +169,7 @@ const tools=[
   ['project_library_rename','Renombrar un proyecto local',schema({id:str,name:str,...rev},['id','name','expectedRevision'])],
   ['project_library_duplicate','Duplicar un proyecto local sin copiar sus medios',schema({id:str,name:str,...rev},['id','name','expectedRevision'])],
   ['project_library_delete','Eliminar un proyecto inactivo de la biblioteca. Conserva los medios.',schema({id:str,...rev},['id','expectedRevision'])],
+  ['project_timeline_import','Importar el montaje de un proyecto local como pistas editables en el proyecto activo',schema({id:str,startMs:num,allowCanvasMismatch:{type:'boolean'},...rev},['id','startMs','expectedRevision'])],
   ['recovery_list','Listar puntos locales de recuperación',schema()],
   ['recovery_checkpoint','Crear un punto de recuperación protegido',schema({label:str,...rev},['label','expectedRevision'])],
   ['recovery_restore','Restaurar un punto de recuperación',schema({id:str,...rev},['id','expectedRevision'])],
@@ -487,6 +488,7 @@ async function call(name,a={}) {
     return {ms,frame:frameAtMs(ms,fps),timecode:formatTimecode(ms,fps,mode),frameRate:fps,timecodeMode:mode};
   }
   if(name==='project_library_list')return api('/api/projects');
+  if(name==='project_timeline_import')return api('/api/command','POST',{type:'importLibraryTimeline',...a});
   if(name.startsWith('project_library_')) {
     const type={create:'newProject',open:'openLibraryProject',rename:'renameLibraryProject',duplicate:'duplicateLibraryProject',delete:'deleteLibraryProject'}[name.slice('project_library_'.length)];
     if(type){const p=await api('/api/command','POST',{type,...a});return {activeProjectId:p.projectId,revision:p.revision,...await api('/api/projects')};}

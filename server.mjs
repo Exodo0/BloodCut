@@ -13,6 +13,7 @@ import {maskFilter,wipeFilter,rasterizePolygon} from './public/masks.js';
 import {rasterizeMultiMask,hasAnimatedMultiMask,sliceExtraMasks,retimeExtraMasks} from './public/multi-mask.js';
 import {sourceToTime,timeToSource,sliceCurve,validCurve,ptsExpression} from './public/retiming.js';
 import {validSourceRange,validSourceRanges} from './public/source-range.js';
+import {importProjectTimeline} from './project-timeline-import.mjs';
 import {titleMotionExpr,captionMotionExpr,validTitleMotion,textSizeFilter} from './public/title-motion.js';
 import {titleTemplates,validTitleTemplates,validTemplateSettings,resolveTitleTemplate,buildTitleTemplate} from './public/title-templates.js';
 import {planTransitionBatch} from './public/transition-batch.js';
@@ -578,6 +579,15 @@ async function command(c) {
       if(!Number.isSafeInteger(c.expectedRevision))throw Error('Se requiere la revisión del proyecto');
       const stored=c.id===project.projectId?project:await projectLibrary.read(c.id);
       c={type:'openProject',project:stored,expectedRevision:c.expectedRevision};
+    }
+    if(c.type==='importLibraryTimeline') {
+      if(!Number.isSafeInteger(c.expectedRevision)||!validProjectId(c.id)||c.id===project.projectId)
+        throw Error('Proyecto o revisión inválidos');
+      const stored=await projectLibrary.read(c.id),mediaRoot=await fsp.realpath(mediaDir),media=[];
+      for(const m of stored.media)media.push(await resolveProjectMedia(mediaRoot,m,probe));
+      const source={...stored,media};
+      const next=importProjectTimeline(project,source,{startMs:c.startMs,allowCanvasMismatch:c.allowCanvasMismatch??false});
+      return save({...next,revision:project.revision+1});
     }
     if(c.type==='applyBeatMontage') {
       if(!Number.isSafeInteger(c.expectedRevision))throw Error('Se requiere la revisión del proyecto');

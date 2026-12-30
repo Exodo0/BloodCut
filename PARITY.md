@@ -2,10 +2,11 @@
 
 BloodCut busca cubrir la edición cotidiana de video corto con una interfaz y gráficos propios. La versión 0.60 no ofrece paridad completa con CapCut. La revisión toma como referencia las funciones descritas en las guías oficiales de [CapCut para PC](https://www.capcut.com/resource/how-to-use-capcut-on-pc) y del [editor de escritorio](https://www.capcut.com/tools/desktop-video-editor). Las funciones de CapCut pueden variar por plataforma y región.
 
-## Disponible en 0.101
+## Disponible en 0.102
 
 | Área | Alcance |
 | --- | --- |
+| Importación de montajes | Incorpora proyectos locales como pistas editables con tiempos desplazados, vínculos, títulos, subtítulos, ajustes, marcadores y referencias a medios. Lienzo distinto mediante confirmación. Interfaz, deshacer y MCP. La frecuencia de destino se conserva. |
 | Base de tiempo | Frecuencia de proyecto de 23.976 a 60 fps, código de tiempo con y sin drop-frame donde corresponde, salto y navegación por fotogramas, ajuste de arrastre a la cuadrícula y frecuencia predeterminada de exportación. Interfaz y MCP. |
 | Biblioteca de proyectos | Crear, abrir, renombrar, duplicar y eliminar proyectos locales inactivos. Guardado automático al cambiar de proyecto, comprobación de integridad y medios compartidos. Interfaz y MCP. La eliminación conserva los archivos de medios y las versiones de recuperación. |
 | Eco de audio | Hasta cuatro repeticiones con intervalo, decaimiento y mezcla configurables. Preajustes, escucha, exportación y copia de atributos desde la interfaz y MCP. Las colas terminan en el límite del clip. |

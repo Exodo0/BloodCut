@@ -1471,7 +1471,7 @@ $('slip-form').onsubmit=async e=>{e.preventDefault();if(selected)await command('
 function afterProjectSwitch() {
   timelineClipboard=null;attributeClipboard=null;mediaLibrary?.reset();selectOnly(null);position=0;render();status('Proyecto abierto');
 }
-const localProjects=setupProjectLibrary({api,command,getProject:()=>project,prepare:stop,afterSwitch:afterProjectSwitch});
+const localProjects=setupProjectLibrary({api,command,getProject:()=>project,getPosition:()=>position,prepare:stop,afterSwitch:afterProjectSwitch});
 const timebaseEditor=setupTimebaseEditor({getProject:()=>project,getDuration:total,save:settings=>command('setTimebase',settings),seek:ms=>{stop();seek(ms);}});
 $('new-project').onclick = async () => {if(confirm('¿Crear un proyecto vacío? El actual se conservará en Proyectos.')&&await command('newProject')){stop();afterProjectSwitch();}};
 $('open-project').onclick = () => $('project-file').click();

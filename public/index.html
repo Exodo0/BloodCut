@@ -12,7 +12,7 @@
 <body>
 <main class="app-shell">
   <header class="topbar">
-    <div class="brand"><img src="/assets/bloodcut-icon.png" alt="">BloodCut</div>
+    <div class="brand"><img src="../assets/bloodcut-icon.png" width="256" height="256" alt="">BloodCut</div>
     <span class="muted" id="revision">Proyecto local</span>
     <input id="project-file" type="file" accept=".json,.bloodcut" hidden>
     <button id="new-project">Nuevo</button>
@@ -1092,7 +1092,7 @@
   <div class="dialog-actions"><button id="source-crop-reset" type="button">Restablecer</button><button id="source-crop-close" type="button">Cancelar</button><button id="source-crop-save" type="button" class="primary">Aplicar recorte</button></div>
 </dialog>
 <dialog id="welcome-dialog" aria-labelledby="welcome-heading">
-  <div class="welcome-brand"><img src="/assets/bloodcut-icon.png" alt=""><span>BloodCut</span></div>
+  <div class="welcome-brand"><img src="../assets/bloodcut-icon.png" width="256" height="256" alt=""><span>BloodCut</span></div>
   <h2 id="welcome-heading">Bienvenido a BloodCut</h2>
   <p class="muted">Tu espacio local para montar, ajustar y exportar video.</p>
   <ol class="welcome-steps">
@@ -1328,6 +1328,13 @@
   <p class="muted">Los cambios se guardan automáticamente. Los medios permanecen en la biblioteca local.</p>
   <label>Biblioteca<select id="projects-list" size="7" aria-describedby="projects-details"></select></label>
   <p id="projects-details" class="muted"></p>
+  <fieldset class="project-import-options">
+    <legend>Importar montaje al proyecto abierto</legend>
+    <p class="muted">Añade las pistas como capas editables. Los archivos de medios se comparten.</p>
+    <label>Inicio en la línea de tiempo (s)<input id="projects-import-time" type="number" min="0" step="0.001" value="0"></label>
+    <label class="check-label"><input id="projects-import-mismatch" type="checkbox"> Adaptar al lienzo actual si las dimensiones son distintas</label>
+    <button id="projects-import" type="button">Importar montaje</button>
+  </fieldset>
   <label>Nombre para crear, renombrar o duplicar<input id="projects-name" maxlength="80"></label>
   <div class="dialog-actions">
     <button id="projects-new" type="button">Crear</button>

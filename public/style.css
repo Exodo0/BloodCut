@@ -505,6 +505,10 @@ button.polygon-handle[aria-pressed="true"] { background: #7656dc; outline: 2px s
 #welcome-dialog { width: min(460px, calc(100% - 36px)); max-height: 90vh; overflow: auto; }
 .welcome-brand { display: flex; align-items: center; gap: 10px; color: var(--accent); font-weight: 700; }
 .welcome-brand img { width: 40px; height: 40px; }
+.project-import-options { display: grid; gap: 12px; margin: 16px 0; padding: 12px 16px 16px; border: 1px solid var(--line, #454650); border-radius: 10px; }
+.project-import-options legend { padding: 0 8px; }
+.project-import-options p { margin: 0; }
+.project-import-options button { justify-self: start; }
 #welcome-heading { margin: 14px 0 8px; font-size: 25px; }
 .welcome-steps { display: grid; gap: 10px; padding: 0; margin: 18px 0; list-style: none; counter-reset: welcome; }
 .welcome-steps li { counter-increment: welcome; display: grid; grid-template-columns: 28px 1fr; gap: 4px 10px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; }

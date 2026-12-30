@@ -463,8 +463,13 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     const libraryInspect=await rpc('tools/call',{name:'project_inspect',arguments:{}}),active=JSON.parse(libraryInspect.result.content[0].text);
     const library=await rpc('tools/call',{name:'project_library_duplicate',arguments:{id:active.projectId,name:'Copia MCP',expectedRevision:active.revision}});
     assert.ok(!library.result.isError,JSON.stringify(library));
-    assert.ok(JSON.parse(library.result.content[0].text).projects.some(p=>p.name==='Copia MCP'));
-    const tb=await rpc('tools/call',{name:'timebase_set',arguments:{frameRate:29.97,timecodeMode:'drop',expectedRevision:active.revision}});
+    const projects=JSON.parse(library.result.content[0].text).projects,projectCopy=projects.find(p=>p.name==='Copia MCP');
+    assert.ok(projectCopy);
+    const imported=await rpc('tools/call',{name:'project_timeline_import',arguments:{id:projectCopy.id,startMs:2000,expectedRevision:active.revision}});
+    assert.ok(!imported.result.isError,JSON.stringify(imported));
+    const importedProject=JSON.parse(imported.result.content[0].text);
+    assert.ok(importedProject.clips.some(c=>c.startMs>=2000));
+    const tb=await rpc('tools/call',{name:'timebase_set',arguments:{frameRate:29.97,timecodeMode:'drop',expectedRevision:importedProject.revision}});
     assert.ok(!tb.result.isError,JSON.stringify(tb));
     const tc=await rpc('tools/call',{name:'timecode_convert',arguments:{timecode:'00:01:00;02'}});
     assert.equal(JSON.parse(tc.result.content[0].text).frame,1800);

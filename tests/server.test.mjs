@@ -53,6 +53,11 @@ test('Proyectos locales conservan edición, duplican y sobreviven al reinicio',{
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-projects-'));let s;
   try {
     s=await startServer(dir);
+    const html=await (await fetch(s.url+'/')).text();
+    for(const [,src] of html.matchAll(/<img\s[^>]*src="([^"]+)"/g)) {
+      const image=await fetch(new URL(src,s.url+'/'));assert.equal(image.status,200,src);
+      assert.match(image.headers.get('content-type')||'',/^image\//);
+    }
     const state=async()=> (await request(s,'/api/state')).value;
     const cmd=async (type,args={})=>{const p=await state();return request(s,'/api/command',{type,expectedRevision:p.revision,...args});};
     const create=await cmd('newProject',{name:'Luna'});assert.equal(create.status,200);const luna=create.value.projectId;
@@ -77,6 +82,19 @@ test('Proyectos locales conservan edición, duplican y sobreviven al reinicio',{
     const duplicate=await cmd('openLibraryProject',{id:copy});assert.equal(duplicate.status,200);assert.equal(duplicate.value.projectName,'Copia');
     assert.ok(duplicate.value.tracks.some(t=>t.name==='Plano extra'));
     assert.equal(duplicate.value.media[0].path,opened.value.media[0].path);
+    const imported=await cmd('importLibraryTimeline',{id:luna,startMs:1200});
+    assert.equal(imported.status,200,JSON.stringify(imported.value));
+    assert.equal(imported.value.clips.at(-1).startMs,1200);
+    assert.notEqual(imported.value.clips.at(-1).trackId,duplicate.value.clips[0].trackId);
+    assert.equal(imported.value.media.at(-1).path,medium.path);
+    const undone=await cmd('undo');assert.equal(undone.status,200);assert.equal(undone.value.clips.length,duplicate.value.clips.length);
+    const redone=await cmd('redo');assert.equal(redone.status,200);assert.equal(redone.value.clips.at(-1).startMs,1200);
+    assert.equal((await cmd('importLibraryTimeline',{id:copy,startMs:0})).status,400);
+    const exportJob=await request(s,'/api/export',{format:'png',resolution:480,frameMs:1300});
+    assert.equal(exportJob.status,200,JSON.stringify(exportJob.value));
+    let rendered;
+    for(let i=0;i<600;i++){rendered=(await request(s,'/api/jobs/'+exportJob.value.id)).value;if(rendered.status!=='running')break;await delay(100);}
+    assert.equal(rendered.status,'complete',rendered.error);
     assert.equal((await cmd('deleteLibraryProject',{id:sol})).status,200);
     assert.ok(!(await request(s,'/api/projects')).value.projects.some(p=>p.id===sol));
     assert.equal((await request(s,'/api/command',{type:'openLibraryProject',id:luna,expectedRevision:0})).status,400);

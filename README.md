@@ -4,9 +4,11 @@
   <img src="assets/blood-moon-hero.png" alt="Luna de sangre atravesada por un corte diagonal luminoso" width="900">
 </p>
 
-Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.101 incorpora bases de tiempo por proyecto.
+Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.102 permite importar montajes de otros proyectos locales.
 
 ## Funciones
+
+- En **Proyectos**, selecciona un proyecto inactivo e importa su montaje en el tiempo indicado. Las pistas, clips vinculados, títulos, subtítulos, ajustes y marcadores se incorporan como elementos editables. Los archivos de medios se comparten y la operación admite deshacer. Los lienzos distintos requieren confirmar la adaptación. Codex dispone de `project_timeline_import`.
 
 - Configurar la base de tiempo del proyecto entre 23.976 y 60 fps. El código de tiempo permite saltar a un fotograma y admite drop-frame a 29.97 y 59.94 fps. Las flechas avanzan según la frecuencia del proyecto. **Ajustar** alinea arrastres a fotogramas y puntos cercanos. La exportación propone la frecuencia del proyecto y permite elegir otra. Codex dispone de `timebase_set` y `timecode_convert`.
 
