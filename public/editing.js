@@ -4,6 +4,7 @@ export {volumeAt} from './volume-automation.js';
 import {defaultPolygon,validPolygon} from './masks.js';
 import {blendModes} from './blending.js';
 import {validColorCurves} from './color-curves.js';
+import {validCurveKeys} from './curve-automation.js';
 import {validHsl} from './hsl.js';
 import {defaultBezier,validBezier,validMaskKeys} from './bezier.js';
 import {validBoundsKeys} from './mask-bounds.js';
@@ -46,12 +47,13 @@ export const clipDefaults = c => ({
   maskBezier:c.maskBezier??defaultBezier(),maskKeyframes:c.maskKeyframes??[],maskInverted:c.maskInverted??false,maskBoundsKeys:c.maskBoundsKeys??[],extraMasks:c.extraMasks??[],
   brightness:c.brightness ?? 0,contrast:c.contrast ?? 100,saturation:c.saturation ?? 100,transitionType:c.transitionType ?? 'dissolve',
   colorKeys:c.colorKeys??[],
+  curveKeys:c.curveKeys??[],
   hslKeys:c.hslKeys??[],
   flipX:c.flipX ?? false,flipY:c.flipY ?? false,rotation:c.rotation ?? 0,gainDb:c.gainDb ?? 0,cropX:c.cropX ?? 50,cropY:c.cropY ?? 50,blendMode:c.blendMode??'normal',colorCurves:c.colorCurves??null,hsl:c.hsl??null,
   layerEffects:c.layerEffects??defaultLayerEffects(),layerEffectKeys:c.layerEffectKeys??[],audioMix:c.audioMix??defaultAudioMix(),audioMixKeys:c.audioMixKeys??[]
 });
 export function validSettings(s, len) {
-  if(!validGradeKeys(s.colorKeys,len)||!validHslKeys(s.hslKeys,len))return false;
+  if(!validGradeKeys(s.colorKeys,len)||!validHslKeys(s.hslKeys,len)||!validCurveKeys(s.curveKeys,len))return false;
   if(!validExtraMasks(s.extraMasks,len)||s.extraMasks?.length&&s.maskType==='none')return false;
   if(!validLutSettings(s.lutId,s.lutStrength))return false;
   if(!validSourceCrop(s.sourceCrop))return false;

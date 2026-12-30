@@ -41,15 +41,21 @@ export function colorCurveFilter(curves) {
   return 'format=rgba,'+lut(['r','g','b'].map(c=>[c,curves.master]))+','+lut(['r','g','b'].map(c=>[c,curves[c]]));
 }
 const svgNS='http://www.w3.org/2000/svg',filters=new Map();let sequence=0;
+const staticLuts=new WeakMap();
 export function colorCurveCss(curves) {
   if(!curves)return '';
-  const key=JSON.stringify(curves);
+  const signature=JSON.stringify(curves),old=staticLuts.get(curves);
+  if(old?.signature===signature)return colorLutCss(old.luts);
+  const luts=curveLuts(curves);staticLuts.set(curves,{signature,luts});return colorLutCss(luts);
+}
+export function colorLutCss(luts) {
+  const key=JSON.stringify(luts);
   if(!filters.has(key)) {
     let svg=document.getElementById('color-curve-filters');
     if(!svg){svg=document.createElementNS(svgNS,'svg');svg.id='color-curve-filters';svg.setAttribute('width','0');svg.setAttribute('height','0');svg.style.position='absolute';document.body.append(svg);}
     const f=document.createElementNS(svgNS,'filter'),id='color-curve-'+sequence++;
     f.id=id;f.setAttribute('color-interpolation-filters','sRGB');
-    const transfer=document.createElementNS(svgNS,'feComponentTransfer'),luts=curveLuts(curves);
+    const transfer=document.createElementNS(svgNS,'feComponentTransfer');
     for(const c of ['r','g','b']){const fn=document.createElementNS(svgNS,'feFunc'+c.toUpperCase());fn.setAttribute('type','table');fn.setAttribute('tableValues',luts[c].map(v=>(v/255).toFixed(5)).join(' '));transfer.append(fn);}
     f.append(transfer);svg.append(f);
     if(filters.size>=64){const old=filters.keys().next().value;filters.get(old).node.remove();filters.delete(old);}

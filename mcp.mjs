@@ -79,6 +79,10 @@ const audioMix=schema({eq:{type:'array',minItems:5,maxItems:5,items:{type:'integ
     ratio:{type:'integer',minimum:1,maximum:12},attackMs:{type:'integer',minimum:1,maximum:100},releaseMs:{type:'integer',minimum:20,maximum:1000}},
     ['thresholdDb','ratio','attackMs','releaseMs'])},['eq','pan','compressor']);
 const colorCurvePoints={type:'array',minItems:2,maxItems:8,items:{type:'object',properties:{x:{type:'integer',minimum:0,maximum:255},y:{type:'integer',minimum:0,maximum:255}},required:['x','y'],additionalProperties:false}};
+const colorCurveSet=schema({master:colorCurvePoints,r:colorCurvePoints,g:colorCurvePoints,b:colorCurvePoints},['master','r','g','b']);
+const curveKey={type:'array',maxItems:16,items:schema({timeMs:num,curves:colorCurveSet,
+  easing:{type:'string',enum:['linear','easeIn','easeOut','easeInOut']},easeFrom:{type:'number',minimum:0,maximum:1},
+  easeTo:{type:'number',minimum:0,maximum:1}},['timeMs','curves'])};
 const percent={type:'number',minimum:0,maximum:100};
 const censorKey=schema({timeMs:num,x:percent,y:percent,width:{type:'number',minimum:1,maximum:100},
   height:{type:'number',minimum:1,maximum:100},feather:percent,
@@ -230,6 +234,7 @@ const tools=[
     },['enter','exit'])]},
     opacityKeyframes:{type:'array',maxItems:100,items:opacityFrame},
     colorCurves:{anyOf:[{type:'null'},schema({master:colorCurvePoints,r:colorCurvePoints,g:colorCurvePoints,b:colorCurvePoints},['master','r','g','b'])]},
+    curveKeys:curveKey,
     layerEffects:{anyOf:[{type:'null'},schema(effectFields,['blur','sharpen'])]},
     layerEffectKeys:{type:'array',maxItems:32,items:effectKey},
     colorKeys:{type:'array',maxItems:32,items:gradeKey},

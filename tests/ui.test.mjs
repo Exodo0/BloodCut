@@ -619,6 +619,12 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:240000,skip:
       await waitFor(()=>evaluate("!document.getElementById('grade-dialog').open && !document.getElementById('color-brightness').disabled"));
       await evaluate("document.getElementById('color-curves-open').click();document.getElementById('curve-output').value='20';document.getElementById('curve-output').dispatchEvent(new Event('change'));document.getElementById('curve-save').click();true");
       await waitFor(()=>evaluate("!document.getElementById('color-curves-dialog').open && document.getElementById('color-curve-filters') !== null"));
+      await evaluate("document.getElementById('color-curves-open').click();document.getElementById('curve-time').value=document.getElementById('curve-time').max;document.getElementById('curve-time').dispatchEvent(new Event('input'));document.getElementById('curve-key-add').click();document.getElementById('curve-output').value='150';document.getElementById('curve-output').dispatchEvent(new Event('change'));true");
+      await waitFor(()=>evaluate("document.querySelectorAll('#curve-keys .layer-key-row').length===2"));
+      await evaluate("document.getElementById('curve-save').click();true");
+      await waitFor(()=>evaluate("!document.getElementById('color-curves-dialog').open"));
+      await evaluate("document.getElementById('color-curves-open').click();document.getElementById('curve-keys-clear').click();document.getElementById('curve-save').click();true");
+      await waitFor(()=>evaluate("!document.getElementById('color-curves-dialog').open"));
       await evaluate("document.getElementById('subject-open').click();true");
       await waitFor(()=>evaluate("document.getElementById('subject-dialog').open && document.getElementById('subject-box').style.width !== ''"));
       await evaluate("document.getElementById('subject-x').value='300';document.getElementById('subject-x').dispatchEvent(new Event('change'));document.getElementById('subject-add').click();true");

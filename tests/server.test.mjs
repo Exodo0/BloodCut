@@ -2935,3 +2935,32 @@ test('HSL animado exporta gamas y conserva transparencia y claves',{timeout:1200
     assert.equal(state.clips.find(c=>c.id==='right').hslKeys.at(-1).timeMs,250);
   }finally{await cleanup(s,dir);}
 });
+
+test('Curvas RGB animadas exportan color y alfa y conservan claves al cortar',{timeout:120000},async()=>{
+  const {defaultCurves}=await import('../public/color-curves.js');
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-rgb-keys-'));let s;
+  try{
+    const ff=process.env.FFMPEG||'ffmpeg',src=path.join(dir,'fg.mp4'),bg=path.join(dir,'bg.mp4');
+    await exec(ff,['-v','error','-f','lavfi','-i','color=lime:s=320x180:r=24:d=1','-vf','drawbox=x=80:y=30:w=160:h=120:color=red:t=fill','-c:v','libx264','-pix_fmt','yuv420p',src]);
+    await exec(ff,['-v','error','-f','lavfi','-i','color=blue:s=320x180:r=24:d=1','-c:v','libx264','-pix_fmt','yuv420p',bg]);
+    s=await startServer(dir);const cmd=async c=>{const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
+    await cmd({type:'setCanvas',canvas:'custom',canvasSize:{width:320,height:180}});
+    const track=(await cmd({type:'addTrack',kind:'video',name:'RGB'})).tracks.at(-1).id;
+    const media=[];for(const file of [bg,src]){const r=await fetch(s.url+'/api/import?name='+path.basename(file),{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(file)});assert.equal(r.status,200);media.push(await r.json());}
+    await cmd({type:'addClip',clip:{id:'bg',mediaId:media[0].id,trackId:'video-1',startMs:0,inMs:0,outMs:1000}});
+    await cmd({type:'addClip',clip:{id:'fg',mediaId:media[1].id,trackId:track,startMs:0,inMs:0,outMs:1000}});
+    const a=defaultCurves(),b=defaultCurves();b.r=[{x:0,y:0},{x:255,y:40}];
+    await cmd({type:'setClipSettings',clipId:'fg',settings:{keyColor:'green',curveKeys:[{timeMs:0,curves:a},{timeMs:1000,curves:b}]}});
+    const start=await request(s,'/api/export',{resolution:720,fps:24,quality:'small'});assert.equal(start.status,200);
+    let job;for(let i=0;i<1200;i++){job=(await request(s,'/api/jobs/'+start.value.id)).value;if(job.status!=='running')break;await delay(100);}
+    assert.equal(job.status,'complete',job.error);const out=path.join(dir,'out.mp4');await fs.writeFile(out,Buffer.from(await (await fetch(s.url+job.download)).arrayBuffer()));
+    const pixel=async(t,x,y)=>(await exec(ff,['-v','error','-ss',String(t),'-i',out,'-vf',`scale=320:180,crop=2:2:${x}:${y},format=rgb24`,'-frames:v','1','-f','rawvideo','pipe:1'],{encoding:'buffer'})).stdout;
+    const early=await pixel(.04,160,90),late=await pixel(.9,160,90),outside=await pixel(.9,20,20);
+    assert.ok(early[0]>180&&late[0]<85&&outside[2]>150,JSON.stringify([Array.from(early),Array.from(late),Array.from(outside)]));
+    let state=await cmd({type:'split',clipId:'fg',atMs:500,newId:'right'});
+    assert.equal(state.clips.find(c=>c.id==='right').curveKeys[0].timeMs,0);
+    state=await cmd({type:'setClipSettings',clipId:'right',settings:{speedPct:200}});
+    assert.equal(state.clips.find(c=>c.id==='right').curveKeys.at(-1).timeMs,250);
+    assert.equal((await request(s,'/api/command',{type:'setClipSettings',clipId:'right',settings:{curveKeys:[{timeMs:251,curves:a}]}})).status,400);
+  }finally{await cleanup(s,dir);}
+});

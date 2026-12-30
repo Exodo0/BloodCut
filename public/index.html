@@ -758,6 +758,12 @@
 <dialog id="color-curves-dialog" aria-labelledby="color-curves-heading">
   <h2 id="color-curves-heading" class="panel-title">Curvas de color</h2>
   <p class="muted">Añade puntos en la gráfica y arrástralos para ajustar la luminosidad de cada canal.</p>
+  <section id="curve-automation" hidden>
+    <label>Tiempo del clip<input id="curve-time" type="range" min="0" step="1"></label>
+    <p id="curve-time-value" class="muted"></p>
+    <div class="dialog-actions"><button type="button" id="curve-key-add">Añadir fotograma</button><button type="button" id="curve-keys-clear">Quitar animación</button></div>
+    <div id="curve-keys"></div>
+  </section>
   <label>Canal<select id="curve-channel"><option value="master">RGB</option><option value="r">Rojo</option><option value="g">Verde</option><option value="b">Azul</option></select></label>
   <svg id="color-curve-graph" viewBox="-8 -8 271 271" role="img" aria-label="Gráfica de curva de color"></svg>
   <div class="polygon-controls">

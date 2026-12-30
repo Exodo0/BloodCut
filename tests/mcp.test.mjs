@@ -73,6 +73,7 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     assert.ok(list.result.tools.find(t=>t.name==='clip_settings').inputSchema.properties.settings.properties.extraMasks);
     assert.ok(list.result.tools.find(t=>t.name==='clip_settings').inputSchema.properties.settings.properties.colorKeys);
     assert.ok(list.result.tools.find(t=>t.name==='clip_settings').inputSchema.properties.settings.properties.hslKeys);
+    assert.ok(list.result.tools.find(t=>t.name==='clip_settings').inputSchema.properties.settings.properties.curveKeys);
     assert.deepEqual(list.result.tools.find(t=>t.name==='audio_crossfade').inputSchema.properties.curve.enum,['linear','equalPower']);
     assert.ok(list.result.tools.some(t=>t.name==='source_range_set'));
     const badRange=await rpc('tools/call',{name:'source_range_set',arguments:{mediaId:'missing',range:{inMs:0,outMs:100}}});
@@ -201,6 +202,12 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
       {timeMs:0,hsl:defaultHsl()},{timeMs:400,hsl:hslEnd,easing:'easeIn'}]}}});
     assert.ok(!animatedHsl.result.isError,JSON.stringify(animatedHsl));
     await rpc('tools/call',{name:'clip_settings',arguments:{clipId:clip.id,settings:{hslKeys:[]}}});
+    const {defaultCurves}=await import('../public/color-curves.js');const rgb=defaultCurves();rgb.b[1].y=150;
+    const animatedRgb=await rpc('tools/call',{name:'clip_settings',arguments:{clipId:clip.id,settings:{curveKeys:[
+      {timeMs:0,curves:defaultCurves()},{timeMs:400,curves:rgb,easing:'easeOut'}]}}});
+    assert.ok(!animatedRgb.result.isError,JSON.stringify(animatedRgb));
+    assert.equal(JSON.parse(animatedRgb.result.content[0].text).clips.find(c=>c.id===clip.id).curveKeys[1].curves.b[1].y,150);
+    await rpc('tools/call',{name:'clip_settings',arguments:{clipId:clip.id,settings:{curveKeys:[]}}});
     const partial=await rpc('tools/call',{name:'clip_settings',arguments:{clipId:clip.id,settings:{hsl:{red:{luminance:10}}}}});
     assert.ok(!partial.result.isError,JSON.stringify(partial));
     const colors=JSON.parse(partial.result.content[0].text).clips.find(c=>c.id===clip.id).hsl;

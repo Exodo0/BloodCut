@@ -2,10 +2,11 @@
 
 BloodCut busca cubrir la edición cotidiana de video corto con una interfaz y gráficos propios. La versión 0.60 no ofrece paridad completa con CapCut. La revisión toma como referencia las funciones descritas en las guías oficiales de [CapCut para PC](https://www.capcut.com/resource/how-to-use-capcut-on-pc) y del [editor de escritorio](https://www.capcut.com/tools/desktop-video-editor). Las funciones de CapCut pueden variar por plataforma y región.
 
-## Disponible en 0.80
+## Disponible en 0.81
 
 | Área | Alcance |
 | --- | --- |
+| Curvas RGB animadas | Hasta 16 fotogramas con curvas RGB y por canal, interpolación y edición gráfica. Vista previa, exportación mediante tablas de color, recorte, retimado, copia de atributos y MCP. Entre claves, la gráfica editable aproxima la curva interpolada. |
 | Edición deslizante | Desplaza un clip central entre vecinos contiguos sin cambiar su contenido ni la duración total. Ajusta los vecinos y sus vínculos con controles de fotograma y MCP. Requiere grupos vinculados con las mismas pistas y límites. |
 | Recorte con desplazamiento | Recorte de inicio o final con desplazamiento de clips posteriores y vinculados, por pista o global. El alcance global incluye textos, capas y marcadores. Control por arrastre, fotogramas y MCP. Se rechazan cruces de clips o capas y pistas bloqueadas afectadas. |
 | Edición de cortes | Desplazamiento del límite entre clips contiguos con duración total constante, controles por fotograma, arrastre con Mayús y MCP. Conserva vínculos y automatización, respeta los márgenes de origen y rechaza nuevos solapamientos. |
@@ -14,7 +15,7 @@ BloodCut busca cubrir la edición cotidiana de video corto con una interfaz y gr
 | Curvas de movimiento | Gráfica de escala, posición X/Y, giro y opacidad con tiradores cúbicos libres en tiempo y valor, campos numéricos y preajustes. Aceleración independiente por canal de transformación y tiempos de clave compartidos. Vista previa, exportación, división, recorte y edición MCP. Las curvas mantienen tiempo y valor monotónicos. La exportación aproxima las curvas temporales libres mediante segmentos cúbicos. |
 | Efectos de video | Capas de pixelado, separación RGB, VHS, destello, pulso de tono y desenfoque pulsante. Intensidad con hasta 32 claves interpoladas, frecuencia para pulsos, vista previa y exportación local. La extracción de rangos conserva las curvas y la fase. MCP permite crear y editar las capas. Los filtros del visor y de exportación pueden diferir ligeramente. |
 | Multicámara | Montaje de dos a cuatro ángulos sincronizados, cortes desde el cursor o durante la reproducción, audio maestro continuo y conservación de los extremos. Sincronización local por correlación de audio, con rechazo de coincidencias ambiguas. Operaciones reversibles en interfaz y MCP. La sincronización analiza hasta 30 segundos y busca desfases de hasta 10 segundos. |
-| Color selectivo animado | Tono, saturación y luminancia de ocho gamas con hasta 16 fotogramas clave, interpolación y vista previa. Exportación con tablas Hald locales, conservación al recortar y retimar, copia de atributos y MCP. Las curvas RGB y LUT permanecen estáticas. |
+| Color selectivo animado | Tono, saturación y luminancia de ocho gamas con hasta 16 fotogramas clave, interpolación y vista previa. Exportación con tablas Hald locales, conservación al recortar y retimar, copia de atributos y MCP. Las LUT importadas permanecen estáticas. |
 | Color animado | Brillo, contraste y saturación por clip con fotogramas clave e interpolación. Vista previa editable, exportación, copia de atributos, recorte, retimado y MCP. |
 | Máscaras combinadas | Hasta tres formas adicionales de rectángulo o elipse para añadir, intersecar o restar en orden. Suavizado e inversión por forma. Límites y suavizado animables con claves e interpolación, conservación al dividir, recortar y retimar, vista previa, exportación y edición MCP. |
 | Compuestos | Agrupación de video y audio con transparencia, contenido conservado, anidamiento hasta ocho niveles y reutilización. Edición interna de tiempos, volumen y opacidad con actualización de instancias y compuestos superiores. Desagrupación reversible en pistas originales. Render local WebM VP9 y Opus, controles MCP y protección de referencias. Otros atributos internos se editan después de desagrupar. |

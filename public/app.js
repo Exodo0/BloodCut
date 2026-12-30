@@ -36,7 +36,8 @@ import {setupPolygonEditor} from './polygon-editor.js';
 import {setupBezierEditor} from './bezier-editor.js';
 import {setupMaskBoundsEditor} from './mask-bounds-editor.js';
 import {blendModes} from './blending.js';
-import {colorCurveCss} from './color-curves.js';
+import {colorCurveCss,colorLutCss} from './color-curves.js';
+import {curveOutputLuts} from './curve-automation.js';
 import {setupColorCurves} from './color-curve-editor.js';
 import {layerEffectsAt,createLayerEffectFilter} from './layer-effects.js';
 import {setupLayerEffectEditor} from './layer-effect-editor.js';
@@ -107,6 +108,7 @@ const el = (tag, cls, text) => {
 };
 let token = '', project = null, selected = null, position = 0, playing = false;
 let hslPreview=null;
+let curvesPreview=null;
 let layerPreview=null;
 let adjustmentDraft=null,openAdjustment=null,censorEditor=null;
 const adjustmentOverlays=new Map();
@@ -959,7 +961,10 @@ function syncMedia() {
       effectCss=entry.effectFilter.update(effects,layer.clientWidth,layer.clientHeight,elapsed);
     }
     const grade=layerPreview?.id===c.id?{...c,...layerPreview.settings}:c;
-    const look=[colorFilters({...grade,...gradeAt(grade,elapsed)}).css,colorCurveCss(c.colorCurves),effectCss].filter(v=>v&&v!=='none').join(' ')||'none';
+    const curveSettings=curvesPreview?.id===c.id?curvesPreview.settings:c;
+    const curveTime=curvesPreview?.id===c.id?curvesPreview.time:playing?Math.floor(elapsed/100)*100:elapsed;
+    const curveCss=curveSettings.curveKeys?.length?colorLutCss(curveOutputLuts(curveSettings,curveTime)):colorCurveCss(curveSettings.colorCurves);
+    const look=[colorFilters({...grade,...gradeAt(grade,elapsed)}).css,curveCss,effectCss].filter(v=>v&&v!=='none').join(' ')||'none';
     const mask=c.extraMasks?.length?multiMaskStyle(c,elapsed):maskStyle(c,elapsed),shape=shapePreview(c,elapsed),wipe=shape||(elapsed<(c.fadeInMs||0)?previewWipe(c,elapsed):null);
     layer.style.maskImage=wipe&&mask.image!=='none'?[wipe,mask.image].join(','):wipe||mask.image;
     layer.style.maskComposite=wipe&&mask.image!=='none'?'intersect, '+mask.composite:wipe?'add':mask.composite;
@@ -1267,7 +1272,9 @@ setupMaskBoundsEditor({getClip:()=>project?.clips.find(c=>c.id===selected),getPo
   getType:()=>$('mask-type').value,getBounds:()=>({x:+$('mask-x').value,y:+$('mask-y').value,width:+$('mask-width').value,
     height:+$('mask-height').value,feather:+$('mask-feather').value}),
   save:(id,settings)=>command('setClipSettings',{clipId:id,settings})});
-const openCurves=setupColorCurves({getClip:()=>project?.clips.find(c=>c.id===selected),save:curves=>command('setClipSettings',{clipId:selected,settings:{colorCurves:curves}})});
+const openCurves=setupColorCurves({getClip:()=>{const c=project?.clips.find(c=>c.id===selected);return c&&{...c,timelineDuration:duration(c)};},
+  getPosition:()=>position,seekTo:ms=>{stop();seek(ms);},preview:(id,settings,time)=>{curvesPreview=id?{id,settings,time}:null;syncMedia();},
+  save:(colorCurves,curveKeys,id)=>command('setClipSettings',{clipId:id,settings:{colorCurves,curveKeys}})});
 setupSpeedRamp({getClip:()=>project?.clips.find(c=>c.id===selected),
   save:(clipId,speedCurve)=>command('setClipSettings',{clipId,settings:{speedCurve}})});
 setupSourceCrop({getClip:()=>project?.clips.find(c=>c.id===selected),
