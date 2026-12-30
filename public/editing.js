@@ -27,6 +27,7 @@ import {validHslKeys} from './hsl-automation.js';
 import {defaultClipSurface,validClipSurface} from './clip-surface.js';
 import {validLoopMotion} from './loop-motion.js';
 import {validPitch} from './audio-pitch.js';
+import {defaultAudioEcho,validAudioEcho} from './audio-echo.js';
 export {canvases} from './canvas-formats.js';
 // Shared timeline calculations for the editor and local service.
 export const looks = {
@@ -57,7 +58,7 @@ export const clipDefaults = c => ({
   curveKeys:c.curveKeys??[],
   hslKeys:c.hslKeys??[],
   flipX:c.flipX ?? false,flipY:c.flipY ?? false,rotation:c.rotation ?? 0,gainDb:c.gainDb ?? 0,cropX:c.cropX ?? 50,cropY:c.cropY ?? 50,blendMode:c.blendMode??'normal',colorCurves:c.colorCurves??null,colorMatch:c.colorMatch??null,hsl:c.hsl??null,
-  layerEffects:c.layerEffects??defaultLayerEffects(),layerEffectKeys:c.layerEffectKeys??[],audioMix:c.audioMix??defaultAudioMix(),audioMixKeys:c.audioMixKeys??[],
+  layerEffects:c.layerEffects??defaultLayerEffects(),layerEffectKeys:c.layerEffectKeys??[],audioMix:c.audioMix??defaultAudioMix(),audioMixKeys:c.audioMixKeys??[],audioEcho:c.audioEcho??defaultAudioEcho(),
   surface:c.surface??defaultClipSurface(),loopMotion:c.loopMotion??null
 });
 export function validSettings(s, len) {
@@ -68,7 +69,7 @@ export function validSettings(s, len) {
   if(!validLutSettings(s.lutId,s.lutStrength)||!validLutKeys(s.lutStrengthKeys,len)||s.lutStrengthKeys?.length&&!s.lutId)return false;
   if(!validSourceCrop(s.sourceCrop))return false;
   return Number.isInteger(s.speedPct)&&s.speedPct>=25&&s.speedPct<=400&&
-    Number.isInteger(s.volumePct)&&s.volumePct>=0&&s.volumePct<=200&&typeof s.muted==='boolean'&&validPitch(s.pitchSemitones)&&validNoiseReduction(s.noiseReduction)&&
+    Number.isInteger(s.volumePct)&&s.volumePct>=0&&s.volumePct<=200&&typeof s.muted==='boolean'&&validPitch(s.pitchSemitones)&&validNoiseReduction(s.noiseReduction)&&validAudioEcho(s.audioEcho)&&
     Number.isSafeInteger(s.fadeInMs)&&Number.isSafeInteger(s.fadeOutMs)&&s.fadeInMs>=0&&s.fadeOutMs>=0&&
     Number.isSafeInteger(s.audioTailMs)&&s.audioTailMs>=0&&s.fadeInMs+Math.max(s.fadeOutMs,s.audioTailMs)<=len&&Object.hasOwn(looks,s.look)&&
     [s.audioFadeInCurve,s.audioFadeOutCurve].every(v=>['linear','equalPower'].includes(v))&&

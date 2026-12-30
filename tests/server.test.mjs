@@ -21,6 +21,35 @@ import {defaultClipSurface} from '../public/clip-surface.js';
 import {loopTypes,defaultLoopMotion} from '../public/loop-motion.js';
 import {validPitch,pitchFilters} from '../public/audio-pitch.js';
 
+test('Eco de audio se valida, exporta con retardos y conserva la duración',{timeout:120000},async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-echo-'));let s;
+  try {
+    const rate=48000,count=rate,buffer=Buffer.alloc(44+count*2);
+    buffer.write('RIFF',0);buffer.writeUInt32LE(36+count*2,4);buffer.write('WAVEfmt ',8);buffer.writeUInt32LE(16,16);
+    buffer.writeUInt16LE(1,20);buffer.writeUInt16LE(1,22);buffer.writeUInt32LE(rate,24);buffer.writeUInt32LE(rate*2,28);
+    buffer.writeUInt16LE(2,32);buffer.writeUInt16LE(16,34);buffer.write('data',36);buffer.writeUInt32LE(count*2,40);
+    for(let i=4800;i<5280;i++)buffer.writeInt16LE(Math.round(12000*Math.sin(2*Math.PI*1000*i/rate)),44+i*2);
+    s=await startServer(dir);
+    const imp=await fetch(s.url+'/api/import?name=pulso.wav',{method:'POST',headers:{'x-bloodcut-token':s.token},body:buffer});
+    assert.equal(imp.status,200);const m=await imp.json();
+    const cmd=async c=>request(s,'/api/command',c);
+    assert.equal((await cmd({type:'addClip',clip:{id:'a',mediaId:m.id,trackId:'audio-1',startMs:0,inMs:0,outMs:1000}})).status,200);
+    assert.equal((await cmd({type:'setClipSettings',clipId:'a',settings:{audioEcho:{delayMs:0,repeats:2,decay:50,wet:60}}})).status,400);
+    const echo={delayMs:100,repeats:2,decay:50,wet:60};
+    const saved=await cmd({type:'setClipSettings',clipId:'a',settings:{audioEcho:echo}});
+    assert.equal(saved.status,200,JSON.stringify(saved.value));assert.deepEqual(saved.value.clips[0].audioEcho,echo);
+    const start=await request(s,'/api/export',{format:'wav'});assert.equal(start.status,200);
+    let job;for(let i=0;i<600;i++){job=(await request(s,'/api/jobs/'+start.value.id)).value;if(job.status!=='running')break;await delay(100);}
+    assert.equal(job.status,'complete',job.error);
+    const out=path.join(dir,'echo.wav');await fs.writeFile(out,Buffer.from(await (await fetch(s.url+job.download)).arrayBuffer()));
+    const {stdout}=await exec(process.env.FFMPEG||'ffmpeg',['-v','error','-i',out,'-ac','1','-ar',String(rate),'-f','f32le','pipe:1'],{encoding:'buffer'});
+    const energy=(ms)=>{let sum=0;for(let i=ms*48;i<(ms+10)*48;i++)sum+=stdout.readFloatLE(i*4)**2;return Math.sqrt(sum);};
+    const a=energy(100),b=energy(200),c=energy(300);
+    assert.ok(a>0&&Math.abs(b/a-1)<.05&&Math.abs(c/a-.5)<.05,JSON.stringify([a,b,c]));
+    assert.ok(Math.abs(stdout.length/4-rate)<10);
+  } finally {await cleanup(s,dir);}
+});
+
 test('Monitores miden la composición en el tiempo solicitado y limpian temporales',{timeout:120000},async()=>{
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-scopes-'));let s;
   try {

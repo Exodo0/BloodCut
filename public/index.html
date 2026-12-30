@@ -227,6 +227,15 @@
         <label>Tono (semitonos)<input id="pitch-semitones" type="number" min="-12" max="12" step="1" value="0" title="Cambia el tono del audio conservando su duración" required></label>
         <label>Reducción de ruido (%)<input id="noise-reduction" type="number" min="0" max="100" step="1" value="0" title="Reduce ruido de fondo de la grabación" required></label>
         <button type="button" id="audio-mix-open">Ecualizador y mezcla</button>
+        <details class="effect-group" id="audio-echo-fields">
+          <summary>Eco de audio</summary>
+          <label>Preajuste<select id="echo-preset"><option value="off">Sin eco</option><option value="slap">Eco corto</option><option value="room">Reflexiones</option><option value="rhythmic">Eco rítmico</option><option value="custom">Personalizado</option></select></label>
+          <label>Intervalo (ms)<input id="echo-delay" type="number" min="40" max="800" step="1" value="250" required></label>
+          <label>Repeticiones<input id="echo-repeats" type="number" min="1" max="4" step="1" value="2" required></label>
+          <label>Decaimiento (%)<input id="echo-decay" type="number" min="0" max="85" step="1" value="45" required></label>
+          <label>Mezcla de eco (%)<input id="echo-wet" type="number" min="0" max="100" step="1" value="0" required></label>
+          <p class="muted">Las repeticiones terminan al final del clip. Guarda los ajustes para escucharlos.</p>
+        </details>
         <button type="button" id="audio-detach">Separar audio del video</button>
         <label class="check-label"><input id="clip-muted" type="checkbox"> Silenciar clip</label>
         <label>Color<select id="clip-look">

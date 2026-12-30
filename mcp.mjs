@@ -243,6 +243,8 @@ const tools=[
   ['text_duplicate','Duplicar un título o subtítulo',schema({kind:{type:'string',enum:['title','caption']},id:str,startMs:num,...rev},['kind','id'])],
   ['clip_settings','Ajustar velocidad, volumen, color y fundidos',schema({clipId:str,settings:{type:'object',properties:{
     speedPct:{type:'integer',minimum:25,maximum:400},volumePct:{type:'integer',minimum:0,maximum:200},pitchSemitones:{type:'integer',minimum:-12,maximum:12},noiseReduction:{type:'integer',minimum:0,maximum:100},
+    audioEcho:schema({delayMs:{type:'integer',minimum:40,maximum:800},repeats:{type:'integer',minimum:1,maximum:4},
+      decay:{type:'integer',minimum:0,maximum:85},wet:{type:'integer',minimum:0,maximum:100}},['delayMs','repeats','decay','wet']),
     muted:{type:'boolean'},look:{type:'string',enum:['normal','mono','vivid','bright','soft']},fadeInMs:num,fadeOutMs:num,audioTailMs:num,
     transitionType:{type:'string',enum:transitionTypes},transitionEasing:{type:'string',enum:transitionEasings},
     audioFadeInCurve:{type:'string',enum:['linear','equalPower']},audioFadeOutCurve:{type:'string',enum:['linear','equalPower']},

@@ -939,6 +939,12 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:240000,skip:
       await evaluate("document.getElementById('scope-kind').value='vectorscope';document.getElementById('scope-kind').dispatchEvent(new Event('change'));true");
       assert.equal(await evaluate("document.getElementById('scope-canvas').getContext('2d').getImageData(0,0,1,1).data[3]===255"),true);
       }
+      {
+      await evaluate("document.querySelector('[data-clip-id=montage-ui-audio]').click();true");
+      await waitFor(()=>evaluate("!document.getElementById('audio-echo-fields').hidden"));
+      await evaluate("document.getElementById('echo-preset').value='slap';document.getElementById('echo-preset').dispatchEvent(new Event('change'));document.getElementById('effects-form').requestSubmit();true");
+      await waitFor(()=>evaluate("(async()=>{const {token}=await (await fetch('/api/session')).json();const p=await (await fetch('/api/state',{headers:{'x-bloodcut-token':token}})).json();return p.clips.find(c=>c.id==='montage-ui-audio')?.audioEcho?.wet===30})()"));
+      }
     }
   }finally{
     ws?.close();browser?.kill();server.kill();

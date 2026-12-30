@@ -42,6 +42,7 @@ import {createProxyCache} from './proxy-cache.mjs';
 import {streamProjectBundle,receiveProjectBundle,importProjectBundle} from './project-bundle.mjs';
 import {renderBackground} from './background-removal.mjs';
 import {audioMixFilters} from './public/audio-mix.js';
+import {appendEchoFilters} from './public/audio-echo.js';
 import {trackAudio,validTrackAudio,hasTrackSolo,trackAudible,trackGain,trackPanFilters} from './public/track-audio.js';
 import {validateTrackOrder} from './public/track-order.js';
 import {validMediaBins,validMediaLibrary,validMediaInfo} from './public/media-library-data.js';
@@ -619,7 +620,7 @@ async function command(c) {
         const s=clipDefaults(source),medium=project.media.find(m=>m.id===source.mediaId);
         const audio={id,mediaId:source.mediaId,trackId:track.id,startMs:source.startMs,inMs:source.inMs,outMs:source.outMs,
           label:'Audio · '+medium.name,speedPct:s.speedPct,speedCurve:s.speedCurve,volumePct:s.volumePct,gainDb:s.gainDb,
-          audioMix:s.audioMix,audioMixKeys:s.audioMixKeys,fadeInMs:0,fadeOutMs:0,audioTailMs:0,
+          audioMix:s.audioMix,audioMixKeys:s.audioMixKeys,audioEcho:s.audioEcho,pitchSemitones:s.pitchSemitones,noiseReduction:s.noiseReduction,fadeInMs:0,fadeOutMs:0,audioTailMs:0,
           audioFadeInCurve:s.audioFadeInCurve,audioFadeOutCurve:s.audioFadeOutCurve,muted:false,
           volumeKeyframes:source.volumeKeyframes||[],duckKeyframes:source.duckKeyframes||[]};
         next={...next,tracks:[...next.tracks,track],clips:next.clips.map(x=>x.id===id?audio:x)};
@@ -1462,7 +1463,7 @@ async function command(c) {
       const s=clipDefaults(source);
       const audio={id,mediaId:source.mediaId,trackId:track.id,startMs:source.startMs,inMs:source.inMs,outMs:source.outMs,
         label:'Audio · '+medium.name,speedPct:s.speedPct,speedCurve:s.speedCurve,volumePct:s.volumePct,gainDb:s.gainDb,
-        audioMix:s.audioMix,audioMixKeys:s.audioMixKeys,fadeInMs:s.fadeInMs,fadeOutMs:s.fadeOutMs,audioTailMs:s.audioTailMs,
+        audioMix:s.audioMix,audioMixKeys:s.audioMixKeys,audioEcho:s.audioEcho,pitchSemitones:s.pitchSemitones,noiseReduction:s.noiseReduction,fadeInMs:s.fadeInMs,fadeOutMs:s.fadeOutMs,audioTailMs:s.audioTailMs,
         audioFadeInCurve:s.audioFadeInCurve,audioFadeOutCurve:s.audioFadeOutCurve,muted:!!sourceTrack.muted,
         volumeKeyframes:source.volumeKeyframes||[],duckKeyframes:source.duckKeyframes||[]};
       if(c.link===true) {
@@ -2310,6 +2311,7 @@ async function exportVideo(options={},source=project,internal={}) {
         await fsp.writeFile(path.join(dir,automationFile),audioMixCommands(settings.audioMix,settings.audioMixKeys,'eq'+n+'_'),'utf8');
       }
       af+=audioMixFilters(settings.audioMix,settings.audioMixKeys,automationFile,'eq'+n+'_');
+      af=appendEchoFilters(filters,af,settings.audioEcho,n,len);
       af+=trackPanFilters(track);
       const gain=Math.pow(10,settings.gainDb/20)*trackGain(track);
       if(clip.volumeKeyframes?.length||clip.duckKeyframes?.length) {

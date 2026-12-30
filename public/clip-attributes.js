@@ -10,7 +10,7 @@ export const attributeGroups={
   effects:{label:'Efectos y mezcla',kind:'video',fields:['blendMode','keyColor','keyCustomColor','keySimilarity','keyBlend','keySpill','layerEffects','layerEffectKeys','surface']},
   mask:{label:'Máscara',kind:'video',fields:['maskType','maskX','maskY','maskWidth','maskHeight','maskFeather','maskInverted','maskPoints','maskBezier','maskKeyframes','maskBoundsKeys','extraMasks']},
   canvas:{label:'Fondo del lienzo',kind:'video',fields:['canvasBackground']},
-  audio:{label:'Audio y mezcla',kind:'audio',fields:['volumePct','gainDb','muted','pitchSemitones','noiseReduction','audioMix','audioMixKeys','volumeKeyframes']},
+  audio:{label:'Audio y mezcla',kind:'audio',fields:['volumePct','gainDb','muted','pitchSemitones','noiseReduction','audioEcho','audioMix','audioMixKeys','volumeKeyframes']},
   fades:{label:'Fundidos y transición',kind:'any',fields:['fadeInMs','fadeOutMs','audioTailMs','transitionType','transitionEasing','audioFadeInCurve','audioFadeOutCurve']}
 };
 const timed=new Set(['keyframes','cropFrames','opacityKeyframes','layerEffectKeys','colorKeys','curveKeys','lutStrengthKeys','hslKeys','maskKeyframes','maskBoundsKeys','audioMixKeys','volumeKeyframes']);
@@ -33,7 +33,7 @@ export function validClipboard(c) {
   if(!c||!Number.isSafeInteger(c.durationMs)||c.durationMs<=0||!Array.isArray(c.kinds)||!c.kinds.length||
     c.kinds.some(k=>!['video','audio'].includes(k))||new Set(c.kinds).size!==c.kinds.length||!c.groups||typeof c.groups!=='object'||Array.isArray(c.groups))return false;
   const allowed=availableGroups(c.kinds);
-  const optional={audio:['pitchSemitones','noiseReduction'],motion:['loopMotion'],effects:['surface'],mask:['extraMasks'],
+  const optional={audio:['pitchSemitones','noiseReduction','audioEcho'],motion:['loopMotion'],effects:['surface'],mask:['extraMasks'],
     fades:['transitionEasing'],color:['colorKeys','curveKeys','lutStrengthKeys','hslKeys','colorMatch']};
   return Object.keys(c.groups).every(name=>allowed.includes(name)&&c.groups[name]&&typeof c.groups[name]==='object'&&!Array.isArray(c.groups[name])&&
     Object.keys(c.groups[name]).every(k=>attributeGroups[name].fields.includes(k))&&

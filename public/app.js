@@ -56,6 +56,7 @@ import {setupLayerEffectEditor} from './layer-effect-editor.js';
 import {gradeAt} from './color-automation.js';
 import {setupColorAutomationEditor} from './color-automation-editor.js';
 import {createAudioMixChain} from './audio-mix.js';
+import {echoPresets} from './audio-echo.js';
 import {trackAudio,hasTrackSolo,trackAudible,trackGain} from './track-audio.js';
 import {setupTrackMixer} from './track-mixer.js';
 import {setupTrackOrderEditor} from './track-order-editor.js';
@@ -844,6 +845,10 @@ function renderInspector() {
     $('speed-pct').value=s.speedPct;$('volume-pct').value=s.volumePct;$('clip-muted').checked=s.muted;
     $('gain-db').value=s.gainDb;$('pitch-semitones').value=s.pitchSemitones;
     $('noise-reduction').value=s.noiseReduction;
+    $('audio-echo-fields').hidden=!media(c.mediaId)?.hasAudio;
+    const echo=s.audioEcho;
+    for(const [id,key] of Object.entries({delay:'delayMs',repeats:'repeats',decay:'decay',wet:'wet'}))$('echo-'+id).value=echo[key];
+    $('echo-preset').value=Object.keys(echoPresets).find(k=>['delayMs','repeats','decay','wet'].every(f=>echoPresets[k][f]===echo[f]))||'custom';
     $('clip-look').value=s.look;$('fade-in').value=seconds(s.fadeInMs);$('fade-out').value=seconds(s.fadeOutMs);
     $('audio-tail').value=seconds(s.audioTailMs);
     $('key-color').value=s.keyColor;$('key-similarity').value=s.keySimilarity;$('key-blend').value=s.keyBlend;
@@ -1102,7 +1107,7 @@ function syncMedia() {
     }
     const entry=audio.get(c.id),{element:a,gain}=entry,elapsed=position-c.startMs;
     const mix=audioMixPreview?.id===c.id?audioMixPreview.settings:null;
-    entry.chain?.update(mix?.audioMix||c.audioMix,mix?.audioMixKeys??c.audioMixKeys,elapsed);
+    entry.chain?.update(mix?.audioMix||c.audioMix,mix?.audioMixKeys??c.audioMixKeys,elapsed,c.audioEcho);
     entry.chain?.updateTrack(trackAudio(audioTrack).pan);
     if(!audioUrl){a.pause();continue;}
     if(entry.url!==audioUrl){entry.url=audioUrl;a.src=audioUrl;}
@@ -1657,10 +1662,16 @@ function updateCanvasBackgroundControls() {
   $('canvas-bg-color-field').hidden=mode!=='color';$('canvas-bg-blur-field').hidden=mode!=='blur';
 }
 $('canvas-bg-mode').onchange=updateCanvasBackgroundControls;
+$('echo-preset').onchange=()=>{
+  const p=echoPresets[$('echo-preset').value];if(!p)return;
+  for(const [id,key] of Object.entries({delay:'delayMs',repeats:'repeats',decay:'decay',wet:'wet'}))$('echo-'+id).value=p[key];
+};
+for(const id of ['delay','repeats','decay','wet'])$('echo-'+id).oninput=()=>{$('echo-preset').value='custom';};
 $('effects-form').onsubmit = async e => {
   e.preventDefault();if(!selected)return;
   await command('setClipSettings',{clipId:selected,settings:{
     speedPct:+$('speed-pct').value,volumePct:+$('volume-pct').value,gainDb:+$('gain-db').value,pitchSemitones:+$('pitch-semitones').value,noiseReduction:+$('noise-reduction').value,muted:$('clip-muted').checked,blendMode:$('blend-mode').value,opacityPct:+$('opacity-pct').value,
+    audioEcho:{delayMs:+$('echo-delay').value,repeats:+$('echo-repeats').value,decay:+$('echo-decay').value,wet:+$('echo-wet').value},
     look:$('clip-look').value,fadeInMs:Math.round(+$('fade-in').value*1000),fadeOutMs:Math.round(+$('fade-out').value*1000),
     audioTailMs:Math.round(+$('audio-tail').value*1000),keyColor:$('key-color').value,
     keySimilarity:+$('key-similarity').value,keyBlend:+$('key-blend').value,keyCustomColor:$('key-custom-color').value,keySpill:+$('key-spill').value,fit:$('clip-fit').value,

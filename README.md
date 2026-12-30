@@ -4,9 +4,11 @@
   <img src="assets/blood-moon-hero.png" alt="Luna de sangre atravesada por un corte diagonal luminoso" width="900">
 </p>
 
-Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.98 incorpora monitores de color del fotograma compuesto.
+Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.99 incorpora eco de audio configurable por clip.
 
 ## Funciones
+
+- Aplicar eco corto, reflexiones o eco rítmico al audio. Ajusta intervalo, repeticiones, decaimiento y mezcla desde **Eco de audio** y pulsa **Aplicar efectos**. También está disponible en `clip_settings` mediante `audioEcho`. Las repeticiones se recortan al final del clip.
 
 - Medir el fotograma del cursor con histograma RGB y luma, forma de onda, desfile RGB o vectorscopio. Abre **Monitores de color** y pulsa **Medir fotograma del cursor**. La muestra se genera desde la composición de exportación a 480p y 30 fps. Actualízala después de editar o mover el cursor. Desde Codex, `video_scopes_analyze` acepta `frameMs`, `kind` e `includeBins`.
 

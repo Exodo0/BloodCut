@@ -1,4 +1,5 @@
 import {audioMixAt,panExpression} from './audio-automation.js';
+import {echoTaps} from './audio-echo.js';
 export const eqBands=[80,250,1000,4000,12000];
 export const eqPresets={
   flat:{label:'Plano',eq:[0,0,0,0,0]},
@@ -41,16 +42,25 @@ export function createAudioMixChain(context,element) {
     const node=context.createBiquadFilter();node.type='peaking';node.frequency.value=f;node.Q.value=1;return node;
   });
   const compressor=context.createDynamicsCompressor(),pan=context.createStereoPanner(),gain=context.createGain(),trackPan=context.createStereoPanner();
+  const dry=context.createGain(),echoes=[];
+  function ensureEchoes(count) {
+    while(echoes.length<count) {
+      const delay=context.createDelay(4),level=context.createGain();level.gain.value=0;
+      pan.connect(delay);delay.connect(level);level.connect(gain);echoes.push({delay,level});
+    }
+  }
   compressor.knee.value=0;
-  let last=source;for(const node of [...eq,compressor,pan,gain]){last.connect(node);last=node;}
+  let last=source;for(const node of [...eq,compressor,pan,dry,gain]){last.connect(node);last=node;}
   gain.connect(trackPan);trackPan.connect(context.destination);
   let signature='',trackSignature=null;
-  return {gain,update(m,keys=[],time=0) {
-    m=audioMixAt(m||defaultAudioMix(),keys,time);const sig=JSON.stringify(m);if(sig===signature)return;signature=sig;
+  return {gain,update(m,keys=[],time=0,echo=null) {
+    m=audioMixAt(m||defaultAudioMix(),keys,time);const sig=JSON.stringify([m,echo]);if(sig===signature)return;signature=sig;
     const t=context.currentTime,set=(param,value)=>param.setTargetAtTime(value,t,.01);
     eq.forEach((node,i)=>set(node.gain,m.eq[i]));
     const c=m.compressor;set(compressor.threshold,c.thresholdDb);set(compressor.ratio,c.ratio);
     set(compressor.attack,c.attackMs/1000);set(compressor.release,c.releaseMs/1000);set(pan.pan,m.pan/100);
+    const taps=echoTaps(echo);set(dry.gain,taps.dry);ensureEchoes(taps.taps.length);
+    echoes.forEach(({delay,level},i)=>{if(taps.taps[i])set(delay.delayTime,taps.taps[i].delayMs/1000);set(level.gain,taps.taps[i]?.gain||0);});
   },updateTrack(panValue){if(trackSignature!==panValue){trackSignature=panValue;trackPan.pan.setTargetAtTime(panValue/100,context.currentTime,.01);}},
-  disconnect(){for(const node of [source,...eq,compressor,pan,gain,trackPan])node.disconnect();}};
+  disconnect(){for(const node of [source,...eq,compressor,pan,dry,...echoes.flatMap(e=>[e.delay,e.level]),gain,trackPan])node.disconnect();}};
 }
