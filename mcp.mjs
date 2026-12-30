@@ -320,6 +320,8 @@ const tools=[
   ['clip_freeze','Insertar un fotograma congelado y desplazar la pista',schema({clipId:str,atMs:num,durationMs:num,...rev},['clipId','atMs','durationMs'])],
   ['clip_stabilize','Analizar y estabilizar un video localmente',schema({clipId:str,strength:{type:'string',enum:['low','medium','high']}},['clipId'])],
   ['color_match_analyze','Comparar fotogramas originales y devolver curvas de color para clip_settings con expectedRevision',schema({clipId:str,referenceMediaId:str,referenceMs:num,sourceMs:num},['clipId','referenceMediaId'])],
+  ['video_scopes_analyze','Medir el fotograma compuesto del proyecto. includeBins devuelve los histogramas y mapas de intensidad.',schema({
+    frameMs:num,kind:{type:'string',enum:['all','histogram','waveform','parade','vectorscope']},includeBins:{type:'boolean'}},['frameMs'])],
   ['clip_smooth_motion','Interpolar fotogramas de un clip con velocidad fija inferior al 100 %. Devuelve un trabajo consultable.',schema({clipId:str,fps:{type:'integer',enum:[30,60]}},['clipId','fps'])],
   ['smooth_motion_clear','Quitar la interpolación de un clip',schema({clipId:str,...rev},['clipId'])],
   ['background_remove','Quitar el fondo de una imagen o video localmente. Devuelve un trabajo consultable con job_status.',schema({clipId:str},['clipId'])],
@@ -501,6 +503,7 @@ async function call(name,a={}) {
   if(name==='export_queue_action')return api('/api/export-queue/action','POST',a);
   if(name==='clip_stabilize')return api('/api/stabilize','POST',a);
   if(name==='color_match_analyze')return api('/api/color-match/analyze','POST',a);
+  if(name==='video_scopes_analyze')return api('/api/video-scopes/analyze','POST',a);
   if(name==='clip_smooth_motion')return api('/api/smooth-motion','POST',a);
   if(name==='background_remove')return api('/api/remove-background','POST',a);
   if(name==='background_clear')return api('/api/command','POST',{type:'clearBackground',...a});

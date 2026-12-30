@@ -34,6 +34,7 @@ import {setupTypographyFields} from './typography-editor.js';
 import {sampleTransform,visualBounds,insideVisualBounds} from './visual-transform.js';
 import {setupVisualTransform} from './visual-transform-editor.js';
 import {setupCanvasGuides} from './canvas-guides-editor.js';
+import {setupVideoScopes} from './video-scopes-editor.js';
 import {wavFromAudio} from './voiceover.js';
 import {setupKeyframeGraph} from './keyframe-graph-editor.js';
 import {stickers} from './stickers.js';
@@ -1215,6 +1216,7 @@ function render() {
   multicamEditor.update();
   const canvas=resolveCanvas(project);
   canvasGuidesEditor.update();
+  videoScopes.update();
   $('canvas-select').value=project.canvas||'vertical';
   $('canvas-custom-open').hidden=project.canvas!=='custom';
   $('export-canvas-size').textContent='Dimensiones del lienzo · '+canvas.width+' × '+canvas.height;
@@ -1398,6 +1400,8 @@ function getVisualBounds(target) {
     crop:cropAt(c,elapsed),transform,rotation:transform.rotation,motion:transitionMotion(c,elapsed)});
 }
 const canvasGuidesEditor=setupCanvasGuides({getProject:()=>project,save:guides=>command('setCanvasGuides',{guides})});
+const videoScopes=setupVideoScopes({getPosition:()=>position,getDuration:total,getRevision:()=>project?.revision,
+  analyze:body=>{stop();return api('/api/video-scopes/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});}});
 visualEditor=setupVisualTransform({
   getGuides:()=>project?.canvasGuides,showSnap:lines=>canvasGuidesEditor.showSnap(lines),
   getTarget:()=>visualTitleId?visualTarget('title',visualTitleId):visualTarget('clip',selected),

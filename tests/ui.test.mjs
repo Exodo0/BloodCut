@@ -926,6 +926,19 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:240000,skip:
       await waitFor(async()=> (await state()).canvasGuides?.snap);
       await waitFor(()=>evaluate("!document.getElementById('guides-overlay').hidden && document.querySelectorAll('#guides-lines .guide-line').length===12"));
       }
+      {
+      await evaluate("document.getElementById('seek').value='0';document.getElementById('seek').dispatchEvent(new Event('input'));document.getElementById('scope-sample').click();true");
+      let measured=false;
+      for(let i=0;i<900;i++){
+        const message=await evaluate("document.getElementById('scope-status').textContent");
+        if(message.includes('Luma media')){measured=true;break;}
+        if(!await evaluate("document.getElementById('scope-sample').disabled"))throw Error(message);
+        await sleep(100);
+      }
+      assert.equal(measured,true,'El monitor debe mostrar la muestra');
+      await evaluate("document.getElementById('scope-kind').value='vectorscope';document.getElementById('scope-kind').dispatchEvent(new Event('change'));true");
+      assert.equal(await evaluate("document.getElementById('scope-canvas').getContext('2d').getImageData(0,0,1,1).data[3]===255"),true);
+      }
     }
   }finally{
     ws?.close();browser?.kill();server.kill();

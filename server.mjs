@@ -25,6 +25,7 @@ import {stickers} from './public/stickers.js';
 import {blendFilter} from './public/blending.js';
 import {colorCurveFilter} from './public/color-curves.js';
 import {colorMatchCurves,matchColorSamples} from './public/color-match.js';
+import {analyzeScopes,scopeKinds} from './public/video-scopes.js';
 import {sliceCurveKeys,validCurveKeys} from './public/curve-automation.js';
 import {hasHsl,hslCube,mergeHsl} from './public/hsl.js';
 import {hslAt,sliceHslKeys,validHslKeys,HSL_HALD_SIDE} from './public/hsl-automation.js';
@@ -166,6 +167,29 @@ async function analyzeColorMatch({clipId,referenceMediaId,referenceMs=0,sourceMs
   const [a,b]=await Promise.all([sample(source,sourceMs),sample(reference,referenceMs)]);
   if(project.revision!==snapshot.revision)throw Error('El proyecto cambió durante el análisis. Analiza de nuevo.');
   return {clipId,revision:snapshot.revision,sourceMs,colorMatch:{curves:matchColorSamples(a,b),strength:100}};
+}
+let scopeAnalysisRunning=false;
+async function analyzeVideoScopes({frameMs,kind='all',includeBins=false}={}) {
+  const snapshot=project;
+  if(!Number.isSafeInteger(frameMs)||frameMs<0||frameMs>=timelineExtent(snapshot)||
+    !['all',...scopeKinds].includes(kind)||typeof includeBins!=='boolean')throw Error('Fotograma o tipo de monitor inválido');
+  if(scopeAnalysisRunning)throw Error('Ya hay un análisis de imagen en curso');
+  scopeAnalysisRunning=true;let id,job;
+  try {
+    const render=await exportVideo({format:'png',resolution:480,fps:30,frameMs},snapshot);
+    id=render.id;job=jobs.get(id);
+    while(job.status==='running')await new Promise(resolve=>setTimeout(resolve,100));
+    if(job.status!=='complete')throw Error(job.error||'No se pudo componer el fotograma');
+    const {stdout}=await exec(process.env.FFMPEG||'ffmpeg',['-v','error','-threads','1','-i',job.output,
+      '-filter_threads','1','-vf','scale=192:108:flags=area,format=rgb24','-frames:v','1','-threads','1','-f','rawvideo','pipe:1'],
+      {encoding:'buffer',windowsHide:true,timeout:30000,maxBuffer:1024*1024});
+    const {bins,...summary}=analyzeScopes(stdout,192,108,kind==='all'?scopeKinds:[kind]);
+    return {...summary,frameMs:Math.floor(frameMs*30/1000)*1000/30,revision:snapshot.revision,...(includeBins?{bins}:{})};
+  } finally {
+    if(job?.output)await fsp.rm(job.output,{force:true}).catch(()=>{});
+    if(id)jobs.delete(id);
+    scopeAnalysisRunning=false;
+  }
 }
 const projectFile = path.join(data,'project.json');
 const recovery=createProjectRecovery(path.join(data,'recovery'));
@@ -2697,6 +2721,7 @@ const server=http.createServer(async(req,res)=>{
       const preview=await speech.preview(await body(req));return json(res,200,await importSpeech(preview.id));
     }
     if(p==='/api/color-match/analyze'&&req.method==='POST')return json(res,200,await analyzeColorMatch(await body(req)));
+    if(p==='/api/video-scopes/analyze'&&req.method==='POST')return json(res,200,await analyzeVideoScopes(await body(req)));
     if((p==='/api/pitch-preview'||p==='/api/audio-preview')&&req.method==='POST') {
       const b=await body(req),m=project.media.find(x=>x.id===b.mediaId);
       return json(res,200,{url:await preparePitch(m,b.semitones??0,b.noiseReduction??0)});

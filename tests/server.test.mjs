@@ -21,6 +21,34 @@ import {defaultClipSurface} from '../public/clip-surface.js';
 import {loopTypes,defaultLoopMotion} from '../public/loop-motion.js';
 import {validPitch,pitchFilters} from '../public/audio-pitch.js';
 
+test('Monitores miden la composición en el tiempo solicitado y limpian temporales',{timeout:120000},async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-scopes-'));let s;
+  try {
+    const file=path.join(dir,'red.mp4'),ff=process.env.FFMPEG||'ffmpeg';
+    await exec(ff,['-v','error','-f','lavfi','-i','color=red:s=160x90:r=30:d=1','-c:v','libx264',file]);
+    s=await startServer(dir);
+    const r=await fetch(s.url+'/api/import?name=red.mp4',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(file)});
+    assert.equal(r.status,200);const m=await r.json();
+    assert.equal((await request(s,'/api/command',{type:'setCanvas',canvas:'landscape'})).status,200);
+    const command=await request(s,'/api/command',{type:'addClip',clip:{id:'red',mediaId:m.id,trackId:'video-1',startMs:0,inMs:0,outMs:500}});
+    assert.equal(command.status,200,JSON.stringify(command.value));
+    const measure=await request(s,'/api/video-scopes/analyze',{frameMs:100,includeBins:true});
+    assert.equal(measure.status,200,JSON.stringify(measure.value));
+    const {bins,samples,revision}=measure.value;
+    assert.equal(revision,command.value.revision);assert.equal(samples,192*108);
+    assert.ok(bins.histogram.r.slice(-6).reduce((a,b)=>a+b,0)>samples*.9);
+    assert.ok(bins.histogram.b.slice(0,6).reduce((a,b)=>a+b,0)>samples*.9);
+    assert.equal((await request(s,'/api/video-scopes/analyze',{frameMs:500})).status,400);
+    assert.equal((await request(s,'/api/video-scopes/analyze',{frameMs:0,kind:'unknown'})).status,400);
+    await request(s,'/api/command',{type:'setClipSettings',clipId:'red',settings:{saturation:0}});
+    const summary=await request(s,'/api/video-scopes/analyze',{frameMs:0,kind:'vectorscope'});
+    assert.equal(summary.status,200,JSON.stringify(summary.value));assert.equal(summary.value.bins,undefined);
+    assert.equal((await request(s,'/api/state')).value.revision,summary.value.revision);
+    assert.ok(summary.value.revision>revision);
+    assert.deepEqual((await fs.readdir(path.join(dir,'exports'))).filter(x=>x.endsWith('.png')),[]);
+  } finally {await cleanup(s,dir);}
+});
+
 test('Montaje al ritmo analiza, crea una pista reversible y protege la revisión',{timeout:120000},async()=>{
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-montage-'));let s;
   try {

@@ -127,6 +127,16 @@
         <input id="seek" type="range" min="0" max="1" value="0" aria-label="Posición de reproducción" style="flex:1">
         <span id="time">00:00.000</span>
       </div>
+      <details class="proxy-controls" id="video-scopes">
+        <summary>Monitores de color</summary>
+        <div class="scope-controls">
+          <label>Monitor<select id="scope-kind"><option value="histogram">Histograma RGB y luma</option><option value="waveform">Forma de onda</option><option value="parade">Desfile RGB</option><option value="vectorscope">Vectorscopio</option></select></label>
+          <button id="scope-sample" type="button" disabled>Medir fotograma del cursor</button>
+          <canvas id="scope-canvas" width="384" height="250" aria-label="Gráfico del monitor de color"></canvas>
+          <small id="scope-legend" class="muted">Rojo · verde · azul · luma</small>
+          <output id="scope-status" class="muted" aria-live="polite">Mide un fotograma para ver sus niveles.</output>
+        </div>
+      </details>
     </section>
     <aside class="inspector-panel">
       <h2 class="panel-title">Inspector</h2>

@@ -4,9 +4,11 @@
   <img src="assets/blood-moon-hero.png" alt="Luna de sangre atravesada por un corte diagonal luminoso" width="900">
 </p>
 
-Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.97 incorpora guías de composición y ajuste visual.
+Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.98 incorpora monitores de color del fotograma compuesto.
 
 ## Funciones
+
+- Medir el fotograma del cursor con histograma RGB y luma, forma de onda, desfile RGB o vectorscopio. Abre **Monitores de color** y pulsa **Medir fotograma del cursor**. La muestra se genera desde la composición de exportación a 480p y 30 fps. Actualízala después de editar o mover el cursor. Desde Codex, `video_scopes_analyze` acepta `frameMs`, `kind` e `includeBins`.
 
 - Mostrar guías de tercios, centro o cuadrícula y áreas seguras de acción y texto. Activar el ajuste de bordes y centros al arrastrar capas en el visor. Las guías se guardan en el proyecto y no aparecen en la exportación. Codex puede configurarlas con `canvas_guides_set`.
 

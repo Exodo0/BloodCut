@@ -83,6 +83,7 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     assert.ok(list.result.tools.some(t=>t.name==='color_match_analyze'));
     assert.ok(list.result.tools.some(t=>t.name==='censor_track_analyze'));
     assert.ok(list.result.tools.some(t=>t.name==='canvas_guides_set'));
+    assert.ok(list.result.tools.some(t=>t.name==='video_scopes_analyze'));
     assert.ok(list.result.tools.find(t=>t.name==='clip_settings').inputSchema.properties.settings.properties.colorMatch);
     assert.ok(list.result.tools.find(t=>t.name==='clip_settings').inputSchema.properties.settings.properties.canvasBackground);
     assert.ok(list.result.tools.find(t=>t.name==='clip_settings').inputSchema.properties.settings.properties.opacityKeyframes);
