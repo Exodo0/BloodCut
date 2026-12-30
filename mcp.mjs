@@ -252,6 +252,7 @@ const tools=[
     },['enter','exit'])]},
     opacityKeyframes:{type:'array',maxItems:100,items:opacityFrame},
     colorCurves:{anyOf:[{type:'null'},schema({master:colorCurvePoints,r:colorCurvePoints,g:colorCurvePoints,b:colorCurvePoints},['master','r','g','b'])]},
+    colorMatch:{anyOf:[{type:'null'},schema({curves:colorCurveSet,strength:{type:'integer',minimum:0,maximum:100}},['curves','strength'])]},
     curveKeys:curveKey,
     lutStrengthKeys:{type:'array',maxItems:32,items:schema({timeMs:num,strength:{type:'integer',minimum:0,maximum:100},
       easing:{type:'string',enum:['linear','easeIn','easeOut','easeInOut']},easeFrom:{type:'number',minimum:0,maximum:1},
@@ -312,6 +313,7 @@ const tools=[
   ['clips_paste','Pegar la selección copiada en el tiempo indicado, con pistas de origen o desplazadas desde el ancla',schema({clipboardId:str,startMs:num,trackId:str,...rev},['clipboardId','startMs'])],
   ['clip_freeze','Insertar un fotograma congelado y desplazar la pista',schema({clipId:str,atMs:num,durationMs:num,...rev},['clipId','atMs','durationMs'])],
   ['clip_stabilize','Analizar y estabilizar un video localmente',schema({clipId:str,strength:{type:'string',enum:['low','medium','high']}},['clipId'])],
+  ['color_match_analyze','Comparar fotogramas originales y devolver curvas de color para clip_settings con expectedRevision',schema({clipId:str,referenceMediaId:str,referenceMs:num,sourceMs:num},['clipId','referenceMediaId'])],
   ['clip_smooth_motion','Interpolar fotogramas de un clip con velocidad fija inferior al 100 %. Devuelve un trabajo consultable.',schema({clipId:str,fps:{type:'integer',enum:[30,60]}},['clipId','fps'])],
   ['smooth_motion_clear','Quitar la interpolación de un clip',schema({clipId:str,...rev},['clipId'])],
   ['background_remove','Quitar el fondo de una imagen o video localmente. Devuelve un trabajo consultable con job_status.',schema({clipId:str},['clipId'])],
@@ -488,6 +490,7 @@ async function call(name,a={}) {
   if(name==='export_queue_add')return api('/api/export-queue','POST',a);
   if(name==='export_queue_action')return api('/api/export-queue/action','POST',a);
   if(name==='clip_stabilize')return api('/api/stabilize','POST',a);
+  if(name==='color_match_analyze')return api('/api/color-match/analyze','POST',a);
   if(name==='clip_smooth_motion')return api('/api/smooth-motion','POST',a);
   if(name==='background_remove')return api('/api/remove-background','POST',a);
   if(name==='background_clear')return api('/api/command','POST',{type:'clearBackground',...a});

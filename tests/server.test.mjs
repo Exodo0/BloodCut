@@ -150,6 +150,43 @@ test('Narración local se previsualiza, importa y exporta como audio',
   }finally{await cleanup(s,dir);}
 });
 
+test('Igualar color analiza fotogramas y exporta una corrección reversible',{timeout:90000},async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-match-'));let s;
+  try {
+    const ff=process.env.FFMPEG||'ffmpeg',files=[];
+    for(const [name,color] of [['source','0x604040'],['reference','0x406080']]) {
+      const file=path.join(dir,name+'.mp4');files.push(file);
+      await exec(ff,['-v','error','-f','lavfi','-i','color=c='+color+':s=160x90:r=25:d=1.2','-c:v','libx264','-pix_fmt','yuv420p',file]);
+    }
+    s=await startServer(dir);const media=[];
+    for(const file of files) {
+      const r=await fetch(s.url+'/api/import?name='+path.basename(file),{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(file)});
+      assert.equal(r.status,200);media.push(await r.json());
+    }
+    const cmd=async c=>{const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
+    await cmd({type:'setCanvas',canvas:'custom',canvasSize:{width:320,height:180}});
+    await cmd({type:'addClip',clip:{id:'c',mediaId:media[0].id,trackId:'video-1',startMs:0,inMs:0,outMs:1000}});
+    const analyze=await request(s,'/api/color-match/analyze',{clipId:'c',referenceMediaId:media[1].id,sourceMs:200,referenceMs:300});
+    assert.equal(analyze.status,200,JSON.stringify(analyze.value));
+    assert.equal((await request(s,'/api/color-match/analyze',{clipId:'c',referenceMediaId:'missing'})).status,400);
+    const pixel=async()=>{
+      const r=await request(s,'/api/export',{format:'png',resolution:'canvas',frameMs:200,fps:25});
+      assert.equal(r.status,200,JSON.stringify(r.value));let job;
+      for(let i=0;i<400;i++){job=(await request(s,'/api/jobs/'+r.value.id)).value;if(job.status!=='running')break;await delay(100);}
+      assert.equal(job.status,'complete',job.error);
+      const file=path.join(dir,'frame.png');await fs.writeFile(file,Buffer.from(await (await fetch(s.url+job.download)).arrayBuffer()));
+      const rgb=(await exec(ff,['-v','error','-i',file,'-vf','scale=1:1,format=rgb24','-frames:v','1','-f','rawvideo','pipe:1'],{encoding:'buffer'})).stdout;
+      return [...rgb];
+    };
+    const before=await pixel();
+    await cmd({type:'setClipSettings',clipId:'c',expectedRevision:analyze.value.revision,settings:{colorMatch:analyze.value.colorMatch}});
+    const after=await pixel();
+    assert.ok(after[2]>before[2]+35&&after[0]<before[0]-15,JSON.stringify({before,after}));
+    await cmd({type:'setClipSettings',clipId:'c',settings:{colorMatch:null}});
+    const restored=await pixel();assert.ok(restored.every((v,i)=>Math.abs(v-before[i])<5));
+  }finally{await cleanup(s,dir);}
+});
+
 test('Reducción de ruido local en vista previa, exportación y curvas de velocidad',{timeout:90000},async()=>{
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-denoise-'));let s;
   try {

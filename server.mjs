@@ -24,6 +24,7 @@ import {validVolumeKeys,sliceVolumeKeys} from './public/volume-automation.js';
 import {stickers} from './public/stickers.js';
 import {blendFilter} from './public/blending.js';
 import {colorCurveFilter} from './public/color-curves.js';
+import {colorMatchCurves,matchColorSamples} from './public/color-match.js';
 import {sliceCurveKeys,validCurveKeys} from './public/curve-automation.js';
 import {hasHsl,hslCube,mergeHsl} from './public/hsl.js';
 import {hslAt,sliceHslKeys,validHslKeys,HSL_HALD_SIDE} from './public/hsl-automation.js';
@@ -143,6 +144,26 @@ async function preparePitch(m,semitones,noiseReduction=0) {
   }
   await pitchJobs.get(key);
   return '/api/pitch-media/'+key;
+}
+async function analyzeColorMatch({clipId,referenceMediaId,referenceMs=0,sourceMs}) {
+  const snapshot=project,clip=snapshot.clips.find(c=>c.id===clipId);
+  const source=snapshot.media.find(m=>m.id===clip?.mediaId),reference=snapshot.media.find(m=>m.id===referenceMediaId);
+  const track=snapshot.tracks.find(t=>t.id===clip?.trackId);
+  sourceMs??=clip?.inMs;
+  if(!clip||track?.kind!=='video'||track.locked||!source?.hasVideo||!reference?.hasVideo||source.hasAlpha||reference.hasAlpha||
+    source.offline||reference.offline||![sourceMs,referenceMs].every(Number.isSafeInteger)||
+    sourceMs<clip.inMs||sourceMs>=clip.outMs||referenceMs<0||referenceMs>=reference.durationMs)
+    throw Error('Selecciona un clip y una referencia de video o imagen sin transparencia, con tiempos válidos');
+  const sample=async(m,ms)=>{
+    const {stdout}=await exec(process.env.FFMPEG||'ffmpeg',['-v','error',...(m.hasImage?[]:['-ss',String(ms/1000)]),
+      '-threads','1','-i',m.path,'-filter_threads','1','-vf','scale=96:54:flags=area,format=rgb24',
+      '-frames:v','1','-threads','1','-f','rawvideo','pipe:1'],{encoding:'buffer',windowsHide:true,timeout:30000,maxBuffer:1024*1024});
+    if(stdout.length!==96*54*3)throw Error('No se pudo leer el fotograma elegido');
+    return stdout;
+  };
+  const [a,b]=await Promise.all([sample(source,sourceMs),sample(reference,referenceMs)]);
+  if(project.revision!==snapshot.revision)throw Error('El proyecto cambió durante el análisis. Analiza de nuevo.');
+  return {clipId,revision:snapshot.revision,sourceMs,colorMatch:{curves:matchColorSamples(a,b),strength:100}};
 }
 const projectFile = path.join(data,'project.json');
 const recovery=createProjectRecovery(path.join(data,'recovery'));
@@ -2150,6 +2171,7 @@ async function exportVideo(options={},source=project,internal={}) {
       }
       const look=settings.colorKeys.length?[colorFilters({look:settings.look}).ffmpeg,animatedGradeFilter(settings)].filter(Boolean).join(','):colorFilters(settings).ffmpeg;
       if(look)vf+=','+look;
+      const matched=colorCurveFilter(colorMatchCurves(settings.colorMatch));if(matched)vf+=','+matched;
       if(settings.curveKeys.length>1) {
         const ci=hslStreams.length;hslStreams.push({settings,kind:'curves',frames:Math.max(1,Math.ceil(len*fps/1000))});
         filters.push(vf+',format=gbrap[curvepre'+n+']');
@@ -2653,6 +2675,7 @@ const server=http.createServer(async(req,res)=>{
     if(p==='/api/speech/generate'&&req.method==='POST') {
       const preview=await speech.preview(await body(req));return json(res,200,await importSpeech(preview.id));
     }
+    if(p==='/api/color-match/analyze'&&req.method==='POST')return json(res,200,await analyzeColorMatch(await body(req)));
     if((p==='/api/pitch-preview'||p==='/api/audio-preview')&&req.method==='POST') {
       const b=await body(req),m=project.media.find(x=>x.id===b.mediaId);
       return json(res,200,{url:await preparePitch(m,b.semitones??0,b.noiseReduction??0)});

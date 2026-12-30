@@ -890,6 +890,19 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:240000,skip:
       await evaluate("document.getElementById('smooth-clear').click();true");
       await waitFor(()=>evaluate("document.getElementById('smooth-clear').hidden"));
       }
+      {
+      await evaluate("document.getElementById('match-open').click();true");
+      await waitFor(()=>evaluate("document.getElementById('match-dialog').open"));
+      await evaluate("(()=>{const s=document.getElementById('match-reference');s.value=[...s.options].find(o=>o.textContent==='fx-pattern.png').value;s.dispatchEvent(new Event('change'));document.getElementById('match-analyze').click();return true})()");
+      await waitFor(()=>evaluate("!document.getElementById('match-apply').disabled"))
+        .catch(async e=>{throw Error(e.message+' · '+await evaluate("document.getElementById('match-status').textContent"));});
+      await evaluate("document.getElementById('match-strength').value='65';document.getElementById('match-strength').dispatchEvent(new Event('input'));true");
+      assert.equal(await evaluate("document.getElementById('match-strength-value').textContent==='65 %'"),true);
+      await evaluate("document.getElementById('match-apply').click();true");
+      await waitFor(()=>evaluate("!document.getElementById('match-dialog').open"));
+      const strength=await evaluate("(async()=>{const {token}=await (await fetch('/api/session')).json();const p=await (await fetch('/api/state',{headers:{'x-bloodcut-token':token}})).json();return p.clips.find(c=>c.id==='smooth-ui').colorMatch.strength})()");
+      assert.equal(strength,65);
+      }
     }
   }finally{
     ws?.close();browser?.kill();server.kill();

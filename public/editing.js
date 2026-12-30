@@ -1,4 +1,5 @@
 import {validNoiseReduction} from './audio-denoise.js';
+import {validColorMatch} from './color-match.js';
 import {sourceToTime,validCurve} from './retiming.js';
 import {volumeAt} from './volume-automation.js';
 export {volumeAt} from './volume-automation.js';
@@ -55,11 +56,12 @@ export const clipDefaults = c => ({
   colorKeys:c.colorKeys??[],
   curveKeys:c.curveKeys??[],
   hslKeys:c.hslKeys??[],
-  flipX:c.flipX ?? false,flipY:c.flipY ?? false,rotation:c.rotation ?? 0,gainDb:c.gainDb ?? 0,cropX:c.cropX ?? 50,cropY:c.cropY ?? 50,blendMode:c.blendMode??'normal',colorCurves:c.colorCurves??null,hsl:c.hsl??null,
+  flipX:c.flipX ?? false,flipY:c.flipY ?? false,rotation:c.rotation ?? 0,gainDb:c.gainDb ?? 0,cropX:c.cropX ?? 50,cropY:c.cropY ?? 50,blendMode:c.blendMode??'normal',colorCurves:c.colorCurves??null,colorMatch:c.colorMatch??null,hsl:c.hsl??null,
   layerEffects:c.layerEffects??defaultLayerEffects(),layerEffectKeys:c.layerEffectKeys??[],audioMix:c.audioMix??defaultAudioMix(),audioMixKeys:c.audioMixKeys??[],
   surface:c.surface??defaultClipSurface(),loopMotion:c.loopMotion??null
 });
 export function validSettings(s, len) {
+  if(!validColorMatch(s.colorMatch))return false;
   if(!validClipSurface(s.surface)||!validLoopMotion(s.loopMotion))return false;
   if(!validGradeKeys(s.colorKeys,len)||!validHslKeys(s.hslKeys,len)||!validCurveKeys(s.curveKeys,len))return false;
   if(!validExtraMasks(s.extraMasks,len)||s.extraMasks?.length&&s.maskType==='none')return false;

@@ -244,6 +244,7 @@
           <label>Contraste (%)<input id="color-contrast" type="number" min="0" max="200" value="100" required></label>
           <label>Saturación (%)<input id="color-saturation" type="number" min="0" max="200" value="100" required></label>
           <button type="button" id="color-curves-open">Editar curvas de color</button>
+          <button type="button" id="match-open">Igualar color con referencia</button>
           <button type="button" id="color-lut-open">Biblioteca de looks</button>
           <button type="button" id="hsl-open">Color selectivo HSL</button>
         </details>
@@ -792,6 +793,28 @@
   </div>
   <p id="polygon-status" role="status" class="muted"></p>
   <div class="dialog-actions"><button type="button" id="polygon-close">Cancelar</button><button type="button" id="polygon-save" class="primary">Guardar máscara</button></div>
+</dialog>
+<dialog id="match-dialog" aria-labelledby="match-heading">
+  <h2 id="match-heading" class="panel-title">Igualar color</h2>
+  <p class="muted">Compara fotogramas originales y ajusta los canales RGB del clip seleccionado.</p>
+  <div class="match-fields">
+    <label>Referencia<select id="match-reference"></select></label>
+    <label>Tiempo de referencia (s)<input id="match-reference-time" type="number" min="0" step=".001" value="0"></label>
+    <label>Tiempo del origen (s)<input id="match-source-time" type="number" min="0" step=".001" value="0"></label>
+  </div>
+  <div class="match-images">
+    <figure><img id="match-before" alt="Origen sin corregir"><figcaption>Origen</figcaption></figure>
+    <figure><img id="match-reference-image" alt="Fotograma de referencia"><figcaption>Referencia</figcaption></figure>
+    <figure><img id="match-after" alt="Origen con corrección"><figcaption>Corregido</figcaption></figure>
+  </div>
+  <button id="match-analyze" type="button">Analizar fotogramas</button>
+  <label>Intensidad <output id="match-strength-value">100 %</output><input id="match-strength" type="range" min="0" max="100" step="1" value="100"></label>
+  <p id="match-status" class="muted" role="status"></p>
+  <div class="dialog-actions">
+    <button id="match-clear" type="button" hidden>Quitar corrección</button>
+    <button id="match-cancel" type="button">Cancelar</button>
+    <button id="match-apply" class="primary" type="button" disabled>Aplicar</button>
+  </div>
 </dialog>
 <dialog id="color-curves-dialog" aria-labelledby="color-curves-heading">
   <h2 id="color-curves-heading" class="panel-title">Curvas de color</h2>

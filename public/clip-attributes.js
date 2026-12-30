@@ -4,7 +4,7 @@ import {retimeExtraMasks} from './multi-mask.js';
 
 export const attributeGroups={
   transform:{label:'Transformación y recorte',kind:'video',fields:['fit','sourceCrop','cropX','cropY','cropFrames','flipX','flipY','rotation','keyframes']},
-  color:{label:'Color',kind:'video',fields:['look','brightness','contrast','saturation','colorCurves','curveKeys','hsl','lutId','lutStrength','lutStrengthKeys','colorKeys','hslKeys']},
+  color:{label:'Color',kind:'video',fields:['look','brightness','contrast','saturation','colorCurves','colorMatch','curveKeys','hsl','lutId','lutStrength','lutStrengthKeys','colorKeys','hslKeys']},
   opacity:{label:'Opacidad',kind:'video',fields:['opacityPct','opacityKeyframes']},
   motion:{label:'Animación',kind:'video',fields:['clipMotion','loopMotion']},
   effects:{label:'Efectos y mezcla',kind:'video',fields:['blendMode','keyColor','keyCustomColor','keySimilarity','keyBlend','keySpill','layerEffects','layerEffectKeys','surface']},
@@ -34,7 +34,7 @@ export function validClipboard(c) {
     c.kinds.some(k=>!['video','audio'].includes(k))||new Set(c.kinds).size!==c.kinds.length||!c.groups||typeof c.groups!=='object'||Array.isArray(c.groups))return false;
   const allowed=availableGroups(c.kinds);
   const optional={audio:['pitchSemitones','noiseReduction'],motion:['loopMotion'],effects:['surface'],mask:['extraMasks'],
-    fades:['transitionEasing'],color:['colorKeys','curveKeys','lutStrengthKeys','hslKeys']};
+    fades:['transitionEasing'],color:['colorKeys','curveKeys','lutStrengthKeys','hslKeys','colorMatch']};
   return Object.keys(c.groups).every(name=>allowed.includes(name)&&c.groups[name]&&typeof c.groups[name]==='object'&&!Array.isArray(c.groups[name])&&
     Object.keys(c.groups[name]).every(k=>attributeGroups[name].fields.includes(k))&&
     attributeGroups[name].fields.every(k=>Object.hasOwn(c.groups[name],k)||optional[name]?.includes(k)));

@@ -4,9 +4,11 @@
   <img src="assets/blood-moon-hero.png" alt="Luna de sangre atravesada por un corte diagonal luminoso" width="900">
 </p>
 
-Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.94 incorpora reducción de ruido local para audio.
+Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.95 incorpora coincidencia de color mediante fotogramas de referencia.
 
 ## Funciones
+
+- Igualar el color de un clip con un fotograma de referencia y ajustar la intensidad.
 
 - Reducir ruido de fondo de audio localmente con intensidad ajustable.
 
@@ -232,6 +234,8 @@ En **Ecualizador y mezcla**, añade claves para automatizar el panorama y las ci
 En el inspector, ajusta **Tono (semitonos)** entre −12 y 12 y pulsa **Aplicar efectos**. El valor 0 conserva el tono original. La primera vista previa de cada tono prepara audio local en la caché y puede tardar según la duración del medio. El cambio conserva la duración y se combina con la velocidad del clip. Codex puede usar `pitchSemitones` mediante `clip_settings`.
 
 En el inspector, ajusta **Reducción de ruido (%)** y pulsa **Aplicar efectos**. El valor 0 desactiva el filtro. La vista previa prepara una copia de audio en caché y la exportación aplica el filtro al clip. Funciona con tono y curvas de velocidad. Una reducción alta puede afectar la voz. Codex puede enviar `noiseReduction` entre 0 y 100 mediante `clip_settings`.
+
+En **Corrección de color**, pulsa **Igualar color con referencia**. Elige una imagen o video de la biblioteca y los tiempos de los fotogramas originales. Analiza, revisa la comparación y ajusta la intensidad antes de aplicar. La corrección se conserva separada de las curvas de color existentes y puede quitarse desde el mismo diálogo. El análisis usa distribuciones RGB y puede perder precisión con colores recortados o escenas muy distintas. Codex puede llamar a `color_match_analyze` y enviar `colorMatch` y la revisión devuelta a `clip_settings` como `expectedRevision`.
 
 En **Efectos de capa animables**, ajusta las intensidades y añade un fotograma en el tiempo deseado. Al mover el tiempo y cambiar la intensidad se crea otra clave. Codex puede editar `layerEffects` y `layerEffectKeys` con `clip_settings`. El visor aproxima la textura del grano de la exportación.
 

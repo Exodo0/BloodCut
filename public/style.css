@@ -366,6 +366,12 @@ button.polygon-handle[aria-pressed="true"] { background: #7656dc; outline: 2px s
 .polygon-controls input { width: 90px; }
 .mask-bounds { display: flex; flex-direction: column; gap: 10px; }
 #color-curves-dialog { width: min(470px, calc(100% - 32px)); max-height: 92vh; overflow: auto; }
+#match-dialog { width: min(680px, calc(100% - 32px)); max-height: 92vh; overflow: auto; }
+.match-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; }
+.match-images { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 16px 0; }
+.match-images figure { margin: 0; padding: 8px; border: 1px solid var(--line, #454b55); border-radius: 8px; }
+.match-images img { width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: #16191e; display: block; }
+.match-images figcaption { margin-top: 6px; font-size: .85rem; }
 #color-curve-graph { display: block; width: min(100%, 340px); margin: 12px auto; background: #18191f; touch-action: none; }
 #color-curve-graph .curve-grid { stroke: #44454f; stroke-width: .7; }
 #color-curve-graph .curve-line { fill: none; stroke: var(--accent); stroke-width: 2; }
