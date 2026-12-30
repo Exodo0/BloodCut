@@ -2,10 +2,11 @@
 
 BloodCut busca cubrir la edición cotidiana de video corto con una interfaz y gráficos propios. La versión 0.60 no ofrece paridad completa con CapCut. La revisión toma como referencia las funciones descritas en las guías oficiales de [CapCut para PC](https://www.capcut.com/resource/how-to-use-capcut-on-pc) y del [editor de escritorio](https://www.capcut.com/tools/desktop-video-editor). Las funciones de CapCut pueden variar por plataforma y región.
 
-## Disponible en 0.76
+## Disponible en 0.77
 
 | Área | Alcance |
 | --- | --- |
+| Curvas de volumen | Interpolación por tramo con entrada y salida suaves y tiradores Bézier editables. Vista previa, exportación, recorte y control MCP conservan la automatización. La exportación aplica el volumen por fotogramas de audio. |
 | Rampas de velocidad | Interpolación lineal o suave por tramo, suavizado global, conservación al dividir y recortar, exportación de video y audio y control MCP. La curva suave se aproxima mediante segmentos lineales. |
 | Curvas de movimiento | Gráfica de escala, posición X/Y, giro y opacidad con tiradores cúbicos libres en tiempo y valor, campos numéricos y preajustes. Aceleración independiente por canal de transformación y tiempos de clave compartidos. Vista previa, exportación, división, recorte y edición MCP. Las curvas mantienen tiempo y valor monotónicos. La exportación aproxima las curvas temporales libres mediante segmentos cúbicos. |
 | Efectos de video | Capas de pixelado, separación RGB, VHS, destello, pulso de tono y desenfoque pulsante. Intensidad con hasta 32 claves interpoladas, frecuencia para pulsos, vista previa y exportación local. La extracción de rangos conserva las curvas y la fase. MCP permite crear y editar las capas. Los filtros del visor y de exportación pueden diferir ligeramente. |

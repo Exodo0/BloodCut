@@ -1,5 +1,7 @@
 import {duration,volumeAt} from './editing.js';
 import {timeToSource} from './retiming.js';
+import {sliceInterpolation,interpolationFactor} from './interpolation.js';
+import {validVolumeKeys} from './volume-automation.js';
 
 export const envelopeGraph={left:48,top:14,width:526,height:168};
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -12,18 +14,24 @@ export function envelopeCoordinate(x,y,len) {
   return {timeMs:Math.round(clamp((x-g.left)/g.width,0,1)*len),volumePct:Math.round(clamp(1-(y-g.top)/g.height,0,1)*200)};
 }
 export function validEnvelope(keys,len) {
-  return Array.isArray(keys)&&keys.length<=100&&keys.every((k,i)=>k&&Number.isSafeInteger(k.timeMs)&&
-    k.timeMs>=0&&k.timeMs<=len&&(!i||k.timeMs>keys[i-1].timeMs)&&Number.isInteger(k.volumePct)&&k.volumePct>=0&&k.volumePct<=200);
+  return validVolumeKeys(keys,len)&&keys.every((k,i)=>!i||k.timeMs>keys[i-1].timeMs);
 }
 export function insertEnvelopePoint(keys,timeMs,volumePct,len) {
   if(keys.length>=100||!Number.isSafeInteger(timeMs)||timeMs<0||timeMs>len||keys.some(k=>k.timeMs===timeMs))return null;
-  const next=[...keys,{timeMs,volumePct:Math.round(clamp(volumePct,0,200))}].sort((a,b)=>a.timeMs-b.timeMs);
+  const next=structuredClone(keys),a=next.filter(k=>k.timeMs<timeMs).at(-1),b=next.find(k=>k.timeMs>timeMs);
+  let curve={};
+  if(a&&b){const p=(timeMs-a.timeMs)/(b.timeMs-a.timeMs);curve=sliceInterpolation(a,p,1);Object.assign(a,sliceInterpolation(a,0,p));}
+  next.push({timeMs,volumePct:Math.round(clamp(volumePct,0,200)),...curve});next.sort((a,b)=>a.timeMs-b.timeMs);
   return validEnvelope(next,len)?{keys:next,index:next.findIndex(k=>k.timeMs===timeMs)}:null;
 }
 export function moveEnvelopePoint(keys,index,timeMs,volumePct,len) {
   if(!keys[index])return keys;
   const lo=index?keys[index-1].timeMs+1:0,hi=index+1<keys.length?keys[index+1].timeMs-1:len;
-  return keys.map((k,i)=>i===index?{timeMs:clamp(Math.round(timeMs),lo,hi),volumePct:Math.round(clamp(volumePct,0,200))}:k);
+  return keys.map((k,i)=>i===index?{...k,timeMs:clamp(Math.round(timeMs),lo,hi),volumePct:Math.round(clamp(volumePct,0,200))}:k);
+}
+export function setEnvelopeCurve(keys,index,curve) {
+  if(index<0||index>=keys.length-1)return keys;
+  return keys.map((k,i)=>{if(i!==index)return k;const {easing,bezier,easeFrom,easeTo,...rest}=k;return {...rest,...curve};});
 }
 export function envelopePreset(kind,len,level=100,fadeMs=1000,depth=25) {
   if(!Number.isSafeInteger(len)||len<2)return [];
@@ -43,8 +51,15 @@ export function envelopePreset(kind,len,level=100,fadeMs=1000,depth=25) {
 }
 export function envelopePath(keys,level,len) {
   const c={volumeKeyframes:keys,volumePct:level};
-  const points=[{timeMs:0,volumePct:volumeAt(c,0)},...keys.filter(k=>k.timeMs>0&&k.timeMs<len),
-    {timeMs:len,volumePct:volumeAt(c,len)}];
+  const times=[...new Set([0,...keys.map(k=>k.timeMs),len])].sort((a,b)=>a-b),points=[];
+  for(let i=0;i<times.length;i++){
+    const t=times[i],end=times[i+1];
+    points.push({timeMs:t,volumePct:volumeAt(c,t)});
+    const a=keys.find(k=>k.timeMs===t),b=keys.find(k=>k.timeMs===end);
+    if(a&&b&&a.easing&&a.easing!=='linear')for(let j=1;j<32;j++){
+      const p=j/32;points.push({timeMs:t+(end-t)*p,volumePct:a.volumePct+(b.volumePct-a.volumePct)*interpolationFactor(a,p)});
+    }
+  }
   return points.map((k,i)=>{const p=envelopePosition(k.timeMs,k.volumePct,len);return (i?'L':'M')+p.x+' '+p.y;}).join(' ');
 }
 // Map the source waveform into clip time, including speed ramps and source trims.

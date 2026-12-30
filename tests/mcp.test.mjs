@@ -253,6 +253,9 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     assert.ok(!envelope.result.isError,JSON.stringify(envelope));
     assert.deepEqual(JSON.parse(envelope.result.content[0].text).clips.find(c=>c.id==='av').volumeKeyframes,
       [{timeMs:0,volumePct:0},{timeMs:200,volumePct:100},{timeMs:800,volumePct:100},{timeMs:1000,volumePct:0}]);
+    const curvedVolume=await rpc('tools/call',{name:'clip_volume_keyframes',arguments:{clipId:'av',keyframes:[
+      {timeMs:0,volumePct:0,easing:'bezier',bezier:[.7,0,.9,1]},{timeMs:200,volumePct:100}]}});
+    assert.ok(!curvedVolume.result.isError,JSON.stringify(curvedVolume));
     await rpc('tools/call',{name:'clip_volume_keyframes',arguments:{clipId:'av',keyframes:[]}});
     for(const name of ['color_lut_list','color_lut_import','color_lut_apply','color_lut_delete'])assert.ok(list.result.tools.some(t=>t.name===name));
     const lutList=await rpc('tools/call',{name:'color_lut_list',arguments:{}});

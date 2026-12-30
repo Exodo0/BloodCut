@@ -4,7 +4,7 @@
   <img src="assets/blood-moon-hero.png" alt="Luna de sangre atravesada por un corte diagonal luminoso" width="900">
 </p>
 
-Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.76 incorpora suavizado por tramo en las rampas de velocidad.
+Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.77 incorpora curvas Bézier para la automatización de volumen.
 
 ## Funciones
 
@@ -172,7 +172,7 @@ En el inspector, abre **Corrección de color → Color selectivo HSL**. Los camb
 
 **Biblioteca de looks.** Selecciona un clip de video y abre **Biblioteca de looks** en el inspector. Elige uno de los cuatro estilos incluidos o importa un archivo `.cube` RGB 3D de 2 a 33 puntos por eje, con dominio 0–1. Ajusta la intensidad y activa **Ver origen sin look** para comparar. Los proyectos guardan hasta ocho looks importados. Para eliminar uno, quítalo primero de los clips que lo usan. Codex dispone de `color_lut_list`, `color_lut_import`, `color_lut_apply` y `color_lut_delete`. La importación por MCP usa las carpetas autorizadas para medios.
 
-**Gráfica de volumen.** Selecciona un clip con audio y abre **Editar gráfica de volumen**. Arrastra los puntos, pulsa la gráfica para añadir otros o introduce tiempos y niveles. Los preajustes permiten crear entradas, salidas y reducciones de volumen. **Escuchar clip** reproduce los cambios antes de aplicarlos. Cancelar descarta el borrador. La forma de onda sigue el recorte y la velocidad del clip. MCP ofrece `volume_envelope_apply` y `clip_volume_keyframes`.
+**Gráfica de volumen.** Selecciona un clip con audio y abre **Editar gráfica de volumen**. Arrastra los puntos, pulsa la gráfica para añadir otros o introduce tiempos y niveles. Selecciona un punto para elegir la interpolación hacia el siguiente. Puedes arrastrar sus tiradores Bézier para ajustar la curva. Los preajustes permiten crear entradas, salidas y reducciones de volumen. **Escuchar clip** reproduce los cambios antes de aplicarlos. Cancelar descarta el borrador. La forma de onda sigue el recorte y la velocidad del clip. MCP ofrece `volume_envelope_apply` y `clip_volume_keyframes`, que admite los campos de interpolación.
 
 **Títulos animados.** Abre **Títulos animados** en la biblioteca. Elige un diseño, edita el texto, color, duración e inicio y mueve el control de vista previa para revisar la animación. **Añadir al proyecto** crea títulos independientes que puedes editar y deshacer. En **Mis diseños** puedes guardar variantes en el proyecto. Codex dispone de `title_template_list`, `title_template_apply`, `title_template_save` y `title_template_delete`. Los proyectos con solo títulos o subtítulos también admiten exportación de video.
 

@@ -1559,7 +1559,7 @@ test('Curva de velocidad: exportación con audio, división y recorte', {timeout
     await cmd({type:'clearDucking',clipId:'c'});await cmd({type:'delete',clipId:'voice'});
     const curve=[{at:0,rate:50,easing:'smooth'},{at:1000,rate:200}];
     await cmd({type:'setClipSettings',clipId:'c',settings:{speedCurve:curve}});
-    await cmd({type:'setVolumeKeyframes',clipId:'c',keyframes:[{timeMs:0,volumePct:0},{timeMs:700,volumePct:100},{timeMs:1800,volumePct:0}]});
+    await cmd({type:'setVolumeKeyframes',clipId:'c',keyframes:[{timeMs:0,volumePct:0,easing:'bezier',bezier:[.8,0,.9,0]},{timeMs:700,volumePct:100},{timeMs:1800,volumePct:0}]});
     const started=await request(s,'/api/export',{resolution:720,fps:30,quality:'small'});assert.equal(started.status,200);
     let job;for(let i=0;i<1000;i++){job=(await request(s,'/api/jobs/'+started.value.id)).value;if(job.status!=='running')break;await delay(100);}
     assert.equal(job.status,'complete',job.error);
@@ -1572,6 +1572,7 @@ test('Curva de velocidad: exportación con audio, división y recorte', {timeout
       let sum=0;for(let i=0;i+4<=pcm.length;i+=4)sum+=pcm.readFloatLE(i)**2;return Math.sqrt(sum/(pcm.length/4));
     };
     assert.ok(await rms(.65)>3*await rms(.05),'La automatización debe aumentar el volumen');
+    assert.ok(await rms(.35)<.5*await rms(.65),'La entrada suave debe conservar su aceleración');
     const frozen=await cmd({type:'freeze',clipId:'c',atMs:900,durationMs:500});
     assert.equal(frozen.clips.length,3);
     const still=frozen.clips.find(x=>frozen.media.some(m=>m.id===x.mediaId&&m.derivedKind==='freeze'));

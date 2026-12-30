@@ -20,6 +20,7 @@ import {sampleTransform} from './public/visual-transform.js';
 import {validTypography,validTitleColor,titleFfmpegColor,typographyFontFile,typographyFilters,defaultTypography} from './public/typography.js';
 import {duckEnvelope} from './public/ducking.js';
 import {interpolationExpression,validTransformInterpolation,curveFor,sliceInterpolation} from './public/interpolation.js';
+import {validVolumeKeys,sliceVolumeKeys} from './public/volume-automation.js';
 import {stickers} from './public/stickers.js';
 import {blendFilter} from './public/blending.js';
 import {colorCurveFilter} from './public/color-curves.js';
@@ -165,8 +166,7 @@ function sliceFrames(frames,from,to,rotation=0) {
   });
 }
 function validVolumeFrames(frames,limit) {
-  return Array.isArray(frames)&&frames.length<=100&&frames.every(k=>k&&Number.isSafeInteger(k.timeMs)&&k.timeMs>=0&&
-    k.timeMs<=limit&&Number.isInteger(k.volumePct)&&k.volumePct>=0&&k.volumePct<=200)&&new Set(frames.map(k=>k.timeMs)).size===frames.length;
+  return validVolumeKeys(frames,limit);
 }
 function validCropFrames(frames,limit) {
   return Array.isArray(frames)&&frames.length<=100&&frames.every(k=>k&&Number.isSafeInteger(k.timeMs)&&k.timeMs>=0&&k.timeMs<=limit&&
@@ -178,9 +178,7 @@ function sliceCrop(c,from,to) {
   return [...new Map(times.map(t=>{const timeMs=Math.max(0,Math.round(t-from));return [timeMs,{timeMs,...cropAt(c,t)}];})).values()].sort((a,b)=>a.timeMs-b.timeMs);
 }
 function sliceVolume(c,from,to,key='volumeKeyframes') {
-  if(!c[key]?.length)return undefined;
-  const points=[from,...c[key].filter(k=>k.timeMs>from&&k.timeMs<to).map(k=>k.timeMs),to];
-  return [...new Map(points.map(t=>{const timeMs=Math.max(0,Math.round(t-from));return [timeMs,{timeMs,volumePct:Math.round(volumeAt({volumeKeyframes:c[key]},t))}];})).values()].sort((a,b)=>a.timeMs-b.timeMs);
+  return sliceVolumeKeys(c[key],from,to);
 }
 let queue=Promise.resolve();
 const serial = fn => { const next=queue.then(fn); queue=next.catch(()=>{}); return next; };

@@ -1025,6 +1025,10 @@
     <label>Tiempo (s)<input id="volume-graph-time" type="number" min="0" step=".001"></label>
     <label>Volumen (%)<input id="volume-graph-value" type="number" min="0" max="200" step="1"></label>
   </div>
+  <label>Interpolación hacia el siguiente punto<select id="volume-graph-easing">
+    <option value="linear">Lineal</option><option value="easeIn">Entrada suave</option>
+    <option value="easeOut">Salida suave</option><option value="easeInOut">Suavizar ambos</option><option value="bezier">Bézier</option>
+  </select></label>
   <div class="dialog-actions"><button id="volume-graph-add" type="button">Añadir en cursor</button><button id="volume-graph-remove" type="button">Quitar punto</button><button id="volume-graph-clear" type="button">Nivel fijo</button></div>
   <div class="volume-graph-fields">
     <label>Preajuste<select id="volume-graph-preset">

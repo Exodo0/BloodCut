@@ -197,7 +197,7 @@ const tools=[
   ['clip_keyframe_graph','Guardar curvas independientes de transformación y opacidad en una operación',schema({clipId:str,
     keyframes:{type:'array',items:frame,maxItems:100},opacityKeyframes:{type:'array',items:opacityFrame,maxItems:100},...rev},['clipId'])],
   ['clip_volume_keyframes','Animar el volumen de un clip',schema({clipId:str,keyframes:{type:'array',maxItems:100,items:{
-    type:'object',properties:{timeMs:num,volumePct:{type:'integer',minimum:0,maximum:200}},required:['timeMs','volumePct'],additionalProperties:false
+    type:'object',properties:{timeMs:num,volumePct:{type:'number',minimum:0,maximum:200},...interpolationFields},required:['timeMs','volumePct'],additionalProperties:false
   }},...rev},['clipId','keyframes'])],
   ['clip_attributes_paste','Copiar categorías de atributos a varios clips, adaptando las claves a su duración',schema({
     sourceClipId:str,clipIds:{type:'array',maxItems:500,items:str},

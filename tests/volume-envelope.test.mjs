@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {envelopePosition,envelopeCoordinate,validEnvelope,insertEnvelopePoint,moveEnvelopePoint,
-  envelopePreset,envelopePath,envelopeWavePath} from '../public/volume-envelope.js';
+  envelopePreset,envelopePath,envelopeWavePath,setEnvelopeCurve} from '../public/volume-envelope.js';
 import {volumeAt} from '../public/editing.js';
+import {sliceVolumeKeys,validVolumeKeys} from '../public/volume-automation.js';
 
 test('La gráfica convierte coordenadas y limita puntos sin cruzarlos',()=>{
   const p=envelopePosition(500,125,1000);
@@ -14,6 +15,20 @@ test('La gráfica convierte coordenadas y limita puntos sin cruzarlos',()=>{
   const added=insertEnvelopePoint(keys,250,90,1000);
   assert.equal(added.index,1);assert.ok(validEnvelope(added.keys,1000));
   assert.equal(validEnvelope([...keys].reverse(),1000),false);
+});
+
+test('La automatización de volumen conserva curvas al insertar y recortar',()=>{
+  const keys=[{timeMs:0,volumePct:20,easing:'bezier',bezier:[.7,.05,.9,.8]},{timeMs:1000,volumePct:180}];
+  const clip={volumeKeyframes:keys},inserted=insertEnvelopePoint(keys,400,Math.round(volumeAt(clip,400)),1000);
+  assert.ok(validVolumeKeys(inserted.keys,1000));
+  assert.equal(inserted.keys[0].easeTo,.4);assert.equal(inserted.keys[1].easeFrom,.4);
+  const sliced=sliceVolumeKeys(keys,200,800);
+  assert.ok(validVolumeKeys(sliced,600));
+  for(const t of [0,50,200,350,599,600])
+    assert.ok(Math.abs(volumeAt({volumeKeyframes:sliced},t)-volumeAt(clip,t+200))<1e-5);
+  assert.equal(setEnvelopeCurve(keys,0,{easing:'easeIn'})[0].bezier,undefined);
+  assert.equal(validVolumeKeys([{timeMs:0,volumePct:10,easing:'bezier',bezier:[2,0] }],1000),false);
+  assert.notEqual(envelopePath(keys,100,1000),envelopePath(keys.map(({timeMs,volumePct})=>({timeMs,volumePct})),100,1000));
 });
 test('Los preajustes producen envolventes lineales editables',()=>{
   for(const kind of ['in','out','both','dip'])for(const len of [2,17,1000,10000])

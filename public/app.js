@@ -1663,7 +1663,8 @@ $('volume-key-form').onsubmit=async e=>{
   e.preventDefault();const c=project.clips.find(x=>x.id===selected);if(!c)return;
   const timeMs=Math.round(+$('volume-key-time').value*1000),volumePct=+$('volume-key-pct').value;
   if(timeMs>duration(c))return status('El fotograma está fuera del clip.');
-  const keyframes=[...(c.volumeKeyframes||[]).filter(k=>k.timeMs!==timeMs),{timeMs,volumePct}];
+  const existing=c.volumeKeyframes?.find(k=>k.timeMs===timeMs);
+  const keyframes=[...(c.volumeKeyframes||[]).filter(k=>k.timeMs!==timeMs),{...existing,timeMs,volumePct}];
   await command('setVolumeKeyframes',{clipId:c.id,keyframes});
 };
 $('opacity-key-playhead').onclick=()=>{

@@ -1,4 +1,6 @@
 import {sourceToTime,validCurve} from './retiming.js';
+import {volumeAt} from './volume-automation.js';
+export {volumeAt} from './volume-automation.js';
 import {defaultPolygon,validPolygon} from './masks.js';
 import {blendModes} from './blending.js';
 import {validColorCurves} from './color-curves.js';
@@ -77,12 +79,6 @@ export function colorFilters(c) {
     css:[css,adjusted?'brightness('+(1+s.brightness/200)+') contrast('+s.contrast/100+') saturate('+s.saturation/100+')':''].filter(Boolean).join(' ')||'none',
     ffmpeg:[ff,adjusted?'eq=brightness='+s.brightness/200+':contrast='+s.contrast/100+':saturation='+s.saturation/100:''].filter(Boolean).join(',')
   };
-}
-export function volumeAt(c,time) {
-  const keys=c.volumeKeyframes;if(!keys?.length)return c.volumePct??100;
-  const sorted=[...keys].sort((a,b)=>a.timeMs-b.timeMs);
-  const a=sorted.filter(k=>k.timeMs<=time).at(-1)||sorted[0],b=sorted.find(k=>k.timeMs>time)||a;
-  return a.timeMs===b.timeMs?a.volumePct:a.volumePct+(b.volumePct-a.volumePct)*Math.max(0,Math.min(1,(time-a.timeMs)/(b.timeMs-a.timeMs)));
 }
 export const duckAt = (c,time) => volumeAt({volumeKeyframes:c.duckKeyframes,volumePct:100},time)/100;
 export function cropAt(c,time) {
