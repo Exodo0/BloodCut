@@ -51,6 +51,16 @@ test('Editar un corte vinculado conserva sincronía, automatización y deshacer'
     assert.equal(ripple.markers.at(-1).timeMs,2200);
     assert.equal(ripple.titles.at(-1).startMs,1900);
     assert.deepEqual((await cmd({type:'undo'})).clips,globalBefore.clips);
+    for(const [id,trackId] of [['t','video-1'],['ta','audio-1']])
+      await cmd({type:'addClip',clip:{id,mediaId:m.id,trackId,startMs:4000,inMs:1000,outMs:3000}});
+    await cmd({type:'linkClips',clipIds:['t','ta']});
+    const slideBefore=(await request(s,'/api/state')).value;
+    const slid=await cmd({type:'slide',leftClipId:'l',clipId:'r',rightClipId:'t',offsetMs:400,expectedRevision:slideBefore.revision});
+    for(const id of ['l','la'])assert.equal(slid.clips.find(c=>c.id===id).outMs,3400);
+    for(const id of ['r','ra']){const c=slid.clips.find(c=>c.id===id);assert.equal(c.startMs,2400);assert.equal(c.inMs,1000);assert.equal(c.outMs,3000);}
+    for(const id of ['t','ta']){const c=slid.clips.find(c=>c.id===id);assert.equal(c.startMs,4400);assert.equal(c.inMs,1400);}
+    assert.equal((await request(s,'/api/command',{type:'slide',leftClipId:'l',clipId:'r',rightClipId:'t',offsetMs:5000})).status,400);
+    assert.deepEqual((await cmd({type:'undo'})).clips,slideBefore.clips);
   }finally{await cleanup(s,dir);}
 });
 async function freePort() {

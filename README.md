@@ -4,7 +4,7 @@
   <img src="assets/blood-moon-hero.png" alt="Luna de sangre atravesada por un corte diagonal luminoso" width="900">
 </p>
 
-Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.79 incorpora recorte con desplazamiento del montaje.
+Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.80 incorpora edición deslizante de clips.
 
 ## Funciones
 
@@ -121,6 +121,8 @@ Con los videos seleccionados, pulsa **Multicámara**. Reproduce y pulsa una cám
 **Recorte con desplazamiento.** Selecciona un clip y pulsa **Recorte con desplazamiento**. Elige inicio o final, el alcance y el desplazamiento en milisegundos o fotogramas. Ctrl+Mayús y arrastrar un borde aplica el recorte en la pista y sus vínculos. El alcance global también desplaza títulos, subtítulos, capas posteriores y marcadores. Si otros clips o capas cruzan el límite, divídelos primero. MCP ofrece `clip_ripple_trim`.
 
 **Editar corte.** Selecciona un clip contiguo a otro en la misma pista y pulsa **Editar corte**. Ajusta el desplazamiento con el control, el campo en milisegundos o los botones de fotograma. También puedes mantener Mayús y arrastrar un borde contiguo. Los clips vinculados se ajustan juntos y se respetan los límites del origen y las pistas bloqueadas. MCP ofrece `clip_roll`.
+
+**Deslizar clip.** Selecciona el clip central entre dos vecinos contiguos y pulsa **Deslizar clip**. Ajusta el desplazamiento en milisegundos o fotogramas. El contenido del clip central se conserva y sus vecinos se recortan para mantener la duración total. Los tres grupos vinculados deben compartir pistas y límites. MCP ofrece `clip_slide`.
 
 En el primer inicio aparece una guía breve para importar, montar y exportar. Puedes abrirla de nuevo con **Guía** en la barra superior.
 

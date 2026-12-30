@@ -425,6 +425,7 @@
       <span id="selection-count" class="muted" aria-live="polite"></span>
       <button id="ripple-delete" title="Eliminar y cerrar el espacio en esta pista">Cerrar hueco</button>
       <button id="roll-open" type="button" title="Desplazar el corte entre clips contiguos">Editar corte</button>
+      <button id="slide-open" type="button" title="Deslizar el clip entre sus vecinos">Deslizar clip</button>
       <button id="rtrim-open" type="button" title="Recortar y desplazar clips posteriores">Recorte con desplazamiento</button>
       <button id="marker-add">＋ Marcador</button>
       <button id="range-open" title="Configurar entrada y salida de la línea de tiempo">Rango de trabajo</button>
@@ -1118,6 +1119,22 @@
       </div>
       <p id="roll-details" class="muted" role="status"></p>
       <div class="dialog-actions"><button id="roll-close" type="button">Cancelar</button><button id="roll-save" class="primary" type="submit">Aplicar corte</button></div>
+    </form>
+  </dialog>
+  <dialog id="slide-dialog" class="editor-dialog" aria-labelledby="slide-heading">
+    <form id="slide-form">
+      <h2 id="slide-heading">Deslizar clip</h2>
+      <p>Mueve el clip central y ajusta sus vecinos. La duración total se conserva.</p>
+      <label>Clips<select id="slide-pair"></select></label>
+      <label>Desplazamiento (ms)<input id="slide-offset" type="number" step="1" required></label>
+      <input id="slide-slider" type="range" step="1" aria-label="Deslizar clip">
+      <div class="dialog-actions">
+        <button id="slide-prev" type="button">− 1 fotograma</button>
+        <button id="slide-next" type="button">＋ 1 fotograma</button>
+        <label>FPS<input id="slide-fps" type="number" min="1" max="120" step="any" value="30"></label>
+      </div>
+      <p id="slide-details" class="muted" role="status"></p>
+      <div class="dialog-actions"><button id="slide-close" type="button">Cancelar</button><button id="slide-save" class="primary" type="submit">Aplicar desplazamiento</button></div>
     </form>
   </dialog>
   <dialog id="rtrim-dialog" class="editor-dialog" aria-labelledby="rtrim-heading">

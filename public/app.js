@@ -57,6 +57,7 @@ import {setupTransitionBatch} from './transition-batch-editor.js';
 import {setupAudioMixEditor} from './audio-mix-editor.js';
 import {setupVolumeEnvelope} from './volume-envelope-editor.js';
 import {setupRollEditor} from './roll-edit-editor.js';
+import {setupSlideEditor} from './slide-edit-editor.js';
 import {rollCandidates,planRoll} from './roll-edit.js';
 import {setupRippleTrimEditor} from './ripple-trim-editor.js';
 import {planRippleTrim,rippleTrimBounds} from './ripple-trim.js';
@@ -1131,6 +1132,7 @@ function render() {
   if(!selected||!selection.has(selected))selected=[...selection].at(-1)||null;
   $('selection-count').textContent=selection.size>1?selection.size+' clips seleccionados':'';
   updateRollEditor();
+  updateSlideEditor();
   updateRippleTrimEditor();
   $('link-clips').disabled=selection.size<2||[...selection].some(id=>project.clips.find(c=>c.id===id)?.linkId);
   const layoutClips=[...selection].map(id=>project.clips.find(c=>c.id===id)).filter(c=>project.tracks.find(t=>t.id===c?.trackId)?.kind==='video');
@@ -1355,6 +1357,7 @@ volumeGraphUpdate=setupVolumeEnvelope({getClip:()=>project?.clips.find(c=>c.id==
     seek(c.startMs);$('play').click();return playing;},
   stop,save:(clipId,keyframes)=>command('setVolumeKeyframes',{clipId,keyframes})});
 const updateRollEditor=setupRollEditor({getProject:()=>project,getSelected:()=>selected,save:args=>command('roll',args)});
+const updateSlideEditor=setupSlideEditor({getProject:()=>project,getSelected:()=>selected,save:args=>command('slide',args)});
 const updateRippleTrimEditor=setupRippleTrimEditor({getProject:()=>project,getSelected:()=>selected,save:args=>command('rippleTrim',args)});
 setupHslEditor({getClip:()=>{const c=project?.clips.find(c=>c.id===selected);return c&&{...c,timelineDuration:duration(c)};},
   getPosition:()=>position,seekTo:ms=>{stop();seek(ms);},preview:(id,settings)=>{hslPreview=id?{id,settings}:null;syncMedia();},

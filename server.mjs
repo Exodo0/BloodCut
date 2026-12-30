@@ -52,6 +52,7 @@ import {sliceAudioMixKeys,validAudioMixKeys,audioMixCommands} from './public/aud
 import {rippleAfterRemoval,removedIntervals} from './public/ripple.js';
 import {planRoll} from './public/roll-edit.js';
 import {planRippleTrim,rippleTime} from './public/ripple-trim.js';
+import {planSlide} from './public/slide-edit.js';
 import {magneticPlace,magneticTrim,packTracks,trackBlocks,shiftLinked,planMagneticCuts,canMagneticSplit} from './public/magnetic.js';
 import {adjustmentDefaults,validAdjustment,adjustmentFilters,visualCompare} from './public/adjustments.js';
 import {sliceCensor,censorMaskExpression,censorSigma} from './public/censor.js';
@@ -675,6 +676,14 @@ async function command(c) {
         throw Error('Selecciona clips de video superpuestos en pistas distintas y desbloqueadas');
       const settings=new Map(ids.map((id,i)=>[id,layoutSettings(c.layout,i,gap)]));
       return save({...project,revision:project.revision+1,clips:project.clips.map(x=>settings.has(x.id)?{...x,...settings.get(x.id)}:x)});
+    }
+    if(c.type==='slide') {
+      const plan=planSlide(project,c.leftClipId,c.clipId,c.rightClipId,c.offsetMs);
+      if(!c.offsetMs)return project;
+      let next=project;
+      for(const edit of plan.edits)next=await trimProject(next,edit);
+      next={...next,clips:next.clips.map(x=>plan.moves.has(x.id)?{...x,startMs:x.startMs+plan.moves.get(x.id)}:x)};
+      return save({...next,revision:project.revision+1});
     }
     if(c.type==='rippleTrim') {
       const plan=planRippleTrim(project,c.clipId,c.side,c.offsetMs,c.scope);

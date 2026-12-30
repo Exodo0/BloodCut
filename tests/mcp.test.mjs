@@ -380,6 +380,15 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     assert.equal(JSON.parse(ripple.result.content[0].text).clips.find(c=>c.id==='roll-r').startMs,10500);
     await local({type:'undo'});
     await local({type:'undo'});await local({type:'undo'});await local({type:'undo'});
+    assert.ok(list.result.tools.some(t=>t.name==='clip_slide'));
+    for(const [id,startMs] of [['slide-l',10000],['slide-m',10500],['slide-r',11000]])
+      await local({type:'addClip',clip:{id,mediaId:medium.id,trackId:'video-1',startMs,inMs:200,outMs:700}});
+    const slide=await rpc('tools/call',{name:'clip_slide',arguments:{leftClipId:'slide-l',clipId:'slide-m',rightClipId:'slide-r',offsetMs:100}});
+    assert.ok(!slide.result.isError,JSON.stringify(slide));
+    const slideClips=JSON.parse(slide.result.content[0].text).clips;
+    assert.equal(slideClips.find(c=>c.id==='slide-m').startMs,10600);
+    assert.equal(slideClips.find(c=>c.id==='slide-r').inMs,300);
+    for(let i=0;i<4;i++)await local({type:'undo'});
     await local({type:'setCanvas',canvas:'custom',canvasSize:{width:320,height:180}});
     const tracks=await local({type:'addTrack',kind:'video',name:'Compuestos MCP'}),track=tracks.tracks.at(-1).id;
     await local({type:'addClip',clip:{id:'compound-mcp',mediaId:medium.id,trackId:track,startMs:0,inMs:0,outMs:500}});

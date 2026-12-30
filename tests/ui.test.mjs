@@ -558,6 +558,17 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:240000,skip:
       const afterRippleDrag=await evaluate("document.getElementById('revision').textContent");
       await evaluate("document.getElementById('undo').click();true");
       await waitFor(()=>evaluate("document.getElementById('revision').textContent!=="+JSON.stringify(afterRippleDrag)));
+      await evaluate("document.querySelector('#tracks .clip').click();document.getElementById('seek').value='500';document.getElementById('seek').dispatchEvent(new Event('input'));document.getElementById('split').click();true");
+      await waitFor(()=>evaluate("document.querySelectorAll('#tracks .clip').length===3"));
+      await evaluate("document.querySelectorAll('#tracks .clip')[1].click();document.getElementById('slide-open').click();true");
+      await waitFor(()=>evaluate("document.getElementById('slide-dialog').open"));
+      await evaluate("document.getElementById('slide-offset').value='100';document.getElementById('slide-offset').dispatchEvent(new Event('input'));document.getElementById('slide-form').requestSubmit();true");
+      await waitFor(()=>evaluate("!document.getElementById('slide-dialog').open"));
+      const slideRevision=await evaluate("document.getElementById('revision').textContent");
+      await evaluate("document.getElementById('undo').click();true");
+      await waitFor(()=>evaluate("document.getElementById('revision').textContent!=="+JSON.stringify(slideRevision)));
+      await evaluate("document.getElementById('undo').click();true");
+      await waitFor(()=>evaluate("document.querySelectorAll('#tracks .clip').length===2"));
       await evaluate("document.getElementById('undo').click(); true");
       await waitFor(()=>evaluate("document.querySelectorAll('#tracks .clip').length === 1"));
       await evaluate("document.querySelector('#tracks .clip').click();document.getElementById('speed-pct').value='200';document.getElementById('clip-look').value='mono';document.getElementById('effects-form').requestSubmit();true");
