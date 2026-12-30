@@ -78,7 +78,7 @@ import {createExportQueue} from './export-queue.mjs';
 import {sourceCropFilter} from './public/source-crop.js';
 import {validLutLibrary,resolveLut,builtinLuts,parseCube,lutCube} from './public/color-luts.js';
 import {validLutKeys,sliceLutKeys,lutStrengthExpression} from './public/lut-automation.js';
-import {videoRates,gifRates,frameRateExpression,validEncoding,availableVideoEncoders,videoEncoderArgs} from './public/export-settings.js';
+import {videoRates,gifRates,frameRateExpression,validEncoding,availableVideoEncoders,availableAlphaEncoders,videoEncoderArgs} from './public/export-settings.js';
 import {createHardwareProbe} from './hardware-encoders.mjs';
 import {hasClipSurface,surfaceGraph} from './public/clip-surface.js';
 import {validLoopMotion,shiftLoopMotion,loopExpression} from './public/loop-motion.js';
@@ -1488,7 +1488,8 @@ async function probe(file) {
   if(!Number.isFinite(durationMs)||durationMs<=0||(!v&&!a)) throw Error('Archivo multimedia inválido');
   const rate=String(v?.avg_frame_rate||'0/1').split('/').map(Number),fps=rate[1]?rate[0]/rate[1]:0;
   const hasAlpha=!!v&&(/^(yuva|rgba|argb|bgra|abgr|gbrap|ayuv|ya)/i.test(v.pix_fmt||'')||v.tags?.alpha_mode==='1');
-  return {durationMs,width:v?.width||0,height:v?.height||0,hasAudio:!!a,hasVideo:!!v,hasImage,hasAlpha,fps:Number.isFinite(fps)?fps:0};
+  return {durationMs,width:v?.width||0,height:v?.height||0,hasAudio:!!a,hasVideo:!!v,hasImage,hasAlpha,
+    ...(v?.codec_name?{videoCodec:v.codec_name}:{}),fps:Number.isFinite(fps)?fps:0};
 }
 async function importMedia(req,name,binId=null) {
   const id=randomUUID(), ext=path.extname(name).toLowerCase();
@@ -1954,18 +1955,20 @@ function rampAudio(filters,n,clip) {
 async function validateExport(options={},source=project) {
   if(!options||typeof options!=='object'||Array.isArray(options))throw Error('Ajustes de exportación inválidos');
   if(!source.clips.length&&!source.titles?.length&&!source.captions?.length) throw Error('No hay contenido para exportar');
-  const {resolution=1080,fps=30,quality='balanced',format='mp4',range,frameMs=0,gifLoop=true,codec='h264',videoKbps=0,audioKbps=0,encoderMode='software'}=options;
+  const {resolution=1080,fps=30,quality='balanced',format='mp4',range,frameMs=0,gifLoop=true,codec='h264',videoKbps=0,audioKbps=0,encoderMode='software',alpha=false}=options;
   if(![480,720,1080,2160,'canvas'].includes(resolution)||!(format==='gif'?gifRates:videoRates).includes(fps)||
-    !['small','balanced','high'].includes(quality)||!['mp4','mov','wav','mp3','gif','png'].includes(format)||typeof gifLoop!=='boolean'||
-    !validEncoding({format,codec,videoKbps,audioKbps,encoderMode}))throw Error('Ajustes de exportación inválidos');
-  let encoder=['mp4','mov'].includes(format)?(await exportEncoders())[codec]:null;
+    !['small','balanced','high'].includes(quality)||!['mp4','mov','webm','wav','mp3','gif','png'].includes(format)||typeof gifLoop!=='boolean'||
+    !validEncoding({format,codec,videoKbps,audioKbps,encoderMode,alpha}))throw Error('Ajustes de exportación inválidos');
+  let encoder=alpha&&['mov','webm'].includes(format)?
+    (availableAlphaEncoders(await encoderListing())[format]?(format==='mov'?'prores_ks':'libvpx-vp9'):null):
+    ['mp4','mov'].includes(format)?(await exportEncoders())[codec]:null;
   if(encoderMode!=='software') {
     const hardware=await hardwareProbe(codec);
     if(hardware.length)encoder=hardware[0];
     else if(encoderMode==='hardware')throw Error('No hay codificador de hardware operativo para '+codec);
   }
   const rate=frameRateExpression(fps);
-  if(['mp4','mov'].includes(format)&&!encoder)throw Error('El codificador '+codec+' no está disponible en FFmpeg');
+  if((['mp4','mov','webm'].includes(format))&&!encoder)throw Error('El codificador solicitado no está disponible en FFmpeg');
   if(format==='png'&&(range!=null||!Number.isSafeInteger(frameMs)||frameMs<0||frameMs>=timelineExtent(source)))throw Error('Fotograma fuera del proyecto');
   if(range!=null&&!validWorkRange(range==='work'?source.workRange:range,timelineExtent(source)))throw Error('Rango de exportación inválido');
   return {rate,encoder};
@@ -1973,7 +1976,8 @@ async function validateExport(options={},source=project) {
 async function exportVideo(options={},source=project,internal={}) {
   const snapshot=structuredClone(source);
   const {rate,encoder}=await validateExport(options,snapshot);
-  const {resolution=1080,fps=30,quality='balanced',format='mp4',range,frameMs=0,gifLoop=true,codec='h264',videoKbps=0,audioKbps=0,encoderMode='software'}=options;
+  const {resolution=1080,fps=30,quality='balanced',format='mp4',range,frameMs=0,gifLoop=true,codec='h264',videoKbps=0,audioKbps=0,encoderMode='software',alpha=false}=options;
+  const transparent=!!internal.compound||alpha;
   const audioOnly=['wav','mp3'].includes(format);
   const videoOnly=['gif','png'].includes(format);
   const id=randomUUID(), dir=path.join(data,'exports');await fsp.mkdir(dir,{recursive:true});
@@ -2000,7 +2004,8 @@ async function exportVideo(options={},source=project,internal={}) {
     if(m.offline||!fs.existsSync(m.path))throw Error('Medio sin conexión: '+m.name+'. Reenlázalo antes de exportar.');
     if(m.hasImage)args.push('-loop','1','-framerate','30');
     args.push('-ss',String(clip.inMs/1000),'-t',String((clip.outMs-clip.inMs)/1000));
-    if((m.backgroundRemoval||m.compound)&&!m.hasImage)args.push('-c:v','libvpx-vp9');
+    if((m.backgroundRemoval||m.compound||m.hasAlpha&&path.extname(m.path).toLowerCase()==='.webm')&&!m.hasImage)
+      args.push('-c:v',m.videoCodec==='vp8'?'libvpx':'libvpx-vp9');
     args.push('-i',m.path);
     const fadeIn=settings.fadeInMs/1000,fadeOut=settings.fadeOutMs/1000;
     if(!audioOnly&&m.hasVideo && track?.kind==='video') {
@@ -2019,7 +2024,7 @@ async function exportVideo(options={},source=project,internal={}) {
         const y=clip.cropFrames?.length?curve(clip.cropFrames,'y',0,50):String(settings.cropY);
         vf+=',scale='+width+':'+height+':force_original_aspect_ratio=increase,crop='+width+':'+height+":x='(iw-ow)*("+x+")/100':y='(ih-oh)*("+y+")/100'";
       }
-      else vf+=',scale='+width+':'+height+':force_original_aspect_ratio=decrease'+(hasBackground||hasClipSurface(settings.surface)?',format=rgba':'')+',pad='+width+':'+height+':(ow-iw)/2:(oh-ih)/2'+(hasBackground||hasClipSurface(settings.surface)||m.hasImage||m.hasAlpha||settings.keyColor!=='none'?':color=black@0':'');
+      else vf+=',scale='+width+':'+height+':force_original_aspect_ratio=decrease'+(transparent||hasBackground||hasClipSurface(settings.surface)?',format=rgba':'')+',pad='+width+':'+height+':(ow-iw)/2:(oh-ih)/2'+(transparent||hasBackground||hasClipSurface(settings.surface)||m.hasImage||m.hasAlpha||settings.keyColor!=='none'?':color=black@0':'');
       vf+=',setsar=1';
       if(settings.flipX)vf+=',hflip';
       if(settings.flipY)vf+=',vflip';
@@ -2223,8 +2228,8 @@ async function exportVideo(options={},source=project,internal={}) {
   if(!audioOnly) {
   for(const text of [...(snapshot.captions||[]),...(snapshot.titles||[])])totalDuration=Math.max(totalDuration,text.endMs/1000);
   for(const a of snapshot.adjustments||[])totalDuration=Math.max(totalDuration,a.endMs/1000);
-  filters.unshift('color=c='+(internal.compound?'black@0':'black')+':s='+width+'x'+height+':r='+rate+':d='+totalDuration+
-    (internal.compound?',format=yuva420p':'')+'[base]');
+  filters.unshift('color=c='+(transparent?'black@0':'black')+':s='+width+'x'+height+':r='+rate+':d='+totalDuration+
+    (transparent?',format=yuva420p':'')+'[base]');
   const order=new Map(snapshot.tracks.map((t,i)=>[t.id,i]));
   const adjustments=(snapshot.adjustments||[]).filter(a=>a.enabled&&!snapshot.tracks.find(t=>t.id===a.trackId)?.hidden)
     .map(a=>({...a,adjustment:true}));
@@ -2234,11 +2239,16 @@ async function exportVideo(options={},source=project,internal={}) {
         'gblur=sigma='+censorSigma(width,height,v.censor.strength)+':steps=3'):adjustmentFilters(v,width,height);
       if(!filter)continue;
       const k=adjustments.indexOf(v),next='adjustout'+k;
-      filters.push('['+last+']format=yuv420p,split=2[adjustbase'+k+'][adjustsrc'+k+']');
+      if(transparent) {
+        filters.push('['+last+']format=yuva420p,split=2[adjustcolor'+k+'][adjustalpha'+k+']');
+        filters.push('[adjustalpha'+k+']alphaextract[adjustmask'+k+']');
+      }
+      filters.push('['+(transparent?'adjustcolor'+k:last)+']format=yuv420p,split=2[adjustbase'+k+'][adjustsrc'+k+']');
       filters.push('[adjustsrc'+k+']'+filter+',format=yuv420p[adjustfx'+k+']');
       const effect=v.videoEffect?"A+(B-A)*("+videoEffectExpression(v.videoEffect,v.startMs/1000)+")":
         v.censor?"A+(B-A)*("+censorMaskExpression(v.censor,v.startMs/1000)+")":"B";
-      filters.push("[adjustbase"+k+"][adjustfx"+k+"]blend=all_expr='if(between(T,"+v.startMs/1000+","+v.endMs/1000+"),"+effect+",A)':shortest=1["+next+"]");
+      filters.push("[adjustbase"+k+"][adjustfx"+k+"]blend=all_expr='if(between(T,"+v.startMs/1000+","+v.endMs/1000+"),"+effect+",A)':shortest=1["+(transparent?'adjustgraded'+k:next)+"]");
+      if(transparent)filters.push('[adjustgraded'+k+'][adjustmask'+k+']alphamerge,format=yuva420p['+next+']');
       last=next;continue;
     }
     const next='out'+v.label;let pos='';
@@ -2254,7 +2264,7 @@ async function exportVideo(options={},source=project,internal={}) {
       const dipAlpha=v.settings.transitionEasing==='linear'?'format=yuva420p,fade=t=in:st='+v.start+':d='+half+':alpha=1':
         "format=yuva444p,geq=lum='lum(X,Y)':cb='cb(X,Y)':cr='cr(X,Y)':a='255*min(1,2*("+transitionExpression(v.settings,'T',v.start)+"))',format=yuva420p";
       filters.push('color=c='+(v.settings.transitionType==='dipBlack'?'black':'white')+':s='+width+'x'+height+':r='+rate+':d='+totalDuration+','+dipAlpha+'[dip'+k+']');
-      filters.push('['+last+'][dip'+k+']overlay='+(internal.compound?'format=auto:':'')+'enable=between(t\\,'+v.start+'\\,'+finish+'):eof_action=pass[withdip'+k+']');
+      filters.push('['+last+'][dip'+k+']overlay='+(transparent?'format=auto:':'')+'enable=between(t\\,'+v.start+'\\,'+finish+'):eof_action=pass[withdip'+k+']');
       last='withdip'+k;
     }
     let alignedSurface=null;
@@ -2266,19 +2276,33 @@ async function exportVideo(options={},source=project,internal={}) {
       filters.push(...graph.filters);alignedSurface=graph.output;
     }
     if(!blend&&alignedSurface)filters.push('['+last+']['+alignedSurface+']overlay=format=auto:eof_action=pass['+next+']');
-    else if(!blend)filters.push('['+last+']['+v.label+']overlay='+(internal.compound?'format=auto:':'')+pos+enable+':eof_action=pass['+next+']');
+    else if(!blend)filters.push('['+last+']['+v.label+']overlay='+(transparent?'format=auto:':'')+pos+enable+':eof_action=pass['+next+']');
     else {
       const k=v.n;
       if(!alignedSurface) {
         filters.push('color=c=black@0:s='+width+'x'+height+':r='+rate+':d='+totalDuration+',format=yuva420p[transparent'+k+']');
         filters.push('[transparent'+k+']['+v.label+']overlay='+pos+'format=auto:'+enable+':eof_action=pass[aligned'+k+']');
       }
+      if(transparent) {
+        const fg=alignedSurface||'aligned'+k;
+        filters.push('['+last+']format=gbrap,split=3[blendbase'+k+'][blendbg'+k+'][blendba'+k+']');
+        filters.push('[blendba'+k+']alphaextract,format=gbrp[blendbm'+k+']');
+        filters.push('[blendbg'+k+']format=gbrp[blendbc'+k+']');
+        filters.push('['+fg+']format=gbrap,split=2[blendfc'+k+'][blendfa'+k+']');
+        filters.push('[blendfa'+k+']alphaextract[blendfm'+k+']');
+        filters.push('[blendfc'+k+']format=gbrp,split=2[blendfr'+k+'][blendfx'+k+']');
+        filters.push('[blendbc'+k+'][blendfx'+k+']'+blend+'[blendmix'+k+']');
+        filters.push('[blendfr'+k+'][blendmix'+k+'][blendbm'+k+']maskedmerge[blendeff'+k+']');
+        filters.push('[blendeff'+k+'][blendfm'+k+']alphamerge,format=yuva420p[blendfg'+k+']');
+        filters.push('[blendbase'+k+'][blendfg'+k+']overlay=format=auto:eof_action=pass,format=yuva420p['+next+']');
+      } else {
       filters.push('['+(alignedSurface||'aligned'+k)+']split=2[foreground'+k+'][alpha'+k+']');
       filters.push('[alpha'+k+']alphaextract,format=gbrp[maskblend'+k+']');
       filters.push('[foreground'+k+']format=gbrp[fg'+k+']');
       filters.push('['+last+']format=gbrp,split=2[bg1'+k+'][bg2'+k+']');
       filters.push('[bg1'+k+'][fg'+k+']'+blend+'[mixed'+k+']');
       filters.push('[bg2'+k+'][mixed'+k+'][maskblend'+k+']maskedmerge,format=yuv420p['+next+']');
+      }
     }
     last=next;}
   if(snapshot.captions?.length||snapshot.titles?.length) {
@@ -2298,7 +2322,7 @@ async function exportVideo(options={},source=project,internal={}) {
         const name='reveal-title-'+id+'-'+titleIndex+'.ass',next='titleout'+titleIndex++;
         const fontData=await fsp.readFile(path.join(dir,await exportFont(t.typography)));
         await fsp.writeFile(path.join(dir,name),textRevealAss(t,{kind:'title',width,height,fps,fontData}),'utf8');audioFiles.push(name);
-        filters.push('['+last+']ass=filename='+name+':fontsdir=.['+next+']');last=next;continue;
+        filters.push('['+last+']ass=filename='+name+':fontsdir=.'+(transparent?':alpha=1':'')+'['+next+']');last=next;continue;
       }
       const name='title-'+id+'-'+titleIndex+'.txt',next='titleout'+titleIndex++;
       await fsp.writeFile(path.join(dir,name),t.text,'utf8');
@@ -2314,7 +2338,7 @@ async function exportVideo(options={},source=project,internal={}) {
         const name='reveal-caption-'+id+'-'+k+'.ass',next='captionout'+k++;
         const fontData=await fsp.readFile(path.join(dir,await exportFont(c.typography)));
         await fsp.writeFile(path.join(dir,name),textRevealAss(c,{kind:'caption',width,height,fps,bottom:captionBottoms.get(c.id)||150,fontData}),'utf8');audioFiles.push(name);
-        filters.push('['+last+']ass=filename='+name+':fontsdir=.['+next+']');last=next;continue;
+        filters.push('['+last+']ass=filename='+name+':fontsdir=.'+(transparent?':alpha=1':'')+'['+next+']');last=next;continue;
       }
       if(c.wordHighlight) {
         const typography=c.typography||defaultTypography(),file=typographyFontFile(typography);
@@ -2333,7 +2357,7 @@ async function exportVideo(options={},source=project,internal={}) {
       const name='words-'+id+'.ass';
       await fsp.writeFile(path.join(dir,name),captionWordsAss(wordCaptions,{width,height,fps,bottoms:captionBottoms,fontData:wordFontData}),'utf8');
       audioFiles.push(name);
-      filters.push('['+last+']ass=filename='+name+':fontsdir=.[wordcaptionout]');last='wordcaptionout';
+      filters.push('['+last+']ass=filename='+name+':fontsdir=.'+(transparent?':alpha=1':'')+'[wordcaptionout]');last='wordcaptionout';
     }
   }
   if(exportRange) {
@@ -2350,16 +2374,18 @@ async function exportVideo(options={},source=project,internal={}) {
     if(exportRange)filters.push('[rangemix]atrim=start='+exportRange.startMs/1000+':end='+exportRange.endMs/1000+',asetpts=PTS-STARTPTS[aout]');
     if(audioOnly)args.push('-filter_complex',filters.join(';'));
     else args[args.indexOf('-filter_complex')+1]=filters.join(';');
-    args.push('-map','[aout]','-c:a',internal.compound?'libopus':format==='wav'?'pcm_s16le':format==='mp3'?'libmp3lame':'aac');
+    args.push('-map','[aout]','-c:a',internal.compound||format==='webm'?'libopus':format==='wav'?'pcm_s16le':format==='mp3'?'libmp3lame':'aac');
   }
   const outputDuration=exportRange?(exportRange.endMs-exportRange.startMs)/1000:totalDuration;
   args.push('-t',String(outputDuration));
   const gifSource=path.join(dir,id+'-source.mkv'),gifPalette=path.join(dir,id+'-palette.png');
   if(internal.compound)args.push('-r',rate,'-c:v','libvpx-vp9','-deadline','good','-cpu-used','4','-row-mt','1','-pix_fmt','yuva420p','-auto-alt-ref','0','-crf','18','-b:v','0');
   else if(format==='gif')args.push('-r',rate,'-an','-c:v','ffv1','-level','3','-pix_fmt','bgr0');
-  else if(format==='png')args.push('-an','-frames:v','1','-c:v','png','-threads','1');
+  else if(format==='png')args.push('-an','-frames:v','1','-c:v','png','-threads','1',...(alpha?['-pix_fmt','rgba']:[]));
+  else if(alpha&&format==='mov')args.push('-r',rate,'-c:v','prores_ks','-profile:v',quality==='high'?'5':'4','-pix_fmt','yuva444p10le','-movflags','+faststart');
+  else if(alpha&&format==='webm')args.push('-r',rate,'-c:v','libvpx-vp9','-deadline','good','-cpu-used','4','-row-mt','1','-pix_fmt','yuva420p','-auto-alt-ref','0','-crf',quality==='high'?'15':quality==='small'?'35':'24','-b:v','0');
   else if(!audioOnly)args.push('-r',rate,...videoEncoderArgs(codec,encoder,quality,videoKbps));
-  if(!internal.compound&&!audioOnly&&!videoOnly&&codec!=='av1'&&!/_(nvenc|qsv|amf)$/.test(encoder||'')&&snapshot.clips.some(c=>effectPasses(c).includes('grain')))args.push('-tune','grain');
+  if(!transparent&&!audioOnly&&!videoOnly&&codec!=='av1'&&!/_(nvenc|qsv|amf)$/.test(encoder||'')&&snapshot.clips.some(c=>effectPasses(c).includes('grain')))args.push('-tune','grain');
   if(audioKbps)args.push('-b:a',audioKbps+'k');
   else if(format==='mp3')args.push('-b:a',quality==='high'?'320k':quality==='small'?'128k':'192k');
   // Keep large filter graphs within Windows command-line limits.
@@ -2622,6 +2648,7 @@ const server=http.createServer(async(req,res)=>{
       return json(res,200,await waveform(m));
     }
     if(p==='/api/encoders'&&req.method==='GET') return json(res,200,await exportEncoders());
+    if(p==='/api/alpha-encoders'&&req.method==='GET')return json(res,200,availableAlphaEncoders(await encoderListing()));
     if(p==='/api/hardware-encoders'&&req.method==='GET')return json(res,200,{codec:u.searchParams.get('codec'),encoders:await hardwareProbe(u.searchParams.get('codec'))});
     if(p==='/api/export-queue'&&req.method==='GET')return json(res,200,exportQueue.list());
     if(p==='/api/export-queue'&&req.method==='POST'){

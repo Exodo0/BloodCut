@@ -3,7 +3,7 @@ import path from 'node:path';
 import {randomUUID} from 'node:crypto';
 
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
-const formats=['mp4','mov','gif','png','wav','mp3'];
+const formats=['mp4','mov','webm','gif','png','wav','mp3'];
 const terminal=new Set(['complete','failed','cancelled','interrupted']);
 
 // The persisted snapshot belongs to the queued export, even after the editor changes.

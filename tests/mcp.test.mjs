@@ -72,6 +72,8 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     assert.ok(list.result.tools.find(t=>t.name==='clip_settings').inputSchema.properties.settings.properties.layerEffectKeys);
     assert.ok(list.result.tools.find(t=>t.name==='clip_settings').inputSchema.properties.settings.properties.surface);
     assert.ok(list.result.tools.find(t=>t.name==='clip_settings').inputSchema.properties.settings.properties.audioMix);
+    assert.ok(list.result.tools.find(t=>t.name==='export_start').inputSchema.properties.format.enum.includes('webm'));
+    assert.equal(list.result.tools.find(t=>t.name==='export_start').inputSchema.properties.alpha.type,'boolean');
     assert.ok(list.result.tools.some(t=>t.name==='speech_voices'));
     assert.equal(list.result.tools.find(t=>t.name==='speech_generate').inputSchema.properties.text.maxLength,2000);
     assert.deepEqual(list.result.tools.find(t=>t.name==='clip_settings').inputSchema.properties.settings.properties.pitchSemitones,{type:'integer',minimum:-12,maximum:12});

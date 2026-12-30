@@ -63,6 +63,10 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:240000,skip:
     assert.equal(await evaluate("!document.getElementById('export-loop-row').hidden && document.getElementById('export-fps').value==='15'"),true);
     await evaluate("document.getElementById('export-format').value='png';document.getElementById('export-format').dispatchEvent(new Event('change'));true");
     assert.equal(await evaluate("!document.getElementById('export-frame-row').hidden && document.getElementById('export-range').disabled"),true);
+    await evaluate("document.getElementById('export-format').value='webm';document.getElementById('export-format').dispatchEvent(new Event('change'));true");
+    assert.equal(await evaluate("document.getElementById('export-alpha').checked && document.getElementById('export-alpha').disabled && !document.getElementById('export-alpha-info').hidden"),true);
+    await evaluate("document.getElementById('export-format').value='mov';document.getElementById('export-format').dispatchEvent(new Event('change'));true");
+    assert.equal(await evaluate("document.getElementById('export-alpha').checked && !document.getElementById('export-alpha').disabled && document.getElementById('export-codec-row').hidden"),true);
     await evaluate("document.getElementById('export-format').value='mp4';document.getElementById('export-format').dispatchEvent(new Event('change'));document.getElementById('export-close').click();true");
     assert.equal(await evaluate("document.querySelector('.preview-frame').getBoundingClientRect().width > 30"),true);
     await evaluate("document.getElementById('canvas-select').value='custom';document.getElementById('canvas-select').dispatchEvent(new Event('change'));document.getElementById('canvas-width').value='800';document.getElementById('canvas-height').value='1000';document.getElementById('canvas-form').requestSubmit();true");

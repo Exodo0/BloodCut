@@ -1808,7 +1808,7 @@ $('opacity-key-form').onsubmit=async e=>{
   if(await command('setClipSettings',{clipId:c.id,settings:{opacityKeyframes}}))editingOpacityTime=null;
 };
 $('opacity-key-clear').onclick=()=>selected&&command('setClipSettings',{clipId:selected,settings:{opacityKeyframes:[]}});
-let exportEncoders=null,exportPresetEditor=null;
+let exportEncoders=null,alphaEncoders=null,exportPresetEditor=null;
 const hardwareEncoderChecks=new Map();
 const exportQueueEditor=setupExportQueue({api,fail});
 $('export').onclick = () => {
@@ -1822,11 +1822,21 @@ $('export').onclick = () => {
   api('/api/encoders').then(encoders=>{exportEncoders=encoders;updateExportControls();}).catch(()=>{
     $('export-encoder-status').textContent='No se pudieron consultar los codificadores de FFmpeg.';
   });
+  api('/api/alpha-encoders').then(encoders=>{alphaEncoders=encoders;updateExportControls();}).catch(()=>{});
 };
 $('export-close').onclick = () => $('export-dialog').close();
 function updateExportControls() {
   const format=$('export-format').value,audioOnly=['wav','mp3'].includes(format),gif=format==='gif',png=format==='png';
-  const encoded=['mp4','mov'].includes(format);
+  const alphaAllowed=['mov','webm','png'].includes(format);
+  if(!alphaAllowed)$('export-alpha').checked=false;
+  if(format==='webm')$('export-alpha').checked=true;
+  const alpha=$('export-alpha').checked;
+  $('export-alpha-row').hidden=!alphaAllowed;$('export-alpha').disabled=!alphaAllowed||format==='webm';
+  $('export-alpha-info').hidden=!alpha;
+  $('export-alpha-info').textContent=alpha&&alphaEncoders&&format!=='png'&&!alphaEncoders[format]?
+    'FFmpeg no dispone del codificador de transparencia para este formato.':
+    'La salida transparente utiliza ProRes 4444 en MOV, VP9 en WebM o RGBA en PNG.';
+  const encoded=['mp4','mov'].includes(format)&&!alpha;
   $('export-resolution').disabled=audioOnly;$('export-fps').disabled=audioOnly;
   $('export-range').disabled=png;$('export-quality').disabled=png;
   $('export-quality').disabled=png||(encoded&&Number($('export-video-rate').value)>0);
@@ -1863,7 +1873,7 @@ function updateExportControls() {
 }
 function updateExportEstimate() {
   const out=$('export-size-estimate'),format=$('export-format').value;
-  out.hidden=!project||!['mp4','mov'].includes(format);if(out.hidden)return;
+  out.hidden=!project||!['mp4','mov'].includes(format)||$('export-alpha').checked;if(out.hidden)return;
   const resolution=$('export-resolution').value,d=exportDimensions(project,resolution==='canvas'?'canvas':+resolution);
   const range=$('export-range').value==='work'?project.workRange:null,ms=range?range.endMs-range.startMs:total();
   const audioIds=new Set(project.media.filter(m=>m.hasAudio).map(m=>m.id));
@@ -1882,12 +1892,14 @@ $('export-format').onchange=()=>{
   if($('export-format').value==='gif')$('export-fps').value='15';
   updateExportControls();
 };
+ $('export-alpha').onchange=updateExportControls;
 for(const id of ['export-codec','export-encoder-mode'])$(id).onchange=updateExportControls;
 function exportOptions() {
   return {
       resolution:$('export-resolution').value==='canvas'?'canvas':+$('export-resolution').value,fps:+$('export-fps').value,quality:$('export-quality').value,format:$('export-format').value,
-      ...(['mp4','mov'].includes($('export-format').value)?{codec:$('export-codec').value,encoderMode:$('export-encoder-mode').value,videoKbps:+$('export-video-rate').value}:{}),
-      ...(['mp4','mov','mp3'].includes($('export-format').value)?{audioKbps:+$('export-audio-rate').value}:{}),
+      ...($('export-alpha').checked?{alpha:true}:{}),
+      ...(['mp4','mov'].includes($('export-format').value)&&!$('export-alpha').checked?{codec:$('export-codec').value,encoderMode:$('export-encoder-mode').value,videoKbps:+$('export-video-rate').value}:{}),
+      ...(['mp4','mov','webm','mp3'].includes($('export-format').value)?{audioKbps:+$('export-audio-rate').value}:{}),
       ...($('export-format').value==='png'?{frameMs:Math.round(+$('export-frame-time').value*1000)}:
         $('export-range').value==='work'?{range:'work'}:{}),
       ...($('export-format').value==='gif'?{gifLoop:$('export-loop').checked}:{})

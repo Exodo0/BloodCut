@@ -4,9 +4,11 @@
   <img src="assets/blood-moon-hero.png" alt="Luna de sangre atravesada por un corte diagonal luminoso" width="900">
 </p>
 
-Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.90 incorpora narración desde texto con voces de Windows.
+Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.91 incorpora exportación con transparencia.
 
 ## Funciones
+
+- Exportar composiciones con canal alfa en MOV ProRes 4444, WebM VP9 o PNG.
 
 - Crear narraciones locales desde texto, escuchar una vista previa e insertarlas en una pista de audio. Las voces disponibles dependen de Windows.
 
@@ -212,6 +214,8 @@ Para crear huecos o combinar zonas, aplica primero una máscara principal y abre
 En títulos y subtítulos, selecciona **Entrada y salida independientes** para configurar dirección, escala, duración e interpolación de cada fase. Elige un preajuste de impulso, rebote, zoom o deslizamiento y pulsa **Aplicar preajuste**. Las operaciones de dividir, mover y duplicar conservan el intervalo de animación. Codex puede enviar `motion` mediante `title_add`, `title_update`, `caption_add` y `caption_update`. Los tipos de fase incluyen `pop`, `zoom` y `bounce`.
 
 En **Exportar**, elige GIF para generar una animación del proyecto o del rango de trabajo. Puedes ajustar frecuencia, calidad y repetición. La conversión utiliza archivos temporales locales y puede requerir bastante espacio. Para guardar una imagen del montaje, elige PNG y selecciona el tiempo y la frecuencia de muestreo. Codex puede usar `export_start` con `format: "gif"` o `format: "png"`, además de `gifLoop` o `frameMs` según corresponda.
+
+Para conservar el canal alfa, elige MOV o PNG y activa **Fondo transparente**. WebM exporta siempre con transparencia. MOV utiliza ProRes 4444 y WebM utiliza VP9. Los fondos añadidos al montaje siguen siendo visibles. Un video opaco conserva su fondo hasta que se le aplique una máscara o clave de color. Codex puede enviar `alpha: true` con `format: "mov"`, `"webm"` o `"png"` mediante `export_start`. `export_alpha_encoders` consulta los codificadores disponibles.
 
 En **Ecualizador y mezcla**, añade claves para automatizar el panorama y las cinco bandas. Cada clave permite elegir la interpolación. La automatización se conserva al dividir, recortar o cambiar la velocidad. Codex puede editarla con `audioMixKeys` mediante `clip_settings`. La exportación de EQ actualiza las bandas por bloques de audio.
 

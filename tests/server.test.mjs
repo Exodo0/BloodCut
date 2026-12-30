@@ -21,6 +21,78 @@ import {defaultClipSurface} from '../public/clip-surface.js';
 import {loopTypes,defaultLoopMotion} from '../public/loop-motion.js';
 import {validPitch,pitchFilters} from '../public/audio-pitch.js';
 
+test('Exportación transparente conserva alfa en PNG, MOV y WebM',{timeout:120000},async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-alpha-'));let s;
+  try {
+    const ff=process.env.FFMPEG||'ffmpeg',source=path.join(dir,'red.mp4');
+    await exec(ff,['-v','error','-f','lavfi','-i','color=red:s=80x80:r=25:d=0.5','-c:v','libx264',source]);
+    s=await startServer(dir);
+    const cmd=async c=>{const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
+    await cmd({type:'setCanvas',canvas:'custom',canvasSize:{width:320,height:180}});
+    const imported=await fetch(s.url+'/api/import?name=red.mp4',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(source)});
+    assert.equal(imported.status,200);const m=await imported.json();
+    await cmd({type:'addClip',clip:{id:'red',mediaId:m.id,trackId:'video-1',startMs:0,inMs:0,outMs:480}});
+    await cmd({type:'setClipSettings',clipId:'red',settings:{opacityPct:50}});
+    for(const format of ['png','mov','webm']) {
+      const r=await request(s,'/api/export',{format,alpha:true,resolution:'canvas',fps:25,...(format==='png'?{frameMs:100}:{})});
+      assert.equal(r.status,200,format+': '+JSON.stringify(r.value));
+      let job;for(let i=0;i<600;i++){job=(await request(s,'/api/jobs/'+r.value.id)).value;if(job.status!=='running')break;await delay(100);}
+      assert.equal(job.status,'complete',format+': '+job.error);
+      const file=path.join(dir,'alpha.'+format);await fs.writeFile(file,Buffer.from(await (await fetch(s.url+job.download)).arrayBuffer()));
+      const rgba=(await exec(ff,['-v','error',...(format==='webm'?['-c:v','libvpx-vp9']:[]),'-i',file,'-vf','format=rgba','-frames:v','1','-f','rawvideo','pipe:1'],{encoding:'buffer'})).stdout;
+      const alpha=(x,y)=>rgba[(y*320+x)*4+3];
+      assert.ok(alpha(5,5)<12,format+' fondo '+alpha(5,5));
+      assert.ok(Math.abs(alpha(160,90)-128)<20,format+' centro '+alpha(160,90));
+    }
+    const still=async(frameMs=100)=>{
+      const r=await request(s,'/api/export',{format:'png',alpha:true,resolution:'canvas',fps:25,frameMs});
+      assert.equal(r.status,200,JSON.stringify(r.value));let job;
+      for(let i=0;i<600;i++){job=(await request(s,'/api/jobs/'+r.value.id)).value;if(job.status!=='running')break;await delay(100);}
+      assert.equal(job.status,'complete',job.error);
+      const file=path.join(dir,'still.png');await fs.writeFile(file,Buffer.from(await (await fetch(s.url+job.download)).arrayBuffer()));
+      return (await exec(ff,['-v','error','-i',file,'-vf','format=rgba','-frames:v','1','-f','rawvideo','pipe:1'],{encoding:'buffer'})).stdout;
+    };
+    await cmd({type:'setClipSettings',clipId:'red',settings:{blendMode:'multiply'}});
+    let rgba=await still(),center=(90*320+160)*4;
+    assert.ok(rgba[center]>180 && Math.abs(rgba[center+3]-128)<20,'Mezcla sobre transparencia '+[...rgba.subarray(center,center+4)]);
+    const blue=path.join(dir,'blue.mp4');
+    await exec(ff,['-v','error','-f','lavfi','-i','color=blue:s=80x80:r=25:d=0.5','-c:v','libx264',blue]);
+    const blueImport=await fetch(s.url+'/api/import?name=blue.mp4',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(blue)});
+    const blueMedia=await blueImport.json(),track=(await cmd({type:'addTrack',kind:'video'})).tracks.at(-1).id;
+    await cmd({type:'addClip',clip:{id:'blue',mediaId:blueMedia.id,trackId:track,startMs:0,inMs:0,outMs:480}});
+    await cmd({type:'setClipSettings',clipId:'blue',settings:{opacityPct:50,blendMode:'multiply'}});
+    rgba=await still();
+    assert.ok(rgba[center]>40&&rgba[center+2]>40&&Math.abs(rgba[center+3]-192)<20,'Dos capas transparentes '+[...rgba.subarray(center,center+4)]);
+    await cmd({type:'delete',clipId:'blue'});
+    await cmd({type:'addAdjustment',id:'grade',settings:{startMs:0,endMs:480,look:'mono'}});
+    rgba=await still();assert.ok(rgba[3]<12 && Math.abs(rgba[center+3]-128)<20,'Ajuste conserva alfa');
+    await cmd({type:'title',text:'Texto',startMs:0,endMs:480,size:160,x:.5,y:.15,color:'white',box:false});
+    rgba=await still();let textPixels=0;
+    for(let y=0;y<35;y++)for(let x=0;x<320;x++)if(rgba[(y*320+x)*4+3]>50)textPixels++;
+    assert.ok(textPixels>10,'El título debe escribir el canal alfa');
+    await cmd({type:'delete',clipId:'red'});
+    await cmd({type:'title',text:'Revelado',startMs:0,endMs:480,size:100,x:.5,y:.85,color:'white',box:false,
+      reveal:{unit:'character',enterMs:100,exitMs:0,easing:'linear'}});
+    rgba=await still();let revealPixels=0;
+    for(let y=130;y<180;y++)for(let x=0;x<320;x++)if(rgba[(y*320+x)*4+3]>50)revealPixels++;
+    assert.ok(revealPixels>10,'El revelado debe escribir el canal alfa');
+    const encoders=await request(s,'/api/alpha-encoders');assert.equal(encoders.status,200);
+    assert.equal(encoders.value.mov,true);assert.equal(encoders.value.webm,true);
+    const queued=await request(s,'/api/export-queue',{name:'Transparencia',options:{format:'webm',alpha:true,resolution:'canvas',fps:25}});
+    assert.equal(queued.status,200,JSON.stringify(queued.value));assert.equal(queued.value.items.at(-1).format,'webm');
+    await request(s,'/api/export-queue/action',{action:'resume'});
+    let item;for(let i=0;i<600;i++){item=(await request(s,'/api/export-queue')).value.items.at(-1);if(item.status!=='queued'&&item.status!=='running')break;await delay(100);}
+    assert.equal(item.status,'complete',item.error);assert.equal((await fetch(s.url+item.download)).status,200);
+    const reimport=await fetch(s.url+'/api/import?name=alpha.webm',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(path.join(dir,'alpha.webm'))});
+    assert.equal(reimport.status,200);const media=await reimport.json();assert.equal(media.hasAlpha,true);
+    await cmd({type:'addClip',clip:{id:'reimport',mediaId:media.id,trackId:'video-1',startMs:1000,inMs:0,outMs:Math.min(480,media.durationMs)}});
+    rgba=await still(1100);assert.ok(Math.abs(rgba[center+3]-128)<20,'Reimportación conserva alfa '+rgba[center+3]);
+    assert.equal((await request(s,'/api/export',{format:'mp4',alpha:true})).status,400);
+    assert.equal((await request(s,'/api/export',{format:'webm'})).status,400);
+    assert.equal((await request(s,'/api/export',{format:'mov',alpha:true,encoderMode:'hardware'})).status,400);
+  }finally{await cleanup(s,dir);}
+});
+
 test('Narración local se previsualiza, importa y exporta como audio',
   {skip:process.platform!=='win32',timeout:120000},async t=>{
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-narration-'));let s;

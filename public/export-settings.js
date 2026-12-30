@@ -17,16 +17,22 @@ export const exportPresets=[
 export function validExportPreset(p) {
   return !!p&&typeof p.name==='string'&&p.name.trim().length>0&&p.name.length<=60&&typeof p.id==='string'&&
     ['480','720','1080','2160','canvas'].includes(p.resolution)&&videoRates.includes(p.fps)&&
-    ['mp4','mov'].includes(p.format)&&['small','balanced','high'].includes(p.quality)&&
+    ['mp4','mov','webm'].includes(p.format)&&['small','balanced','high'].includes(p.quality)&&
     videoCodecs.includes(p.codec)&&Number.isSafeInteger(p.videoKbps)&&Number.isSafeInteger(p.audioKbps)&&validEncoding(p);
 }
-export function validEncoding({format='mp4',codec='h264',videoKbps=0,audioKbps=0,encoderMode='software'}={}) {
+export function validEncoding({format='mp4',codec='h264',videoKbps=0,audioKbps=0,encoderMode='software',alpha=false}={}) {
+  if(typeof alpha!=='boolean'||alpha&&!['mov','webm','png'].includes(format)||format==='webm'&&!alpha)return false;
+  if(alpha&&(codec!=='h264'||videoKbps!==0||encoderMode!=='software'))return false;
   if(!encoderModes.includes(encoderMode)||!['mp4','mov'].includes(format)&&encoderMode!=='software')return false;
   if(!videoCodecs.includes(codec)||!Number.isSafeInteger(videoKbps)||videoKbps<0||videoKbps>200000||
     (videoKbps>0&&videoKbps<100)||!(audioKbps===0||audioBitrates.includes(audioKbps)))return false;
   if(!['mp4','mov'].includes(format)&&(codec!=='h264'||videoKbps!==0))return false;
   if(format==='mov'&&codec==='av1')return false;
   return !['wav','gif','png'].includes(format)||audioKbps===0;
+}
+export function availableAlphaEncoders(list) {
+  const names=new Set([...list.matchAll(/^\s*V[^\s]*\s+(\S+)/gm)].map(m=>m[1]));
+  return {mov:names.has('prores_ks'),webm:names.has('libvpx-vp9')};
 }
 export function availableVideoEncoders(list) {
   const names=new Set([...list.matchAll(/^\s*V[^\s]*\s+(\S+)/gm)].map(m=>m[1]));
