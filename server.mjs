@@ -29,7 +29,7 @@ import {hasHsl,hslCube,mergeHsl} from './public/hsl.js';
 import {hslAt,sliceHslKeys,validHslKeys,HSL_HALD_SIDE} from './public/hsl-automation.js';
 import {sliceMaskKeys,bezierAt,rasterizeBezier,validMaskKeys} from './public/bezier.js';
 import {sliceBounds,validBoundsKeys} from './public/mask-bounds.js';
-import {transitionTypes,transitionScale,slideOffset,hasScaleMotion,isSlide,isDip,shapeFilter,spinFilter} from './public/transitions.js';
+import {transitionTypes,transitionEasings,transitionExpression,transitionAlphaFilter,transitionScale,slideOffset,hasScaleMotion,isSlide,isDip,shapeFilter,spinFilter} from './public/transitions.js';
 import {sliceClipMotion,resetClipMotionWindow,clipMotionExpressions} from './public/clip-motion.js';
 import {sliceLayerEffectKeys,validLayerEffectKeys,effectPasses,effectExpression} from './public/layer-effects.js';
 import {sliceGradeKeys,validGradeKeys,animatedGradeFilter} from './public/color-automation.js';
@@ -194,7 +194,7 @@ const serial = fn => { const next=queue.then(fn); queue=next.catch(()=>{}); retu
 function refreshSubjectLinks(next,previous) {
   const clips=next.clips.map(c=>({...c})),trackIndex=id=>next.tracks.findIndex(t=>t.id===id);
   const sourceState=c=>c&&[c.trackId,c.mediaId,c.stabilizedId,c.startMs,c.inMs,c.outMs,c.speedPct,c.speedCurve,c.fit,c.sourceCrop,c.cropX,c.cropY,c.cropFrames,
-    c.flipX,c.flipY,c.rotation,c.keyframes,c.fadeInMs,c.transitionType,c.trackingFrames];
+    c.flipX,c.flipY,c.rotation,c.keyframes,c.fadeInMs,c.transitionType,c.transitionEasing,c.trackingFrames];
   const targetState=c=>c&&[c.trackId,c.startMs,c.inMs,c.outMs,c.speedPct,c.speedCurve];
   for(const overlay of [...clips].sort((a,b)=>trackIndex(a.trackId)-trackIndex(b.trackId))) {
     const link=overlay.subjectLink,track=next.tracks.find(t=>t.id===overlay.trackId);
@@ -1394,14 +1394,15 @@ async function command(c) {
         .sort((a,b)=>b.startMs-a.startMs)[0];
       const ms=c.durationMs;
       const transitionType=c.transitionType||'dissolve';
+      const transitionEasing=c.transitionEasing??'linear';
       if(!incoming||track?.kind!=='video'||!previous||previous.startMs+duration(previous)!==incoming.startMs||
-        !transitionTypes.includes(transitionType)||
+        !transitionTypes.includes(transitionType)||!transitionEasings.includes(transitionEasing)||
         !Number.isSafeInteger(ms)||ms<100||ms>=duration(previous)||ms>=duration(incoming)||
         ms+Math.max(incoming.fadeOutMs||0,incoming.audioTailMs||0)>duration(incoming))throw Error('Se requieren dos clips consecutivos y un fundido válido');
       const clips=project.clips.map(x=>{
         if(x.id===previous.id)return {...x,fadeOutMs:0,audioTailMs:ms,fadeInMs:Math.min(x.fadeInMs||0,duration(x)-ms)};
         if(x.trackId===incoming.trackId&&x.startMs>=incoming.startMs)
-          return {...x,startMs:x.startMs-ms,...(x.id===incoming.id?{fadeInMs:ms,transitionType}:{})};
+          return {...x,startMs:x.startMs-ms,...(x.id===incoming.id?{fadeInMs:ms,transitionType,transitionEasing}:{})};
         return x;
       });
       return save({...project,clips,revision:project.revision+1});
@@ -2053,7 +2054,7 @@ async function exportVideo(options={},source=project,internal={}) {
       }
       const mask=settings.extraMasks?.length?'':maskFilter(settings);if(mask)vf+=','+mask;
       const wipe=wipeFilter(settings);if(wipe)vf+=','+wipe;
-      else if(fadeIn&&settings.transitionType==='dissolve')vf+=',fade=t=in:st=0:d='+fadeIn+':alpha=1';
+      else if(fadeIn&&settings.transitionType==='dissolve')vf+=settings.transitionEasing==='linear'?',fade=t=in:st=0:d='+fadeIn+':alpha=1':','+transitionAlphaFilter(settings);
       const shape=shapeFilter(settings);if(shape)vf+=','+shape;
       const motionAlpha=clipMotionExpressions(settings.clipMotion,len,0,'T').opacity;
       if(settings.opacityKeyframes.length>1||motionAlpha!=='1') {
@@ -2063,7 +2064,7 @@ async function exportVideo(options={},source=project,internal={}) {
         const opacity=settings.opacityKeyframes[0]?.opacityPct??settings.opacityPct;
         if(opacity!==100)vf+=",lut=a='val*"+opacity+"/100'";
       }
-      if(fadeIn&&isDip(settings.transitionType))vf+=',fade=t=in:st='+fadeIn/2+':d='+fadeIn/2+':alpha=1';
+      if(fadeIn&&isDip(settings.transitionType))vf+=settings.transitionEasing==='linear'?',fade=t=in:st='+fadeIn/2+':d='+fadeIn/2+':alpha=1':','+transitionAlphaFilter(settings,true);
       const spin=spinFilter(settings);if(spin)vf+=','+spin;
       if(fadeOut)vf+=',fade=t=out:st='+Math.max(0,len/1000-fadeOut)+':d='+fadeOut+':alpha=1';
       vf+=',setpts=PTS+'+start+'/TB';
@@ -2189,7 +2190,9 @@ async function exportVideo(options={},source=project,internal={}) {
     const blend=blendFilter(v.blendMode),enable='enable=between(t\\,'+v.start+'\\,'+v.end+')';
     if(v.settings.fadeInMs&&isDip(v.settings.transitionType)) {
       const k=v.n,half=v.settings.fadeInMs/2000,finish=v.start+half*2;
-      filters.push('color=c='+(v.settings.transitionType==='dipBlack'?'black':'white')+':s='+width+'x'+height+':r='+rate+':d='+totalDuration+',format=yuva420p,fade=t=in:st='+v.start+':d='+half+':alpha=1[dip'+k+']');
+      const dipAlpha=v.settings.transitionEasing==='linear'?'format=yuva420p,fade=t=in:st='+v.start+':d='+half+':alpha=1':
+        "format=yuva444p,geq=lum='lum(X,Y)':cb='cb(X,Y)':cr='cr(X,Y)':a='255*min(1,2*("+transitionExpression(v.settings,'T',v.start)+"))',format=yuva420p";
+      filters.push('color=c='+(v.settings.transitionType==='dipBlack'?'black':'white')+':s='+width+'x'+height+':r='+rate+':d='+totalDuration+','+dipAlpha+'[dip'+k+']');
       filters.push('['+last+'][dip'+k+']overlay='+(internal.compound?'format=auto:':'')+'enable=between(t\\,'+v.start+'\\,'+finish+'):eof_action=pass[withdip'+k+']');
       last='withdip'+k;
     }

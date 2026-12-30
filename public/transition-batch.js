@@ -1,5 +1,5 @@
 import {duration,clipDefaults,validSettings} from './editing.js';
-import {transitionTypes} from './transitions.js';
+import {transitionTypes,transitionEasings} from './transitions.js';
 
 const end=c=>c.startMs+duration(c);
 const overlap=(a,b)=>Math.max(0,Math.min(end(a),end(b))-Math.max(a.startMs,b.startMs));
@@ -26,9 +26,9 @@ export function transitionCuts(project,trackId,ms) {
 }
 // Ripple the chosen video track and its linked clips together. Reject new
 // collisions on other tracks so unrelated material is never overwritten.
-export function planTransitionBatch(project,{trackId,clipIds,durationMs:ms,transitionType='dissolve'}={}) {
+export function planTransitionBatch(project,{trackId,clipIds,durationMs:ms,transitionType='dissolve',transitionEasing='linear'}={}) {
   const fail=error=>({error});
-  if(!Number.isSafeInteger(ms)||ms<100||ms>10000||!transitionTypes.includes(transitionType))
+  if(!Number.isSafeInteger(ms)||ms<100||ms>10000||!transitionTypes.includes(transitionType)||!transitionEasings.includes(transitionEasing))
     return fail('Duración o tipo de transición inválido.');
   if(!Array.isArray(clipIds)||!clipIds.length||clipIds.length>200||new Set(clipIds).size!==clipIds.length)
     return fail('Selecciona entre 1 y 200 cortes.');
@@ -65,7 +65,7 @@ export function planTransitionBatch(project,{trackId,clipIds,durationMs:ms,trans
       c.startMs-=ms;
     }
     a.fadeOutMs=0;a.audioTailMs=ms;
-    b.fadeInMs=ms;b.transitionType=transitionType;
+    b.fadeInMs=ms;b.transitionType=transitionType;b.transitionEasing=transitionEasing;
     for(const c of outAudio){c.fadeOutMs=0;c.audioTailMs=ms;}
     for(const c of inAudio)c.fadeInMs=ms;
   }

@@ -5,7 +5,7 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {hslBands} from './public/hsl.js';
-import {transitionTypes} from './public/transitions.js';
+import {transitionTypes,transitionEasings} from './public/transitions.js';
 import {clipMotionTypes} from './public/clip-motion.js';
 import {canvases} from './public/canvas-formats.js';
 import {attributeGroups} from './public/clip-attributes.js';
@@ -114,11 +114,11 @@ const textReveal={anyOf:[{type:'null'},schema({unit:{type:'string',enum:['charac
   easing:{type:'string',enum:['linear','easeIn','easeOut','easeInOut']}},['unit','enterMs','exitMs','easing'])]};
 const tools=[
   ['transition_batch_preview','Consultar cortes y desplazamientos de una transición en lote',schema({
-    trackId:str,durationMs:{type:'integer',minimum:100,maximum:10000},transitionType:{type:'string',enum:transitionTypes},
+    trackId:str,durationMs:{type:'integer',minimum:100,maximum:10000},transitionType:{type:'string',enum:transitionTypes},transitionEasing:{type:'string',enum:transitionEasings},
     clipIds:{type:'array',maxItems:200,items:str}
   },['trackId','durationMs'])],
   ['transition_batch_apply','Aplicar transiciones a los cortes indicados en una operación',schema({
-    trackId:str,durationMs:{type:'integer',minimum:100,maximum:10000},transitionType:{type:'string',enum:transitionTypes},
+    trackId:str,durationMs:{type:'integer',minimum:100,maximum:10000},transitionType:{type:'string',enum:transitionTypes},transitionEasing:{type:'string',enum:transitionEasings},
     clipIds:{type:'array',maxItems:200,items:str},...rev
   },['trackId','durationMs','clipIds'])],
   ['title_template_list','Consultar diseños de títulos animados',schema()],
@@ -225,6 +225,7 @@ const tools=[
   ['clip_settings','Ajustar velocidad, volumen, color y fundidos',schema({clipId:str,settings:{type:'object',properties:{
     speedPct:{type:'integer',minimum:25,maximum:400},volumePct:{type:'integer',minimum:0,maximum:200},
     muted:{type:'boolean'},look:{type:'string',enum:['normal','mono','vivid','bright','soft']},fadeInMs:num,fadeOutMs:num,audioTailMs:num,
+    transitionType:{type:'string',enum:transitionTypes},transitionEasing:{type:'string',enum:transitionEasings},
     audioFadeInCurve:{type:'string',enum:['linear','equalPower']},audioFadeOutCurve:{type:'string',enum:['linear','equalPower']},
     blendMode:{type:'string',enum:['normal','multiply','screen','overlay','darken','lighten','difference']},
     opacityPct:{type:'number',minimum:0,maximum:100},
@@ -310,7 +311,7 @@ const tools=[
   ['ducking_clear','Quitar la atenuación automática',schema({clipId:str,...rev},['clipId'])],
   ['reverse_clear','Restaurar la dirección original del clip',schema({clipId:str,...rev},['clipId'])],
   ['stabilization_clear','Quitar la estabilización de un clip',schema({clipId:str,...rev},['clipId'])],
-  ['transition_dissolve','Aplicar una transición desde el clip anterior y desplazar los clips siguientes',schema({clipId:str,durationMs:num,transitionType:{type:'string',enum:transitionTypes},...rev},['clipId','durationMs'])],
+  ['transition_dissolve','Aplicar una transición desde el clip anterior y desplazar los clips siguientes',schema({clipId:str,durationMs:num,transitionType:{type:'string',enum:transitionTypes},transitionEasing:{type:'string',enum:transitionEasings},...rev},['clipId','durationMs'])],
   ['audio_crossfade','Cruzar dos clips de audio consecutivos y desplazar los siguientes',schema({clipId:str,durationMs:num,curve:{type:'string',enum:['linear','equalPower']},...rev},['clipId','durationMs'])],
   ['canvas_set','Cambiar el formato del lienzo. Para custom indica dimensiones pares.',schema({
     canvas:{type:'string',enum:[...Object.keys(canvases),'custom']},

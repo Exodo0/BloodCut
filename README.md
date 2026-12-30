@@ -4,7 +4,7 @@
   <img src="assets/blood-moon-hero.png" alt="Luna de sangre atravesada por un corte diagonal luminoso" width="900">
 </p>
 
-Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.83 incorpora revelado de texto.
+Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.84 incorpora interpolación de transiciones.
 
 ## Funciones
 
@@ -129,6 +129,8 @@ Con los videos seleccionados, pulsa **Multicámara**. Reproduce y pulsa una cám
 **Intensidad de LUT animada.** Abre **Biblioteca de looks**, elige un look y añade fotogramas en distintos tiempos. Ajusta la intensidad y la interpolación de cada clave. El visor y la exportación mezclan el look con el origen según el tiempo. Al cortar, recortar o cambiar la velocidad se conservan las claves. MCP admite `lutStrengthKeys` en `clip_settings`. Aplicar un look fijo con `color_lut_apply` reemplaza la animación de intensidad.
 
 **Revelado de texto.** En un título o subtítulo elige **Máquina de escribir** o **Palabra por palabra**. Configura la entrada, la salida inversa opcional y la interpolación. El texto conserva su posición mientras aparece y puede combinarse con movimiento y resaltado de palabras. Se admiten hasta 200 unidades y texto sin barras inversas ni llaves. MCP acepta `reveal` en `title_add`, `title_update`, `caption_add` y `caption_update`.
+
+**Interpolación de transiciones.** Al aplicar una transición de video, elige una curva lineal, de aceleración, de desaceleración o suave. Para cambiar una transición existente, selecciona su clip de entrada y pulsa **Actualizar interpolación del clip**. La opción también está disponible al aplicar transiciones en lote. MCP acepta `transitionEasing` en `transition_dissolve`, `transition_batch_apply` y `clip_settings`.
 
 En el primer inicio aparece una guía breve para importar, montar y exportar. Puedes abrirla de nuevo con **Guía** en la barra superior.
 

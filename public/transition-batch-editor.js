@@ -11,7 +11,7 @@ export function setupTransitionBatch({getProject,getSelected,commit}) {
   const pageSize=100;
   const ms=()=>Math.round(Number(f('duration').value)*1000);
   const options=()=>({trackId:f('track').value,clipIds:cuts.filter(c=>!c.reason&&selected.has(c.clipId)).map(c=>c.clipId),
-    durationMs:ms(),transitionType:f('type').value});
+    durationMs:ms(),transitionType:f('type').value,transitionEasing:f('easing').value});
   for(const type of transitionTypes) {
     const o=document.createElement('option');o.value=type;o.textContent=labels[type];f('type').append(o);
   }

@@ -3010,3 +3010,34 @@ test('Revelado de títulos y subtítulos se exporta y conserva su fase al dividi
     assert.deepEqual(state.captions.find(t=>t.id==='right-caption').revealRange,{startMs:0,endMs:2000});
   }finally{await cleanup(s,dir);}
 });
+
+test('La interpolación de transiciones modifica la exportación de disolución, barrido y paso de color',{timeout:120000},async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-transition-ease-'));let s;
+  try{
+    const ff=process.env.FFMPEG||'ffmpeg';s=await startServer(dir);
+    const cmd=async c=>{const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
+    const color=async name=>{const file=path.join(dir,name+'.png');await exec(ff,['-v','error','-f','lavfi','-i','color='+name+':s=160x90','-frames:v','1','-threads','1',file]);
+      const r=await fetch(s.url+'/api/import?name='+name+'.png',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(file)});assert.equal(r.status,200);return r.json();};
+    const red=await color('red'),blue=await color('blue');
+    await cmd({type:'setCanvas',canvas:'custom',canvasSize:{width:320,height:180}});
+    await cmd({type:'addClip',clip:{id:'a',mediaId:red.id,trackId:'video-1',startMs:0,inMs:0,outMs:1000}});
+    await cmd({type:'addClip',clip:{id:'b',mediaId:blue.id,trackId:'video-1',startMs:1000,inMs:0,outMs:1000}});
+    for(const type of ['dissolve','wipeLeft','dipWhite','slideLeft','zoomIn','spin']){
+      await cmd({type:'crossfade',clipId:'b',durationMs:500,transitionType:type,transitionEasing:'easeIn'});
+      const job=await request(s,'/api/export',{format:'png',resolution:'canvas',frameMs:750});assert.equal(job.status,200,JSON.stringify(job.value));
+      let result;for(let i=0;i<500;i++){result=(await request(s,'/api/jobs/'+job.value.id)).value;if(result.status!=='running')break;await delay(100);}
+      assert.equal(result.status,'complete',type+': '+result.error);
+      const file=path.join(dir,type+'.png');await fs.writeFile(file,Buffer.from(await (await fetch(s.url+result.download)).arrayBuffer()));
+      const pixel=async x=>(await exec(ff,['-v','error','-i',file,'-vf','crop=2:2:'+x+':80,format=rgb24','-frames:v','1','-f','rawvideo','pipe:1'],{encoding:'buffer'})).stdout;
+      const p=await pixel(128);
+      if(type==='dissolve')assert.ok(p[0]>140&&p[2]>35&&p[2]<110,JSON.stringify([...p]));
+      if(type==='wipeLeft')assert.ok(p[0]>170&&p[2]<70,JSON.stringify([...p]));
+      if(type==='dipWhite')assert.ok(p[0]>180&&p[1]>70&&p[1]<190,JSON.stringify([...p]));
+      if(type==='slideLeft')assert.ok(p[0]>170&&p[2]<70,JSON.stringify([...p]));
+      if(type==='zoomIn'){const edge=await pixel(35);assert.ok(edge[0]>170&&edge[2]<70,JSON.stringify([...edge]));}
+      if(type==='spin')assert.ok(p[2]>150,JSON.stringify([...p]));
+      await cmd({type:'undo'});
+    }
+    assert.equal((await request(s,'/api/command',{type:'crossfade',clipId:'b',durationMs:500,transitionEasing:'bad'})).status,400);
+  }finally{await cleanup(s,dir);}
+});

@@ -315,6 +315,8 @@
         <h3 class="panel-title">Transición</h3>
         <label>Tipo<select id="transition-type"><option value="dissolve">Disolución</option><option value="wipeLeft">Barrido desde la izquierda</option><option value="wipeRight">Barrido desde la derecha</option><option value="slideLeft">Deslizar desde la izquierda</option><option value="slideRight">Deslizar desde la derecha</option><option value="slideUp">Deslizar desde arriba</option><option value="slideDown">Deslizar desde abajo</option><option value="zoomIn">Acercar</option><option value="zoomOut">Alejar</option><option value="iris">Iris</option><option value="centerX">Abrir horizontalmente desde el centro</option><option value="centerY">Abrir verticalmente desde el centro</option><option value="diagonal">Barrido diagonal</option><option value="spin">Giro</option><option value="dipBlack">Paso a negro</option><option value="dipWhite">Paso a blanco</option></select></label>
         <label>Duración (s)<input id="transition-ms" type="number" min=".1" step=".1" value=".5" required></label>
+        <label>Interpolación<select id="transition-easing"><option value="linear">Lineal</option><option value="easeIn">Acelerar</option><option value="easeOut">Desacelerar</option><option value="easeInOut">Suave</option></select></label>
+        <button id="transition-easing-apply" type="button">Actualizar interpolación del clip</button>
         <button type="submit">Aplicar desde el clip anterior</button>
       </form>
       <form id="audio-transition-form" class="inspector-fields" hidden style="margin-top:16px">
@@ -976,6 +978,7 @@
     <label>Pista de video<select id="transition-batch-track"></select></label>
     <label>Tipo<select id="transition-batch-type"></select></label>
     <label>Duración (s)<input id="transition-batch-duration" type="number" min=".1" max="10" step=".1" value=".5"></label>
+    <label>Interpolación<select id="transition-batch-easing"><option value="linear">Lineal</option><option value="easeIn">Acelerar</option><option value="easeOut">Desacelerar</option><option value="easeInOut">Suave</option></select></label>
   </div>
   <div class="dialog-actions"><button id="transition-batch-all" type="button">Seleccionar hasta 200</button><button id="transition-batch-none" type="button">Quitar selección</button></div>
   <div id="transition-batch-cuts" class="transition-batch-cuts"></div>

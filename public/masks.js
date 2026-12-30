@@ -1,5 +1,6 @@
 import {bezierAt,bezierPath,rasterizeBezier} from './bezier.js';
 import {boundsAt,boundsExpression} from './mask-bounds.js';
+import {transitionExpression,transitionFactor} from './transitions.js';
 // Masks use canvas coordinates before clip transforms.
 export const defaultPolygon=()=>[{x:150,y:150},{x:850,y:150},{x:850,y:850},{x:150,y:850}];
 const cross=(a,b,c)=>(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
@@ -107,12 +108,12 @@ export function maskFilter(s) {
 }
 export function wipeFilter(s) {
   if(!s.fadeInMs||!['wipeLeft','wipeRight'].includes(s.transitionType))return '';
-  const p='T/'+s.fadeInMs*0.001,coordinate=s.transitionType==='wipeLeft'?'X/W':'1-X/W';
+  const p=transitionExpression(s,'T'),coordinate=s.transitionType==='wipeLeft'?'X/W':'1-X/W';
   const alpha='clip(('+p+'-('+coordinate+'))*100,0,1)';
   return "geq=lum='lum(X,Y)':cb='cb(X,Y)':cr='cr(X,Y)':a='alpha(X,Y)*("+alpha+")'";
 }
 export function previewWipe(s,elapsed) {
   if(!s.fadeInMs||!['wipeLeft','wipeRight'].includes(s.transitionType))return null;
-  const p=Math.max(0,Math.min(1,elapsed/s.fadeInMs))*101;
+  const p=transitionFactor(s,elapsed)*101;
   return 'linear-gradient(to '+(s.transitionType==='wipeLeft'?'right':'left')+', black '+Math.max(0,p-1)+'%, transparent '+p+'%)';
 }

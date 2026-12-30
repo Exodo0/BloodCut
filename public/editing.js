@@ -8,7 +8,7 @@ import {validCurveKeys} from './curve-automation.js';
 import {validHsl} from './hsl.js';
 import {defaultBezier,validBezier,validMaskKeys} from './bezier.js';
 import {validBoundsKeys} from './mask-bounds.js';
-import {transitionTypes} from './transitions.js';
+import {transitionTypes,transitionEasings,transitionFactor} from './transitions.js';
 import {defaultLayerEffects,validLayerEffects,validLayerEffectKeys} from './layer-effects.js';
 import {defaultAudioMix,validAudioMix} from './audio-mix.js';
 import {validAudioMixKeys} from './audio-automation.js';
@@ -47,6 +47,7 @@ export const clipDefaults = c => ({
   maskWidth:c.maskWidth ?? 80,maskHeight:c.maskHeight ?? 80,maskFeather:c.maskFeather ?? 0,maskPoints:c.maskPoints ?? defaultPolygon(),speedCurve:c.speedCurve ?? null,
   maskBezier:c.maskBezier??defaultBezier(),maskKeyframes:c.maskKeyframes??[],maskInverted:c.maskInverted??false,maskBoundsKeys:c.maskBoundsKeys??[],extraMasks:c.extraMasks??[],
   brightness:c.brightness ?? 0,contrast:c.contrast ?? 100,saturation:c.saturation ?? 100,transitionType:c.transitionType ?? 'dissolve',
+  transitionEasing:c.transitionEasing??'linear',
   colorKeys:c.colorKeys??[],
   curveKeys:c.curveKeys??[],
   hslKeys:c.hslKeys??[],
@@ -69,7 +70,7 @@ export function validSettings(s, len) {
     typeof s.maskInverted==='boolean'&&validBoundsKeys(s.maskBoundsKeys,len)&&[s.maskWidth,s.maskHeight].every(n=>Number.isInteger(n)&&n>=1&&n<=100)&&validCurve(s.speedCurve)&&
     Number.isInteger(s.brightness)&&s.brightness>=-100&&s.brightness<=100&&
     [s.contrast,s.saturation].every(n=>Number.isInteger(n)&&n>=0&&n<=200)&&
-    transitionTypes.includes(s.transitionType)&&typeof s.flipX==='boolean'&&typeof s.flipY==='boolean'&&
+    transitionTypes.includes(s.transitionType)&&transitionEasings.includes(s.transitionEasing)&&typeof s.flipX==='boolean'&&typeof s.flipY==='boolean'&&
     Number.isInteger(s.rotation)&&s.rotation>=0&&s.rotation<360&&Number.isFinite(s.gainDb)&&s.gainDb>=-24&&s.gainDb<=24&&
     [s.cropX,s.cropY].every(n=>Number.isInteger(n)&&n>=0&&n<=100)&&Object.hasOwn(blendModes,s.blendMode)&&validColorCurves(s.colorCurves)&&validHsl(s.hsl)&&
     validLayerEffects(s.layerEffects)&&validLayerEffectKeys(s.layerEffectKeys,len)&&validAudioMix(s.audioMix)&&validAudioMixKeys(s.audioMixKeys,len)&&validCanvasBackground(s.canvasBackground)&&
@@ -95,5 +96,7 @@ export function fadeLevel(c,elapsed,audio=false) {
   const tail=audio?Math.max(fadeOutMs,c.audioTailMs||0):fadeOutMs;
   const clamp=v=>Math.max(0,Math.min(1,v));
   const shape=(v,curve)=>audio&&curve==='equalPower'?Math.sin(clamp(v)*Math.PI/2):clamp(v);
-  return Math.min(shape(fadeInMs?elapsed/fadeInMs:1,c.audioFadeInCurve),shape(tail?(len-elapsed)/tail:1,c.audioFadeOutCurve));
+  const enter=audio?shape(fadeInMs?elapsed/fadeInMs:1,c.audioFadeInCurve):
+    (!c.transitionType||c.transitionType==='dissolve'?transitionFactor(c,elapsed):1);
+  return Math.min(enter,shape(tail?(len-elapsed)/tail:1,c.audioFadeOutCurve));
 }

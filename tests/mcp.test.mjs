@@ -66,6 +66,7 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     const proxies=await rpc('tools/call',{name:'proxy_list',arguments:{profile:540}});assert.equal(JSON.parse(proxies.result.content[0].text).profile,540);
     for(const name of ['clip_settings','transition_dissolve','title_add','canvas_set','export_start','sticker_list','sticker_add','clip_reframe','audio_duck','clip_reverse','clip_group_move','clip_group_delete','clip_slip','media_insert','subject_track','subject_attach','subject_detach'])assert.ok(list.result.tools.some(t=>t.name===name));
     assert.ok(list.result.tools.find(t=>t.name==='transition_dissolve').inputSchema.properties.transitionType.enum.includes('iris'));
+    assert.ok(list.result.tools.find(t=>t.name==='transition_dissolve').inputSchema.properties.transitionEasing.enum.includes('easeInOut'));
     assert.ok(list.result.tools.find(t=>t.name==='clip_settings').inputSchema.properties.settings.properties.layerEffectKeys);
     assert.ok(list.result.tools.find(t=>t.name==='clip_settings').inputSchema.properties.settings.properties.audioMix);
     assert.ok(list.result.tools.find(t=>t.name==='clip_settings').inputSchema.properties.settings.properties.canvasBackground);
@@ -254,9 +255,10 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     const batchPlan=JSON.parse(batchPreview.result.content[0].text);
     assert.deepEqual(batchPlan.clipIds,['av2']);assert.equal(batchPlan.shiftMs,200);
     const batchApply=await rpc('tools/call',{name:'transition_batch_apply',arguments:{
-      trackId:'video-1',clipIds:batchPlan.clipIds,durationMs:200,transitionType:'iris',expectedRevision:batchPlan.revision}});
+      trackId:'video-1',clipIds:batchPlan.clipIds,durationMs:200,transitionType:'iris',transitionEasing:'easeOut',expectedRevision:batchPlan.revision}});
     assert.ok(!batchApply.result.isError,JSON.stringify(batchApply));
     assert.equal(JSON.parse(batchApply.result.content[0].text).clips.find(c=>c.id==='av2').startMs,800);
+    assert.equal(JSON.parse(batchApply.result.content[0].text).clips.find(c=>c.id==='av2').transitionEasing,'easeOut');
     await rpc('tools/call',{name:'project_undo',arguments:{}});
     await rpc('tools/call',{name:'project_undo',arguments:{}});
     assert.ok(list.result.tools.some(t=>t.name==='volume_envelope_apply'));
