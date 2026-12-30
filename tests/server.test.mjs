@@ -150,6 +150,44 @@ test('Narración local se previsualiza, importa y exporta como audio',
   }finally{await cleanup(s,dir);}
 });
 
+test('Reducción de ruido local en vista previa, exportación y curvas de velocidad',{timeout:90000},async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-denoise-'));let s;
+  try {
+    const ff=process.env.FFMPEG||'ffmpeg',source=path.join(dir,'noise.wav');
+    await exec(ff,['-v','error','-f','lavfi','-i','anoisesrc=color=white:amplitude=0.02:sample_rate=48000:duration=2',
+      '-f','lavfi','-i','sine=frequency=440:sample_rate=48000:duration=1',
+      '-filter_complex','[1:a]volume=0.15,adelay=1000:all=1[voice];[0:a][voice]amix=inputs=2:normalize=0','-c:a','pcm_s16le',source]);
+    s=await startServer(dir);
+    const imported=await fetch(s.url+'/api/import?name=noise.wav',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(source)});
+    assert.equal(imported.status,200);const m=await imported.json();
+    const cmd=async c=>{const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
+    await cmd({type:'addClip',clip:{id:'noise',mediaId:m.id,trackId:'audio-1',startMs:0,inMs:0,outMs:2000}});
+    const rms=async file=>{
+      const b=(await exec(ff,['-v','error','-i',file,'-ac','1','-ar','48000','-f','s16le','pipe:1'],{encoding:'buffer'})).stdout;
+      let sum=0,count=0;for(let i=24000;i<40000;i++){const v=b.readInt16LE(i*2);sum+=v*v;count++;}
+      return Math.sqrt(sum/count);
+    };
+    const preview=await request(s,'/api/audio-preview',{mediaId:m.id,semitones:0,noiseReduction:100});
+    assert.equal(preview.status,200,JSON.stringify(preview.value));
+    const file=path.join(dir,'preview.flac');await fs.writeFile(file,Buffer.from(await (await fetch(s.url+preview.value.url)).arrayBuffer()));
+    const original=await rms(source),filtered=await rms(file);
+    assert.ok(filtered<original*.9,'Ruido de vista previa '+filtered+' / '+original);
+    assert.equal((await request(s,'/api/audio-preview',{mediaId:m.id,semitones:0,noiseReduction:101})).status,400);
+    assert.equal((await request(s,'/api/command',{type:'setClipSettings',clipId:'noise',settings:{noiseReduction:-1}})).status,400);
+    await cmd({type:'setClipSettings',clipId:'noise',settings:{noiseReduction:100}});
+    const render=async()=>{
+      const start=await request(s,'/api/export',{format:'wav'});assert.equal(start.status,200,JSON.stringify(start.value));
+      let job;for(let i=0;i<400;i++){job=(await request(s,'/api/jobs/'+start.value.id)).value;if(job.status!=='running')break;await delay(100);}
+      assert.equal(job.status,'complete',job.error);
+      const out=path.join(dir,'out.wav');await fs.writeFile(out,Buffer.from(await (await fetch(s.url+job.download)).arrayBuffer()));return out;
+    };
+    assert.ok(await rms(await render())<original*.9,'Ruido exportado');
+    await cmd({type:'setClipSettings',clipId:'noise',settings:{pitchSemitones:3,speedCurve:[{at:0,rate:100},{at:1000,rate:120}]}});
+    await render();
+    await cmd({type:'setClipSettings',clipId:'noise',settings:{noiseReduction:0}});
+  }finally{await cleanup(s,dir);}
+});
+
 test('Tono de audio conserva la duración en vista previa y exportación',{timeout:90000},async()=>{
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-pitch-'));let s;
   try {

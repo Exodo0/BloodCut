@@ -18,3 +18,12 @@ test('Los atributos conservan instantáneas y adaptan las claves a la duración'
   assert.throws(()=>pasteAttributes(target,['video'],clip,['unknown']));
   const invalid=structuredClone(clip);invalid.groups.opacity.extra=true;assert.equal(validClipboard(invalid),false);
 });
+
+test('La reducción de ruido se copia y los portapapeles anteriores siguen siendo válidos',()=>{
+  const source={inMs:0,outMs:1000,noiseReduction:65};
+  const copied=copyAttributes(source,['audio']);
+  assert.equal(pasteAttributes({inMs:0,outMs:1000},['audio'],copied,['audio']).noiseReduction,65);
+  delete copied.groups.audio.noiseReduction;
+  assert.equal(validClipboard(copied),true);
+  assert.equal(pasteAttributes({inMs:0,outMs:1000},['audio'],copied,['audio']).noiseReduction,0);
+});

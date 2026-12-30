@@ -84,6 +84,7 @@ import {createHardwareProbe} from './hardware-encoders.mjs';
 import {hasClipSurface,surfaceGraph} from './public/clip-surface.js';
 import {validLoopMotion,shiftLoopMotion,loopExpression} from './public/loop-motion.js';
 import {validPitch,pitchFilters} from './public/audio-pitch.js';
+import {validNoiseReduction,noiseReductionFilters} from './public/audio-denoise.js';
 import {createSpeechService} from './speech.mjs';
 import {validateMontageSources,planBeatMontage} from './public/beat-montage.js';
 const exec = promisify(execFile);
@@ -122,9 +123,9 @@ async function importSpeech(id) {
   return importMedia(fs.createReadStream(file),'Voz sintetizada-'+id.slice(0,8)+'.wav');
 }
 const pitchDir=path.join(data,'pitch-cache'),pitchJobs=new Map();
-async function preparePitch(m,semitones) {
-  if(!m?.hasAudio||m.offline||!fs.existsSync(m.path)||!validPitch(semitones)||!semitones)throw Error('Medio o tono inválido');
-  const key=createHash('sha256').update('pitch-v1:'+(m.sha256||m.id+':'+m.path)+':'+semitones).digest('hex');
+async function preparePitch(m,semitones,noiseReduction=0) {
+  if(!m?.hasAudio||m.offline||!fs.existsSync(m.path)||!validPitch(semitones)||!validNoiseReduction(noiseReduction)||(!semitones&&!noiseReduction))throw Error('Medio o ajustes de audio inválidos');
+  const key=createHash('sha256').update((noiseReduction?'audio-v1:':'pitch-v1:')+(m.sha256||m.id+':'+m.path)+':'+semitones+(noiseReduction?':'+noiseReduction:'')).digest('hex');
   const file=path.join(pitchDir,key+'.flac');
   if(fs.existsSync(file))return '/api/pitch-media/'+key;
   if(!pitchJobs.has(key)) {
@@ -133,7 +134,7 @@ async function preparePitch(m,semitones) {
       const temp=path.join(pitchDir,key+'-'+randomUUID()+'.flac');
       try {
         await exec(process.env.FFMPEG||'ffmpeg',['-v','error','-i',m.path,'-vn','-af',
-          'aresample=48000'+pitchFilters(semitones)+',apad,atrim=duration='+m.durationMs/1000,
+          'aresample=48000'+noiseReductionFilters(noiseReduction)+pitchFilters(semitones)+',apad,atrim=duration='+m.durationMs/1000,
           '-c:a','flac',temp],{windowsHide:true,maxBuffer:1024*1024});
         await fsp.rename(temp,file);
       } finally {await fsp.rm(temp,{force:true}).catch(()=>{});}
@@ -2023,7 +2024,7 @@ function rampAudio(filters,n,clip) {
   const parts=cuts.length-1,base='ramp'+n;
   const pitch=clip.pitchSemitones??0;
   const pitchChain=pitch?pitchFilters(pitch)+',apad,atrim=duration='+len/1000+',asetpts=PTS-STARTPTS':'';
-  filters.push('['+n+':a]aresample=48000,asetpts=PTS-STARTPTS'+pitchChain+',asplit='+parts+
+  filters.push('['+n+':a]aresample=48000,asetpts=PTS-STARTPTS'+noiseReductionFilters(clip.noiseReduction??0)+pitchChain+',asplit='+parts+
     Array.from({length:parts},(_,i)=>'['+base+'in'+i+']').join(''));
   for(let i=0;i<parts;i++) {
     const a=cuts[i],b=cuts[i+1],dt=(sourceToTime(clip,b)-sourceToTime(clip,a))/1000;
@@ -2235,7 +2236,7 @@ async function exportVideo(options={},source=project,internal={}) {
     }
     if(!videoOnly&&m.hasAudio&&!settings.muted&&trackAudible(track,solo)&&(settings.volumePct>0||clip.volumeKeyframes?.some(k=>k.volumePct>0))) {
       const pitch=settings.pitchSemitones?pitchFilters(settings.pitchSemitones)+',apad,atrim=duration='+(clip.outMs-clip.inMs)/1000+',asetpts=PTS-STARTPTS':'';
-      let af=clip.speedCurve?rampAudio(filters,n,clip)+'anull':'['+n+':a]aresample=48000,asetpts=PTS-STARTPTS'+pitch+tempoFilters(speed(clip));
+      let af=clip.speedCurve?rampAudio(filters,n,clip)+'anull':'['+n+':a]aresample=48000,asetpts=PTS-STARTPTS'+noiseReductionFilters(settings.noiseReduction)+pitch+tempoFilters(speed(clip));
       let automationFile='';
       if(settings.audioMixKeys.length>1) {
         automationFile='audio-'+id+'-'+n+'.txt';audioFiles.push(automationFile);
@@ -2652,9 +2653,9 @@ const server=http.createServer(async(req,res)=>{
     if(p==='/api/speech/generate'&&req.method==='POST') {
       const preview=await speech.preview(await body(req));return json(res,200,await importSpeech(preview.id));
     }
-    if(p==='/api/pitch-preview'&&req.method==='POST') {
+    if((p==='/api/pitch-preview'||p==='/api/audio-preview')&&req.method==='POST') {
       const b=await body(req),m=project.media.find(x=>x.id===b.mediaId);
-      return json(res,200,{url:await preparePitch(m,b.semitones)});
+      return json(res,200,{url:await preparePitch(m,b.semitones??0,b.noiseReduction??0)});
     }
     if(p==='/api/recovery'&&req.method==='GET') return json(res,200,{snapshots:await recovery.list(),startupRecovered});
     if(p==='/api/clipboard'&&req.method==='POST') {const b=await body(req);return json(res,200,await serial(()=>captureClips(b)));}

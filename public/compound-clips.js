@@ -19,6 +19,8 @@ export const compoundAttributes={
   fit:{label:'Ajuste',kind:'video',values:['contain','cover']},
   look:{label:'Estilo',kind:'video',values:Object.keys(looks)},
   gainDb:{label:'Ganancia (dB)',kind:'audio',min:-24,max:24,step:.1},
+  pitchSemitones:{label:'Tono (semitonos)',kind:'audio',min:-12,max:12},
+  noiseReduction:{label:'Reducción de ruido (%)',kind:'audio',min:0,max:100},
   muted:{label:'Silenciar',kind:'audio',type:'boolean'}
 };
 export function compoundAttributeAvailable(key,clip,track,medium) {

@@ -4,9 +4,11 @@
   <img src="assets/blood-moon-hero.png" alt="Luna de sangre atravesada por un corte diagonal luminoso" width="900">
 </p>
 
-Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.93 incorpora cámara lenta con interpolación local.
+Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.94 incorpora reducción de ruido local para audio.
 
 ## Funciones
+
+- Reducir ruido de fondo de audio localmente con intensidad ajustable.
 
 - Crear cámara lenta fluida mediante interpolación local de fotogramas, conservando el medio original.
 
@@ -228,6 +230,8 @@ Para conservar el canal alfa, elige MOV o PNG y activa **Fondo transparente**. W
 En **Ecualizador y mezcla**, añade claves para automatizar el panorama y las cinco bandas. Cada clave permite elegir la interpolación. La automatización se conserva al dividir, recortar o cambiar la velocidad. Codex puede editarla con `audioMixKeys` mediante `clip_settings`. La exportación de EQ actualiza las bandas por bloques de audio.
 
 En el inspector, ajusta **Tono (semitonos)** entre −12 y 12 y pulsa **Aplicar efectos**. El valor 0 conserva el tono original. La primera vista previa de cada tono prepara audio local en la caché y puede tardar según la duración del medio. El cambio conserva la duración y se combina con la velocidad del clip. Codex puede usar `pitchSemitones` mediante `clip_settings`.
+
+En el inspector, ajusta **Reducción de ruido (%)** y pulsa **Aplicar efectos**. El valor 0 desactiva el filtro. La vista previa prepara una copia de audio en caché y la exportación aplica el filtro al clip. Funciona con tono y curvas de velocidad. Una reducción alta puede afectar la voz. Codex puede enviar `noiseReduction` entre 0 y 100 mediante `clip_settings`.
 
 En **Efectos de capa animables**, ajusta las intensidades y añade un fotograma en el tiempo deseado. Al mover el tiempo y cambiar la intensidad se crea otra clave. Codex puede editar `layerEffects` y `layerEffectKeys` con `clip_settings`. El visor aproxima la textura del grano de la exportación.
 

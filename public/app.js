@@ -181,14 +181,14 @@ let mediaLibrary=null;
 const videos = new Map();
 const audio = new Map();
 const pitchPreviews=new Map();
-function pitchPreviewUrl(mediaId,semitones) {
-  const key=mediaId+':'+(media(mediaId)?.sha256||'')+':'+semitones;
+function pitchPreviewUrl(mediaId,semitones,noiseReduction=0) {
+  const key=mediaId+':'+(media(mediaId)?.sha256||'')+':'+semitones+':'+noiseReduction;
   if(!pitchPreviews.has(key)) {
     const item={url:null};pitchPreviews.set(key,item);
-    status('Preparando la vista previa del tono…');
-    api('/api/pitch-preview',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mediaId,semitones})})
-      .then(result=>{item.url=result.url;if($('status').textContent==='Preparando la vista previa del tono…')status('Vista previa del tono lista');if(project)syncMedia();})
-      .catch(e=>{item.error=true;status('No se pudo preparar el tono: '+e.message);});
+    status('Preparando la vista previa de audio…');
+    api('/api/audio-preview',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mediaId,semitones,noiseReduction})})
+      .then(result=>{item.url=result.url;if($('status').textContent==='Preparando la vista previa de audio…')status('Vista previa de audio lista');if(project)syncMedia();})
+      .catch(e=>{item.error=true;status('No se pudo preparar el audio: '+e.message);});
   }
   return pitchPreviews.get(key).url;
 }
@@ -836,6 +836,7 @@ function renderInspector() {
     const s=clipDefaults(c);
     $('speed-pct').value=s.speedPct;$('volume-pct').value=s.volumePct;$('clip-muted').checked=s.muted;
     $('gain-db').value=s.gainDb;$('pitch-semitones').value=s.pitchSemitones;
+    $('noise-reduction').value=s.noiseReduction;
     $('clip-look').value=s.look;$('fade-in').value=seconds(s.fadeInMs);$('fade-out').value=seconds(s.fadeOutMs);
     $('audio-tail').value=seconds(s.audioTailMs);
     $('key-color').value=s.keyColor;$('key-similarity').value=s.keySimilarity;$('key-blend').value=s.keyBlend;
@@ -1081,7 +1082,8 @@ function syncMedia() {
     if (!media(c.mediaId)?.hasAudio || media(c.mediaId)?.offline || c.muted || !trackAudible(audioTrack,solo) || (!volume.volumeKeyframes?.length&&volume.volumePct===0)) continue;
     wanted.add(c.id);
     const pitch=c.pitchSemitones??0;
-    const audioUrl=pitch?pitchPreviewUrl(c.mediaId,pitch):mediaPreviewUrl(c.mediaId);
+    const noise=c.noiseReduction??0;
+    const audioUrl=pitch||noise?pitchPreviewUrl(c.mediaId,pitch,noise):mediaPreviewUrl(c.mediaId);
     if (!audio.has(c.id)) {
       const element=new Audio();
       element.preservesPitch=true;
@@ -1641,7 +1643,7 @@ $('canvas-bg-mode').onchange=updateCanvasBackgroundControls;
 $('effects-form').onsubmit = async e => {
   e.preventDefault();if(!selected)return;
   await command('setClipSettings',{clipId:selected,settings:{
-    speedPct:+$('speed-pct').value,volumePct:+$('volume-pct').value,gainDb:+$('gain-db').value,pitchSemitones:+$('pitch-semitones').value,muted:$('clip-muted').checked,blendMode:$('blend-mode').value,opacityPct:+$('opacity-pct').value,
+    speedPct:+$('speed-pct').value,volumePct:+$('volume-pct').value,gainDb:+$('gain-db').value,pitchSemitones:+$('pitch-semitones').value,noiseReduction:+$('noise-reduction').value,muted:$('clip-muted').checked,blendMode:$('blend-mode').value,opacityPct:+$('opacity-pct').value,
     look:$('clip-look').value,fadeInMs:Math.round(+$('fade-in').value*1000),fadeOutMs:Math.round(+$('fade-out').value*1000),
     audioTailMs:Math.round(+$('audio-tail').value*1000),keyColor:$('key-color').value,
     keySimilarity:+$('key-similarity').value,keyBlend:+$('key-blend').value,keyCustomColor:$('key-custom-color').value,keySpill:+$('key-spill').value,fit:$('clip-fit').value,

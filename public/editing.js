@@ -1,3 +1,4 @@
+import {validNoiseReduction} from './audio-denoise.js';
 import {sourceToTime,validCurve} from './retiming.js';
 import {volumeAt} from './volume-automation.js';
 export {volumeAt} from './volume-automation.js';
@@ -39,7 +40,7 @@ export const duration = c => Math.round(sourceToTime(c,c.outMs-c.inMs));
 export const clipDefaults = c => ({
   lutId:c.lutId??null,lutStrength:c.lutStrength??100,lutStrengthKeys:c.lutStrengthKeys??[],
   sourceCrop:c.sourceCrop??null,
-  speedPct:c.speedPct ?? 100, volumePct:c.volumePct ?? 100, muted:c.muted ?? false,pitchSemitones:c.pitchSemitones??0,
+  speedPct:c.speedPct ?? 100, volumePct:c.volumePct ?? 100, muted:c.muted ?? false,pitchSemitones:c.pitchSemitones??0,noiseReduction:c.noiseReduction??0,
   fadeInMs:c.fadeInMs ?? 0, fadeOutMs:c.fadeOutMs ?? 0, audioTailMs:c.audioTailMs ?? 0, look:c.look ?? 'normal',
   audioFadeInCurve:c.audioFadeInCurve??'linear',audioFadeOutCurve:c.audioFadeOutCurve??'linear',
   keyColor:c.keyColor ?? 'none',keySimilarity:c.keySimilarity ?? 20,keyBlend:c.keyBlend ?? 10,keyCustomColor:c.keyCustomColor??'#00ff00',keySpill:c.keySpill??0,fit:c.fit ?? 'contain',
@@ -65,7 +66,7 @@ export function validSettings(s, len) {
   if(!validLutSettings(s.lutId,s.lutStrength)||!validLutKeys(s.lutStrengthKeys,len)||s.lutStrengthKeys?.length&&!s.lutId)return false;
   if(!validSourceCrop(s.sourceCrop))return false;
   return Number.isInteger(s.speedPct)&&s.speedPct>=25&&s.speedPct<=400&&
-    Number.isInteger(s.volumePct)&&s.volumePct>=0&&s.volumePct<=200&&typeof s.muted==='boolean'&&validPitch(s.pitchSemitones)&&
+    Number.isInteger(s.volumePct)&&s.volumePct>=0&&s.volumePct<=200&&typeof s.muted==='boolean'&&validPitch(s.pitchSemitones)&&validNoiseReduction(s.noiseReduction)&&
     Number.isSafeInteger(s.fadeInMs)&&Number.isSafeInteger(s.fadeOutMs)&&s.fadeInMs>=0&&s.fadeOutMs>=0&&
     Number.isSafeInteger(s.audioTailMs)&&s.audioTailMs>=0&&s.fadeInMs+Math.max(s.fadeOutMs,s.audioTailMs)<=len&&Object.hasOwn(looks,s.look)&&
     [s.audioFadeInCurve,s.audioFadeOutCurve].every(v=>['linear','equalPower'].includes(v))&&
