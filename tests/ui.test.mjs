@@ -832,6 +832,17 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:240000,skip:
       const savedGraph=await evaluate("(async()=>{const {token}=await (await fetch('/api/session')).json();const p=await (await fetch('/api/state',{headers:{'x-bloodcut-token':token}})).json();const c=p.clips.find(c=>c.id==='fx-ui');return {keys:c.keyframes,opacity:c.opacityKeyframes}})()");
       assert.equal(savedGraph.keys[1].channelEasings.x.easing,'bezier');assert.ok(savedGraph.opacity.length>=2);
       assert.equal(savedGraph.keys[1].channelEasings.x.bezier.length,4);
+      if(process.platform==='win32') {
+        await evaluate("document.getElementById('speech-open').click();true");
+        await waitFor(()=>evaluate("document.getElementById('speech-dialog').open && !document.getElementById('speech-fields').disabled"));
+        const voiceCount=await evaluate("document.getElementById('speech-voice').options.length");
+        if(voiceCount) {
+          await evaluate("document.getElementById('speech-text').value='Narración de prueba';document.getElementById('speech-form').requestSubmit();true");
+          await waitFor(()=>evaluate("!document.getElementById('speech-dialog').open"));
+          const narration=await evaluate("(async()=>{const {token}=await (await fetch('/api/session')).json();const p=await (await fetch('/api/state',{headers:{'x-bloodcut-token':token}})).json();return p.tracks.some(t=>t.name==='Narración') && p.media.some(m=>m.name.startsWith('Voz sintetizada-'))})()");
+          assert.equal(narration,true);
+        } else await evaluate("document.getElementById('speech-close').click();true");
+      }
     }
   }finally{
     ws?.close();browser?.kill();server.kill();

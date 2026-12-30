@@ -315,6 +315,11 @@ const tools=[
   ['clip_reverse','Invertir un clip de video y su audio',schema({clipId:str},['clipId'])],
   ['audio_normalize','Medir sonoridad y ajustar la ganancia del clip',schema({clipId:str,target:{type:'integer',enum:[-14,-16,-23]}},['clipId','target'])],
   ['audio_detach','Separar el audio de un video en una pista libre',schema({clipId:str,trackId:str,audioClipId:str,link:{type:'boolean'},...rev},['clipId'])],
+  ['speech_voices','Listar voces de Windows instaladas para síntesis local',schema()],
+  ['speech_generate','Generar voz local e importar el WAV a la biblioteca. Usar clip_add para insertarlo.',schema({
+    text:{type:'string',minLength:1,maxLength:2000},voice:{type:'string',minLength:1,maxLength:200},
+    rate:{type:'integer',minimum:-10,maximum:10},volume:{type:'integer',minimum:0,maximum:100}
+  },['text','voice','rate','volume'])],
   ['audio_duck','Atenuar música según la voz de otro clip',schema({clipId:str,voiceId:str,depth:{type:'integer',enum:[12,18,24]}},['clipId','voiceId','depth'])],
   ['clip_reframe','Reencuadrar siguiendo movimiento en el video',schema({clipId:str},['clipId'])],
   ['subject_track','Seguir un sujeto definido por referencias de origen',schema({clipId:str,mode:{type:'string',enum:['reframe','track']},anchors:{type:'array',minItems:1,maxItems:16,items:{type:'object',properties:{sourceMs:num,x:{type:'integer',minimum:0,maximum:1000},y:{type:'integer',minimum:0,maximum:1000},width:{type:'integer',minimum:30,maximum:1000},height:{type:'integer',minimum:30,maximum:1000}},required:['sourceMs','x','y','width','height'],additionalProperties:false}}},['clipId','anchors'])],
@@ -477,6 +482,8 @@ async function call(name,a={}) {
   if(name==='clip_reverse')return api('/api/reverse','POST',a);
   if(name==='audio_normalize')return api('/api/normalize','POST',a);
   if(name==='audio_detach')return api('/api/command','POST',{type:'detachAudio',...a});
+  if(name==='speech_voices')return api('/api/speech/voices');
+  if(name==='speech_generate')return api('/api/speech/generate','POST',a);
   if(name==='audio_duck')return api('/api/duck','POST',a);
   if(name==='audio_crossfade')return api('/api/command','POST',{type:'audioCrossfade',...a});
   if(name==='clips_copy')return api('/api/clipboard','POST',a);
@@ -512,7 +519,7 @@ async function dispatch(m) {
   if(m.method==='ping')return {};
   if(m.method==='tools/list')return {tools:tools.map(([name,description,inputSchema])=>({
     name,description,inputSchema,
-    annotations:{readOnlyHint:['project_inspect','caption_export_vtt','recovery_list','export_status','export_queue_list','speed_ramp_list','color_lut_list','job_status','sticker_list','proxy_list','text_style_list','title_template_list','transition_batch_preview','export_encoders','export_hardware_encoders'].includes(name),
+    annotations:{readOnlyHint:['project_inspect','caption_export_vtt','recovery_list','export_status','export_queue_list','speed_ramp_list','color_lut_list','job_status','sticker_list','proxy_list','text_style_list','title_template_list','transition_batch_preview','export_encoders','export_hardware_encoders','speech_voices'].includes(name),
       destructiveHint:['recovery_restore','recovery_delete','color_lut_delete','title_template_delete','clip_delete','clip_group_delete','clip_ripple_delete','compound_create','compound_unpack','multicam_cut','media_insert','media_bin_delete','media_remove','caption_delete','title_delete','text_style_delete','timeline_range_remove','project_undo','export_cancel','export_queue_action','proxy_cancel','job_cancel'].includes(name),
       openWorldHint:false}
   }))};

@@ -304,6 +304,11 @@ dialog {
 }
 dialog::backdrop { background: #0009; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
+#speech-dialog { width: min(480px, calc(100% - 32px)); max-height: 90vh; overflow: auto; }
+#speech-fields { display: grid; gap: 12px; border: 0; padding: 0; margin: 16px 0; min-width: 0; }
+#speech-fields label { display: grid; gap: 6px; }
+#speech-fields textarea, #speech-player { width: 100%; }
+#speech-fields .dialog-actions { flex-wrap: wrap; }
 .recovery-attention { border-color: #e4ae49; color: #ffd37d; }
 #recovery-dialog { padding: 20px; }
 #recovery-dialog label { display: block; margin: 12px 0; }

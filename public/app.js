@@ -93,6 +93,7 @@ import {setupCaptionWordsEditor} from './caption-words-editor.js';
 import {formatWebVtt} from './webvtt.js';
 import {setupCompoundEditor} from './compound-editor.js';
 import {setupMulticam} from './multicam-editor.js';
+import {setupSpeechEditor} from './speech-editor.js';
 function mediaPreviewUrl(id) {
   const url=proxyController.url(id),m=media(id);
   return m?.compound?url+(url.includes('?')?'&':'?')+'v='+m.sha256:url;
@@ -444,7 +445,8 @@ async function addMedia(id, trackId, startMs) {
     throw Error('El medio no es compatible con esta pista');
   indexProject();let end=0;for(const c of trackClips.get(track.id)||[])end=Math.max(end,c.startMs+duration(c));
   const clip = {id:uid(), mediaId:id, trackId:track.id, startMs:startMs == null ? end : startMs, inMs:0, outMs:m.hasImage?5000:m.durationMs};
-  if (await command('addClip',{clip})) { selectOnly(clip.id); position = project.clips.find(c=>c.id===clip.id)?.startMs??clip.startMs; render(); }
+  if (await command('addClip',{clip})) { selectOnly(clip.id); position = project.clips.find(c=>c.id===clip.id)?.startMs??clip.startMs; render();return true; }
+  return false;
 }
 function editCaption(cap) {
   editingCaption=cap.id;$('caption-text').value=cap.text;$('caption-style').value=cap.style||'classic';
@@ -1920,6 +1922,9 @@ $('cancel').hidden=true;
 $('cancel').onclick = () => job && api('/api/cancel/'+job.id,{method:'POST'}).catch(fail);
 trackMixer=setupTrackMixer({getProject:()=>project,preview:()=>syncMedia(),
   commit:tracks=>command('setTrackAudio',{tracks}),isPlaying:()=>playing,togglePlay:()=>$('play').click(),stop});
+setupSpeechEditor({api,getProject:()=>project,getPosition:()=>position,
+  getText:()=>selectedText&&project?.[selectedText.kind==='title'?'titles':'captions']?.find(t=>t.id===selectedText.id)?.text,
+  prepare:stop,refresh,command,addMedia,report:status});
 setupTrackOrderEditor({getProject:()=>project,commit:(trackIds,expectedRevision)=>command('setTrackOrder',{trackIds,expectedRevision})});
 mediaLibrary=setupMediaLibrary({getProject:()=>project,refresh:()=>{if(project)renderMedia();},commit:command,status});
 const recoveryEditor=setupProjectRecovery({getProject:()=>project,api,command,afterRestore:()=>{

@@ -113,6 +113,7 @@
       <div class="transport">
         <button id="play" aria-label="Reproducir o pausar">▶</button>
         <button id="record-voice" aria-label="Grabar voz en el cursor" title="Grabar voz en el cursor">● Voz</button>
+        <button id="speech-open" type="button" title="Crear voz desde texto">Texto a voz</button>
         <input id="seek" type="range" min="0" max="1" value="0" aria-label="Posición de reproducción" style="flex:1">
         <span id="time">00:00.000</span>
       </div>
@@ -1151,6 +1152,28 @@
       <button type="button" id="multi-mask-add">Añadir máscara</button>
       <p id="multi-mask-status" role="status"></p>
       <div class="dialog-actions"><button type="button" id="multi-mask-close">Cancelar</button><button type="submit">Guardar máscaras</button></div>
+    </form>
+  </dialog>
+  <dialog id="speech-dialog" class="editor-dialog" aria-labelledby="speech-heading">
+    <form id="speech-form">
+      <h2 id="speech-heading">Texto a voz</h2>
+      <p>Genera una narración con las voces instaladas en Windows.</p>
+      <fieldset id="speech-fields">
+        <label>Texto<textarea id="speech-text" maxlength="2000" rows="5" required></textarea></label>
+        <button id="speech-use-text" type="button">Usar texto seleccionado</button>
+        <label>Voz<select id="speech-voice" required></select></label>
+        <label>Velocidad<input id="speech-rate" type="number" min="-10" max="10" step="1" value="0" required></label>
+        <label>Volumen (%)<input id="speech-volume" type="number" min="0" max="100" step="1" value="100" required></label>
+        <label>Pista de destino<select id="speech-track"></select></label>
+        <label>Inicio (segundos)<input id="speech-start" type="number" min="0" step=".001" required></label>
+        <div class="dialog-actions">
+          <button id="speech-listen" type="button">Escuchar</button>
+          <button id="speech-close" type="button">Cancelar</button>
+          <button id="speech-insert" class="primary" type="submit">Insertar voz</button>
+        </div>
+      </fieldset>
+      <audio id="speech-player" controls hidden></audio>
+      <p id="speech-status" role="status" class="muted"></p>
     </form>
   </dialog>
   <dialog id="roll-dialog" class="editor-dialog" aria-labelledby="roll-heading">

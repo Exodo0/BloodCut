@@ -83,6 +83,7 @@ import {createHardwareProbe} from './hardware-encoders.mjs';
 import {hasClipSurface,surfaceGraph} from './public/clip-surface.js';
 import {validLoopMotion,shiftLoopMotion,loopExpression} from './public/loop-motion.js';
 import {validPitch,pitchFilters} from './public/audio-pitch.js';
+import {createSpeechService} from './speech.mjs';
 const exec = promisify(execFile);
 let encoderCache,listingCache;
 function encoderListing() {
@@ -112,6 +113,12 @@ const root = path.dirname(fileURLToPath(import.meta.url));
 const data = path.resolve(process.env.BLOODCUT_DATA || path.join(root,'.bloodcut'));
 const filmFrame=createFilmFrameCache(path.join(data,'film-frames'));
 const mediaDir = path.join(data,'media');
+const speech=createSpeechService(path.join(data,'speech-previews'));
+async function importSpeech(id) {
+  const file=speech.file(id);
+  if(!file)throw Error('La vista previa de voz ya no está disponible');
+  return importMedia(fs.createReadStream(file),'Voz sintetizada-'+id.slice(0,8)+'.wav');
+}
 const pitchDir=path.join(data,'pitch-cache'),pitchJobs=new Map();
 async function preparePitch(m,semitones) {
   if(!m?.hasAudio||m.offline||!fs.existsSync(m.path)||!validPitch(semitones)||!semitones)throw Error('Medio o tono inválido');
@@ -2523,9 +2530,19 @@ const server=http.createServer(async(req,res)=>{
       const file=path.join(pitchDir,key+'.flac');
       return fs.existsSync(file)?serveFile(req,res,file):json(res,404,{error:'Audio no disponible'});
     }
+    if(p.startsWith('/api/speech-media/')&&req.method==='GET') {
+      const file=speech.file(p.slice('/api/speech-media/'.length));
+      return file&&fs.existsSync(file)?serveFile(req,res,file):json(res,404,{error:'Vista previa no disponible'});
+    }
     const bundleDownload=p==='/api/project/bundle'&&req.method==='GET'&&u.searchParams.get('key')===token;
     if(p.startsWith('/api/') && req.headers['x-bloodcut-token']!==token && !bundleDownload && !p.startsWith('/api/media/') && !p.startsWith('/api/proxy-media/') && !p.startsWith('/api/thumbnail/') && !p.startsWith('/api/film-frame/') && !p.startsWith('/api/export/')) return json(res,403,{error:'Acceso denegado'});
     if(p==='/api/state'&&req.method==='GET') return json(res,200,project);
+    if(p==='/api/speech/voices'&&req.method==='GET')return json(res,200,await speech.voices());
+    if(p==='/api/speech/preview'&&req.method==='POST')return json(res,200,await speech.preview(await body(req)));
+    if(p==='/api/speech/commit'&&req.method==='POST')return json(res,200,await importSpeech((await body(req)).id));
+    if(p==='/api/speech/generate'&&req.method==='POST') {
+      const preview=await speech.preview(await body(req));return json(res,200,await importSpeech(preview.id));
+    }
     if(p==='/api/pitch-preview'&&req.method==='POST') {
       const b=await body(req),m=project.media.find(x=>x.id===b.mediaId);
       return json(res,200,{url:await preparePitch(m,b.semitones)});

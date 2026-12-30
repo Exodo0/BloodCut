@@ -21,6 +21,33 @@ import {defaultClipSurface} from '../public/clip-surface.js';
 import {loopTypes,defaultLoopMotion} from '../public/loop-motion.js';
 import {validPitch,pitchFilters} from '../public/audio-pitch.js';
 
+test('Narración local se previsualiza, importa y exporta como audio',
+  {skip:process.platform!=='win32',timeout:120000},async t=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-narration-'));let s;
+  try {
+    s=await startServer(dir);
+    const voices=await request(s,'/api/speech/voices');assert.equal(voices.status,200,JSON.stringify(voices.value));
+    if(!voices.value.length){t.skip('No hay voces instaladas');return;}
+    const voice=voices.value.find(v=>v.culture.startsWith('es'))||voices.value[0];
+    const settings={text:'Esta narración se genera localmente.',voice:voice.name,rate:0,volume:90};
+    const preview=await request(s,'/api/speech/preview',settings);assert.equal(preview.status,200,JSON.stringify(preview.value));
+    const wav=Buffer.from(await (await fetch(s.url+preview.value.url)).arrayBuffer());assert.equal(wav.toString('ascii',0,4),'RIFF');
+    const committed=await request(s,'/api/speech/commit',{id:preview.value.id});assert.equal(committed.status,200,JSON.stringify(committed.value));
+    const m=committed.value;assert.equal(m.hasAudio,true);assert.ok(m.durationMs>500);
+    const cmd=await request(s,'/api/command',{type:'addClip',clip:{id:'narration',mediaId:m.id,trackId:'audio-1',startMs:0,inMs:0,outMs:m.durationMs}});
+    assert.equal(cmd.status,200,JSON.stringify(cmd.value));
+    const start=await request(s,'/api/export',{format:'wav'});assert.equal(start.status,200);
+    let job;for(let i=0;i<400;i++){job=(await request(s,'/api/jobs/'+start.value.id)).value;if(job.status!=='running')break;await delay(100);}
+    assert.equal(job.status,'complete',job.error);
+    assert.equal(Buffer.from(await (await fetch(s.url+job.download)).arrayBuffer()).toString('ascii',0,4),'RIFF');
+    assert.equal((await request(s,'/api/speech/preview',{...settings,voice:'No instalada'})).status,400);
+    assert.equal((await request(s,'/api/speech/commit',{id:'../escape'})).status,400);
+    assert.equal((await fetch(s.url+'/api/speech-media/invalid')).status,404);
+    const generated=await request(s,'/api/speech/generate',settings);assert.equal(generated.status,200,JSON.stringify(generated.value));
+    assert.equal(generated.value.hasAudio,true);
+  }finally{await cleanup(s,dir);}
+});
+
 test('Tono de audio conserva la duración en vista previa y exportación',{timeout:90000},async()=>{
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-pitch-'));let s;
   try {

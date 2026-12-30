@@ -4,9 +4,11 @@
   <img src="assets/blood-moon-hero.png" alt="Luna de sangre atravesada por un corte diagonal luminoso" width="900">
 </p>
 
-Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.89 incorpora cambios de tono de audio.
+Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.90 incorpora narración desde texto con voces de Windows.
 
 ## Funciones
+
+- Crear narraciones locales desde texto, escuchar una vista previa e insertarlas en una pista de audio. Las voces disponibles dependen de Windows.
 
 - Editar gráficamente las curvas independientes de escala, posición, giro y opacidad con puntos y tiradores cúbicos.
 
@@ -46,6 +48,8 @@ Editor de video local para Windows x64, con interfaz de escritorio WebView2, mot
 - Elegir un sujeto con referencias visuales, corregir su trayectoria y reencuadrar o vincular gráficos mediante seguimiento local.
 - Revisar tramos de baja confianza desde el diálogo de seguimiento y añadir referencias en esos puntos. La búsqueda global exige dos coincidencias consecutivas y descarta coincidencias ambiguas.
 - Grabar voz en off desde el micrófono, normalizar sonoridad y atenuar música según la voz de otro clip.
+
+Pulsa **Texto a voz** junto al transporte para crear una narración. Puedes usar el título o subtítulo seleccionado, elegir una voz instalada, ajustar velocidad y volumen, escucharla e insertarla en una pista nueva o existente. El texto admite hasta 2000 caracteres por generación. La síntesis utiliza las voces locales de Windows y no requiere conexión. Desde Codex, `speech_voices` lista las voces y `speech_generate` importa el WAV a la biblioteca. Usa `clip_add` para colocarlo en el montaje.
 - Separar el audio de un video en una pista independiente, conservando su posición, recorte, velocidad, mezcla y volumen animado.
 - Vincular clips alineados de pistas distintas. Los clips vinculados se mueven, recortan, dividen, duplican y eliminan juntos.
 - Aplicar color, curvas RGB y desenfoque a varias pistas mediante capas de ajuste con intervalo editable.
