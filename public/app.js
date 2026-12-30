@@ -58,6 +58,8 @@ import {setupAudioMixEditor} from './audio-mix-editor.js';
 import {setupVolumeEnvelope} from './volume-envelope-editor.js';
 import {setupRollEditor} from './roll-edit-editor.js';
 import {rollCandidates,planRoll} from './roll-edit.js';
+import {setupRippleTrimEditor} from './ripple-trim-editor.js';
+import {planRippleTrim,rippleTrimBounds} from './ripple-trim.js';
 import {setupSourceEditor} from './source-editor.js';
 import {setupSubjectEditor} from './subject-editor.js';
 import {setupProxies} from './proxy-client.js';
@@ -245,11 +247,36 @@ function snapTime(at,ignore,disabled=false) {
 }
 function trimHandle(clip,c,lane,scale,side) {
   const handle=el('span','trim-handle trim-'+side);
-  handle.title=(side==='left'?'Recortar inicio':'Recortar final')+' · Mayús y arrastrar para editar el corte';
+  handle.title=(side==='left'?'Recortar inicio':'Recortar final')+' · Mayús para editar el corte · Ctrl+Mayús para desplazar';
   handle.addEventListener('click',e=>e.stopPropagation());
   handle.addEventListener('pointerdown',e=>{
     if(e.button!==0)return;
     e.preventDefault();e.stopPropagation();handle.setPointerCapture(e.pointerId);
+    if(e.shiftKey&&e.ctrlKey){
+      const edge=side==='left'?'head':'tail';
+      let bounds;try{bounds=rippleTrimBounds(project,c.id,edge);}catch(err){status(err.message);return;}
+      let offset=0;
+      const blocks=new Map([...document.querySelectorAll('[data-clip-id]')].map(x=>[x.dataset.clipId,x]));
+      const move=ev=>{
+        const rect=lane.getBoundingClientRect(),at=snapTime(Math.round((ev.clientX-rect.left)/rect.width*scale),c.id,ev.altKey);
+        const base=edge==='head'?c.startMs:c.startMs+duration(c),n=Math.max(bounds.min,Math.min(bounds.max,at-base));
+        try{
+          const plan=planRippleTrim(project,c.id,edge,n,'track');offset=n;
+          for(const edit of plan.edits){
+            const original=project.clips.find(x=>x.id===edit.clipId),block=blocks.get(edit.clipId);if(!block)continue;
+            block.style.setProperty('--clip-start',edit.startMs/scale*100+'%');
+            block.style.setProperty('--clip-width',duration({...original,...edit})/scale*100+'%');
+          }
+          for(const [id,delta] of plan.moved){
+            const original=project.clips.find(x=>x.id===id),block=blocks.get(id);if(block)block.style.setProperty('--clip-start',(original.startMs+delta)/scale*100+'%');
+          }
+        }catch{}
+      };
+      const cleanup=()=>{handle.removeEventListener('pointermove',move);handle.removeEventListener('pointerup',finish);handle.removeEventListener('pointercancel',cancel);};
+      const finish=()=>{cleanup();if(offset)command('rippleTrim',{clipId:c.id,side:edge,offsetMs:offset,scope:'track'});else renderTracks();};
+      const cancel=()=>{cleanup();renderTracks();};
+      handle.addEventListener('pointermove',move);handle.addEventListener('pointerup',finish);handle.addEventListener('pointercancel',cancel);return;
+    }
     if(e.shiftKey) {
       const pair=rollCandidates(project,c.id).find(p=>side==='left'?p.rightId===c.id:p.leftId===c.id);
       if(!pair){status('No hay un corte contiguo editable en ese borde');return;}
@@ -1104,6 +1131,7 @@ function render() {
   if(!selected||!selection.has(selected))selected=[...selection].at(-1)||null;
   $('selection-count').textContent=selection.size>1?selection.size+' clips seleccionados':'';
   updateRollEditor();
+  updateRippleTrimEditor();
   $('link-clips').disabled=selection.size<2||[...selection].some(id=>project.clips.find(c=>c.id===id)?.linkId);
   const layoutClips=[...selection].map(id=>project.clips.find(c=>c.id===id)).filter(c=>project.tracks.find(t=>t.id===c?.trackId)?.kind==='video');
   $('layout-open').disabled=layoutClips.length<2||layoutClips.length>4||new Set(layoutClips.map(c=>c.trackId)).size!==layoutClips.length;
@@ -1327,6 +1355,7 @@ volumeGraphUpdate=setupVolumeEnvelope({getClip:()=>project?.clips.find(c=>c.id==
     seek(c.startMs);$('play').click();return playing;},
   stop,save:(clipId,keyframes)=>command('setVolumeKeyframes',{clipId,keyframes})});
 const updateRollEditor=setupRollEditor({getProject:()=>project,getSelected:()=>selected,save:args=>command('roll',args)});
+const updateRippleTrimEditor=setupRippleTrimEditor({getProject:()=>project,getSelected:()=>selected,save:args=>command('rippleTrim',args)});
 setupHslEditor({getClip:()=>{const c=project?.clips.find(c=>c.id===selected);return c&&{...c,timelineDuration:duration(c)};},
   getPosition:()=>position,seekTo:ms=>{stop();seek(ms);},preview:(id,settings)=>{hslPreview=id?{id,settings}:null;syncMedia();},
   save:(id,settings)=>command('setClipSettings',{clipId:id,settings})});

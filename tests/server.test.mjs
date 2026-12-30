@@ -43,6 +43,14 @@ test('Editar un corte vinculado conserva sincronía, automatización y deshacer'
     assert.equal(after.clips.find(c=>c.id==='la').volumeKeyframes[0].easing,'easeIn');
     assert.equal((await request(s,'/api/command',{type:'roll',leftClipId:'l',rightClipId:'r',offsetMs:5000})).status,400);
     const undone=await cmd({type:'undo'});assert.deepEqual(undone.clips,before.clips);
+    await cmd({type:'marker',timeMs:2500,label:'Después'});
+    await cmd({type:'title',text:'Título',startMs:2200,endMs:2800,size:80,x:.5,y:.5,color:'white',box:false});
+    const globalBefore=(await request(s,'/api/state')).value;
+    const ripple=await cmd({type:'rippleTrim',clipId:'l',side:'tail',offsetMs:-300,scope:'all'});
+    for(const id of ['r','ra'])assert.equal(ripple.clips.find(c=>c.id===id).startMs,1700);
+    assert.equal(ripple.markers.at(-1).timeMs,2200);
+    assert.equal(ripple.titles.at(-1).startMs,1900);
+    assert.deepEqual((await cmd({type:'undo'})).clips,globalBefore.clips);
   }finally{await cleanup(s,dir);}
 });
 async function freePort() {

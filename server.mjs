@@ -51,6 +51,7 @@ import {planClipPaste} from './public/timeline-clipboard.js';
 import {sliceAudioMixKeys,validAudioMixKeys,audioMixCommands} from './public/audio-automation.js';
 import {rippleAfterRemoval,removedIntervals} from './public/ripple.js';
 import {planRoll} from './public/roll-edit.js';
+import {planRippleTrim,rippleTime} from './public/ripple-trim.js';
 import {magneticPlace,magneticTrim,packTracks,trackBlocks,shiftLinked,planMagneticCuts,canMagneticSplit} from './public/magnetic.js';
 import {adjustmentDefaults,validAdjustment,adjustmentFilters,visualCompare} from './public/adjustments.js';
 import {sliceCensor,censorMaskExpression,censorSigma} from './public/censor.js';
@@ -674,6 +675,25 @@ async function command(c) {
         throw Error('Selecciona clips de video superpuestos en pistas distintas y desbloqueadas');
       const settings=new Map(ids.map((id,i)=>[id,layoutSettings(c.layout,i,gap)]));
       return save({...project,revision:project.revision+1,clips:project.clips.map(x=>settings.has(x.id)?{...x,...settings.get(x.id)}:x)});
+    }
+    if(c.type==='rippleTrim') {
+      const plan=planRippleTrim(project,c.clipId,c.side,c.offsetMs,c.scope);
+      if(!plan.delta)return project;
+      let next=project;
+      for(const edit of plan.edits)next=await trimProject(next,edit);
+      next={...next,clips:next.clips.map(x=>plan.moved.has(x.id)?{...x,startMs:x.startMs+plan.moved.get(x.id)}:x)};
+      if(c.scope==='all'){
+        const {boundary,delta}=plan,moveText=(item,kind)=>{
+          const start=item.startMs>=boundary?item.startMs+delta:item.startMs;
+          const end=item.endMs>boundary||item.startMs>=boundary?item.endMs+delta:item.endMs;
+          return start===item.startMs&&end===item.endMs?item:retimeText(item,kind,start,end);
+        };
+        next={...next,titles:(next.titles||[]).map(x=>moveText(x,'title')),captions:(next.captions||[]).map(x=>moveText(x,'caption')),
+          adjustments:(next.adjustments||[]).map(x=>x.startMs>=boundary?{...x,startMs:x.startMs+delta,endMs:x.endMs+delta}:x),
+          markers:(next.markers||[]).map(x=>({...x,timeMs:rippleTime(x.timeMs,boundary,delta)})),
+          workRange:next.workRange?{startMs:rippleTime(next.workRange.startMs,boundary,delta),endMs:rippleTime(next.workRange.endMs,boundary,delta)}:null};
+      }
+      return save({...next,revision:project.revision+1});
     }
     if(c.type==='roll') {
       const plan=planRoll(project,c.leftClipId,c.rightClipId,c.offsetMs);

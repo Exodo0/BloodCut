@@ -374,6 +374,11 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     const rolled=await rpc('tools/call',{name:'clip_roll',arguments:{leftClipId:'roll-l',rightClipId:'roll-r',offsetMs:100}});
     assert.ok(!rolled.result.isError,JSON.stringify(rolled));
     assert.equal(JSON.parse(rolled.result.content[0].text).clips.find(c=>c.id==='roll-r').startMs,10600);
+    assert.ok(list.result.tools.some(t=>t.name==='clip_ripple_trim'));
+    const ripple=await rpc('tools/call',{name:'clip_ripple_trim',arguments:{clipId:'roll-l',side:'tail',offsetMs:-100,scope:'track'}});
+    assert.ok(!ripple.result.isError,JSON.stringify(ripple));
+    assert.equal(JSON.parse(ripple.result.content[0].text).clips.find(c=>c.id==='roll-r').startMs,10500);
+    await local({type:'undo'});
     await local({type:'undo'});await local({type:'undo'});await local({type:'undo'});
     await local({type:'setCanvas',canvas:'custom',canvasSize:{width:320,height:180}});
     const tracks=await local({type:'addTrack',kind:'video',name:'Compuestos MCP'}),track=tracks.tracks.at(-1).id;
