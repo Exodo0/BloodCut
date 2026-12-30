@@ -63,9 +63,11 @@ import {resolveCanvas,validCanvasSize,validCanvasProject,exportDimensions} from 
 import {opacityAt,sliceOpacity,validOpacityKeys} from './public/opacity.js';
 import {clipKinds,copyAttributes,pasteAttributes,validClipboard} from './public/clip-attributes.js';
 import {titleTimingRange,validMotionRange,captionOffsets} from './public/text-timeline.js';
+import {validTextReveal,revealTimingRange} from './public/text-reveal.js';
 import {timelineExtent,validWorkRange,fitWorkRange} from './public/timeline-range.js';
 import {validWordHighlight,makeWordHighlight,scaleWordHighlight} from './public/caption-words.js';
 import {captionWordsAss} from './caption-words-ass.mjs';
+import {textRevealAss} from './text-reveal-ass.mjs';
 import {parseWebVttDocument,validWebVttMetadata,validWebVttBlocks} from './public/webvtt.js';
 import {validCompoundLibrary,planCompound,unpackCompound,editCompoundDefinition} from './public/compound-clips.js';
 import {planMulticam} from './public/multicam.js';
@@ -109,13 +111,15 @@ function validTitle(t) {
     Number.isInteger(t.size)&&t.size>=24&&t.size<=160&&Number.isFinite(t.x)&&t.x>=0&&t.x<=1&&
     Number.isFinite(t.y)&&t.y>=0&&t.y<=1&&validTitleColor(t.color)&&typeof t.box==='boolean'&&validTypography(t.typography)&&
     (t.animation==null||['none','fade','rise','slide'].includes(t.animation))&&
-    (t.animationMs==null||(Number.isInteger(t.animationMs)&&t.animationMs>=100&&t.animationMs<=5000))&&validTitleMotion(t.motion)&&validMotionRange(t.motionRange,t);
+    (t.animationMs==null||(Number.isInteger(t.animationMs)&&t.animationMs>=100&&t.animationMs<=5000))&&validTitleMotion(t.motion)&&validMotionRange(t.motionRange,t)&&
+    validTextReveal(t.reveal,t.text)&&validMotionRange(t.revealRange,t);
 }
 function retimeText(item,kind,startMs,endMs) {
   if(![startMs,endMs].every(Number.isSafeInteger)||startMs<0||endMs<=startMs)throw Error('Tiempo de texto inválido');
   const highlight=kind==='caption'&&item.wordHighlight?scaleWordHighlight(item.wordHighlight,item.text,item.endMs-item.startMs,endMs-startMs):null;
   if(kind==='caption'&&item.wordHighlight&&!highlight)throw Error('El subtítulo es demasiado corto para sus palabras');
-  return {...item,startMs,endMs,...(highlight?{wordHighlight:highlight}:{}),...((item.motion||kind==='title'&&item.animation&&item.animation!=='none')?{motionRange:titleTimingRange(item,startMs,endMs)}:{})};
+  return {...item,startMs,endMs,...(highlight?{wordHighlight:highlight}:{}),...(item.reveal?{revealRange:revealTimingRange(item,startMs,endMs)}:{}),
+    ...((item.motion||kind==='title'&&item.animation&&item.animation!=='none')?{motionRange:titleTimingRange(item,startMs,endMs)}:{})};
 }
 await fsp.mkdir(mediaDir,{recursive:true});
 let project,startupRecovered=null;
@@ -855,7 +859,7 @@ async function command(c) {
         (p.workRange!=null&&!validWorkRange(p.workRange,timelineExtent(p)))||
         (p.titles!=null&&(!Array.isArray(p.titles)||p.titles.some(t=>typeof t.id!=='string'||!validTitle(t))))||
         (p.markers!=null&&(!Array.isArray(p.markers)||p.markers.some(m=>!m||typeof m.id!=='string'||!Number.isSafeInteger(m.timeMs)||m.timeMs<0||typeof m.label!=='string'||m.label.length>80)))||
-        p.captions.some(x=>!x||typeof x.text!=='string'||!validTypography(x.typography)||!validTitleMotion(x.motion)||!validMotionRange(x.motionRange,x)||!Number.isSafeInteger(x.startMs)||!Number.isSafeInteger(x.endMs)||x.startMs<0||x.endMs<=x.startMs||!validWordHighlight(x.wordHighlight,x.text,x.endMs-x.startMs)||!validWebVttMetadata(x.webvtt)))throw Error('Estructura de proyecto inválida');
+        p.captions.some(x=>!x||typeof x.text!=='string'||!validTypography(x.typography)||!validTitleMotion(x.motion)||!validMotionRange(x.motionRange,x)||!validTextReveal(x.reveal,x.text)||!validMotionRange(x.revealRange,x)||!Number.isSafeInteger(x.startMs)||!Number.isSafeInteger(x.endMs)||x.startMs<0||x.endMs<=x.startMs||!validWordHighlight(x.wordHighlight,x.text,x.endMs-x.startMs)||!validWebVttMetadata(x.webvtt)))throw Error('Estructura de proyecto inválida');
       const opened=await save({...p,projectId:validProjectId(p.projectId)?p.projectId:randomUUID(),media,revision:project.revision+1},true,true);clipboards.clear();return opened;
     }
     if(c.type==='addTrack') {
@@ -1122,7 +1126,10 @@ async function command(c) {
       if(c.type==='updateTitle'&&!titles.some(t=>t.id===c.id))throw Error('Título no encontrado');
       const old=c.type==='updateTitle'?titles.find(x=>x.id===c.id):null;
       const motion=Object.hasOwn(c,'motion')?c.motion:old?.motion??null,animation=c.animation||'none',animationMs=c.animationMs??500;
+      const reveal=Object.hasOwn(c,'reveal')?c.reveal:old?.reveal??null;
+      if(!validTextReveal(reveal,c.text))throw Error('Revelado de texto inválido');
       const t={id:c.type==='title'?randomUUID():c.id,text:c.text,startMs:c.startMs,endMs:c.endMs,size:c.size,x:c.x,y:c.y,color:c.color,box:c.box,animation,animationMs,typography:c.typography??null,
+        ...(reveal?{reveal}:{}),...(reveal&&old?.revealRange&&JSON.stringify(old.reveal)===JSON.stringify(reveal)?{revealRange:revealTimingRange(old,c.startMs,c.endMs)}:{}),
         ...(motion?{motion}:{}),
         ...(old?.motionRange&&old.animation===animation&&old.animationMs===animationMs&&JSON.stringify(old.motion??null)===JSON.stringify(motion)?{motionRange:titleTimingRange(old,c.startMs,c.endMs)}:{})};
       return save({...project,revision:project.revision+1,titles:c.type==='title'?[...titles,t]:titles.map(x=>x.id===t.id?t:x)});
@@ -1133,11 +1140,14 @@ async function command(c) {
       if((c.style!=null&&!['classic','bold','highlight'].includes(c.style))||!validTypography(c.typography)||!validTitleMotion(c.motion))throw Error('Estilo inválido');
       const old=c.type==='updateCaption'?project.captions?.find(x=>x.id===c.id):null;
       const motion=Object.hasOwn(c,'motion')?c.motion:old?.motion??null;
+      const reveal=Object.hasOwn(c,'reveal')?c.reveal:old?.reveal??null;
+      if(!validTextReveal(reveal,c.text))throw Error('Revelado de texto inválido');
       const length=c.endMs-c.startMs;
       const highlight=Object.hasOwn(c,'wordHighlight')?c.wordHighlight:old?.wordHighlight?
         (old.text===c.text?scaleWordHighlight(old.wordHighlight,c.text,old.endMs-old.startMs,length):makeWordHighlight(c.text,length,old.wordHighlight)):null;
       if(!validWordHighlight(highlight,c.text,length)||(old?.wordHighlight&&!highlight&&!Object.hasOwn(c,'wordHighlight')))throw Error('Resaltado de palabras inválido');
       const value={id:c.type==='caption'?randomUUID():c.id,startMs:c.startMs,endMs:c.endMs,text:c.text,style:c.style||'classic',typography:c.typography??null,
+        ...(reveal?{reveal}:{}),...(reveal&&old?.revealRange&&JSON.stringify(old.reveal)===JSON.stringify(reveal)?{revealRange:revealTimingRange(old,c.startMs,c.endMs)}:{}),
         ...(old?.webvtt?{webvtt:old.webvtt}:{}),
         ...(highlight?{wordHighlight:highlight}:{}),
         ...(motion?{motion}:{}),...(old?.motionRange&&JSON.stringify(old.motion??null)===JSON.stringify(motion)?{motionRange:titleTimingRange(old,c.startMs,c.endMs)}:{})};
@@ -2209,6 +2219,12 @@ async function exportVideo(options={},source=project,internal={}) {
     };
     let titleIndex=0;
     for(const t of snapshot.titles||[]) {
+      if(t.reveal){
+        const name='reveal-title-'+id+'-'+titleIndex+'.ass',next='titleout'+titleIndex++;
+        const fontData=await fsp.readFile(path.join(dir,await exportFont(t.typography)));
+        await fsp.writeFile(path.join(dir,name),textRevealAss(t,{kind:'title',width,height,fps,fontData}),'utf8');audioFiles.push(name);
+        filters.push('['+last+']ass=filename='+name+':fontsdir=.['+next+']');last=next;continue;
+      }
       const name='title-'+id+'-'+titleIndex+'.txt',next='titleout'+titleIndex++;
       await fsp.writeFile(path.join(dir,name),t.text,'utf8');
       const size=Math.round(t.size*width/1080);
@@ -2219,6 +2235,12 @@ async function exportVideo(options={},source=project,internal={}) {
     let k=0;const captionBottoms=captionOffsets(snapshot.captions||[]),wordCaptions=[],wordFontData=new Map();
     for(const c of snapshot.captions) {
       if(!Number.isSafeInteger(c.startMs)||!Number.isSafeInteger(c.endMs)||typeof c.text!=='string') continue;
+      if(c.reveal){
+        const name='reveal-caption-'+id+'-'+k+'.ass',next='captionout'+k++;
+        const fontData=await fsp.readFile(path.join(dir,await exportFont(c.typography)));
+        await fsp.writeFile(path.join(dir,name),textRevealAss(c,{kind:'caption',width,height,fps,bottom:captionBottoms.get(c.id)||150,fontData}),'utf8');audioFiles.push(name);
+        filters.push('['+last+']ass=filename='+name+':fontsdir=.['+next+']');last=next;continue;
+      }
       if(c.wordHighlight) {
         const typography=c.typography||defaultTypography(),file=typographyFontFile(typography);
         if(!wordFontData.has(file))wordFontData.set(file,await fsp.readFile(path.join(dir,await exportFont(typography))));

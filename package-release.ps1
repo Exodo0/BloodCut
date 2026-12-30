@@ -14,6 +14,7 @@ foreach ($name in @('public','assets','blood','desktop','tests','benchmarks','se
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'project-recovery.mjs') -Destination $folder
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'export-queue.mjs') -Destination $folder
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'caption-words-ass.mjs') -Destination $folder
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'text-reveal-ass.mjs') -Destination $folder
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'caption-font-metrics.mjs') -Destination $folder
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'hsl-worker.mjs') -Destination $folder
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'audio-sync.mjs') -Destination $folder

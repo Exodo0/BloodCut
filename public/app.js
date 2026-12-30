@@ -15,6 +15,8 @@ import {setupMultiMaskEditor} from './multi-mask-editor.js';
 import {timeToSource,sourceToTime,rateAtSource,sliceCurve} from './retiming.js';
 import {titleMotion} from './title-motion.js';
 import {setupTitleMotionEditor} from './title-motion-editor.js';
+import {setupTextRevealEditor} from './text-reveal-editor.js';
+import {revealParts,revealCount} from './text-reveal.js';
 import {gifRates,estimatedMegabytes} from './export-settings.js';
 import {setupExportPresets} from './export-presets-editor.js';
 import {setupExportQueue} from './export-queue-editor.js';
@@ -99,6 +101,7 @@ const fillClipMotion=setupClipMotionEditor({getClip:()=>project?.clips.find(c=>c
 const titleType=setupTypographyFields('title'),captionType=setupTypographyFields('caption');
 const titleMotionEditor=setupTitleMotionEditor();
 const captionMotionEditor=setupTitleMotionEditor('caption');
+const titleRevealEditor=setupTextRevealEditor('title'),captionRevealEditor=setupTextRevealEditor('caption');
 $('title-color').onchange=()=>{$('title-custom-color-row').hidden=$('title-color').value!=='custom';};
 for(const [value,label] of Object.entries(blendModes)){const option=document.createElement('option');option.value=value;option.textContent=label;$('blend-mode').append(option);}
 const el = (tag, cls, text) => {
@@ -429,6 +432,7 @@ async function addMedia(id, trackId, startMs) {
 function editCaption(cap) {
   editingCaption=cap.id;$('caption-text').value=cap.text;$('caption-style').value=cap.style||'classic';
   captionMotionEditor.set(cap);
+  captionRevealEditor.set(cap);
   captionType.set(cap.typography||(cap.style==='highlight'?{...defaultTypography(),boxOpacity:80}:null));
   $('caption-start').value=seconds(cap.startMs);$('caption-end').value=seconds(cap.endMs);
   captionWordsEditor.set(cap);
@@ -703,6 +707,7 @@ function editTitle(t,focus=true) {
   $('title-box').checked=t.box;$('title-submit').textContent='Guardar título';$('title-reset').hidden=false;
   titleType.set(t.typography);
   titleMotionEditor.set(t);
+  titleRevealEditor.set(t);
   if(focus)$('title-text').focus();visualEditor?.update();
 }
 function fillKeyframe(k) {
@@ -1063,7 +1068,10 @@ function syncMedia() {
   if(signature!==titleSignature) {
     titleSignature=signature;$('preview-titles').replaceChildren();
     for(const t of titles) {
-      const node=el('div','preview-title',t.text);
+      const node=el('div','preview-title',t.reveal?'':t.text);
+      if(t.reveal)for(const p of revealParts(t.text,t.reveal.unit)){
+        const span=el('span',null,p.text);span.dataset.reveal=String(p.index);node.append(span);
+      }
       node.dataset.titleId=t.id;
       node.style.left=t.x*100+'%';node.style.top=t.y*100+'%';
       node.style.fontSize=t.size/10.8+'cqw';
@@ -1075,6 +1083,7 @@ function syncMedia() {
   [...$('preview-titles').children].forEach((node,i)=>{
     const t=titles[i];if(!t)return;
     const motion=titleMotion(t,position);
+    if(t.reveal){const count=revealCount(t,position);for(const span of node.querySelectorAll('[data-reveal]'))span.style.visibility=+span.dataset.reveal<count?'visible':'hidden';}
     node.style.opacity=String(motion.opacity);node.style.left=(t.x+motion.x)*100+'%';node.style.top=(t.y+motion.y)*100+'%';
     node.style.transform='translate(-50%, -50%) scale('+(motion.scale??1)+')';
   });
@@ -1083,7 +1092,10 @@ function syncMedia() {
     captionSignature=capSignature;captionNode.replaceChildren();
     for(const cap of caps) {
       const node=el('div','preview-caption-line'),type=cap.typography||{...defaultTypography(),boxOpacity:cap.style==='highlight'?80:65};
-      if(cap.wordHighlight)for(const p of captionWordParts(cap.text)) {
+      if(cap.reveal)for(const p of revealParts(cap.text,cap.reveal.unit)){
+        const span=el('span',null,p.text);span.dataset.reveal=String(p.index);
+        if(cap.wordHighlight&&p.wordIndex>=0)span.dataset.word=String(p.wordIndex);node.append(span);
+      } else if(cap.wordHighlight)for(const p of captionWordParts(cap.text)) {
         const span=el('span',null,p.text);if(p.index!=null)span.dataset.word=String(p.index);node.append(span);
       } else node.textContent=cap.text;
       typographyCss(node,type);
@@ -1096,6 +1108,7 @@ function syncMedia() {
     const m=titleMotion(caps[i],position);
     const cap=caps[i];if(cap.wordHighlight)for(const span of node.querySelectorAll('[data-word]'))
       span.style.color=wordColorAt(cap.wordHighlight,+span.dataset.word,position-cap.startMs);
+    if(cap.reveal){const count=revealCount(cap,position);for(const span of node.querySelectorAll('[data-reveal]'))span.style.visibility=+span.dataset.reveal<count?'visible':'hidden';}
     node.style.opacity=String(m.opacity);node.style.left='calc(50% + '+m.x*100+'cqw)';
     node.style.bottom='calc('+((captionBottoms.get(caps[i].id)||150)/10.8)+'cqw + '+(-m.y*100)+'%)';
     node.style.transformOrigin='center bottom';node.style.transform='translateX(-50%) scale('+(m.scale??1)+')';
@@ -1663,12 +1676,13 @@ $('caption-form').onsubmit = async e => {
   e.preventDefault();
   const wordHighlight=captionWordsEditor.read();
   if(wordHighlight===undefined){status('Revisa el resaltado por palabras.');return;}
-  if (await command(editingCaption ? 'updateCaption' : 'caption',{...(editingCaption ? {id:editingCaption} : {}),text:$('caption-text').value,style:$('caption-style').value,typography:captionType.read(),motion:captionMotionEditor.read().motion,wordHighlight,startMs:Math.round(+$('caption-start').value*1000),endMs:Math.round(+$('caption-end').value*1000)})) $('caption-reset').click();
+  if (await command(editingCaption ? 'updateCaption' : 'caption',{...(editingCaption ? {id:editingCaption} : {}),text:$('caption-text').value,style:$('caption-style').value,typography:captionType.read(),motion:captionMotionEditor.read().motion,reveal:captionRevealEditor.read(),wordHighlight,startMs:Math.round(+$('caption-start').value*1000),endMs:Math.round(+$('caption-end').value*1000)})) $('caption-reset').click();
 };
 $('caption-reset').onclick = () => {
   editingCaption=null; $('caption-text').value=''; $('caption-style').value='classic'; $('caption-submit').textContent='Añadir subtítulo'; $('caption-reset').hidden=true;
   captionType.set();
   captionMotionEditor.set();
+  captionRevealEditor.set();
   captionWordsEditor.set();
 };
 $('title-form').onsubmit = async e => {
@@ -1676,13 +1690,14 @@ $('title-form').onsubmit = async e => {
   const value={text:$('title-text').value,startMs:Math.round(+$('title-start').value*1000),
     endMs:Math.round(+$('title-end').value*1000),size:+$('title-size').value,x:+$('title-x').value,
     y:+$('title-y').value,color:$('title-color').value==='custom'?$('title-custom-color').value:$('title-color').value,box:$('title-box').checked,typography:titleType.read(),
-    ...titleMotionEditor.read()};
+    ...titleMotionEditor.read(),reveal:titleRevealEditor.read()};
   if(await command(editingTitle?'updateTitle':'title',{...value,...(editingTitle?{id:editingTitle}:{})}))$('title-reset').click();
 };
 $('title-reset').onclick = () => {
   editingTitle=null;$('title-text').value='';$('title-submit').textContent='Añadir título';$('title-reset').hidden=true;
   visualTitleId=null;visualEditor?.update();
   titleMotionEditor.set();
+  titleRevealEditor.set();
   $('title-color').value='white';$('title-color').onchange();titleType.set();
 };
 $('srt-import').onclick = () => $('srt-file').click();

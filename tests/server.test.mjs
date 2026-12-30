@@ -2978,3 +2978,35 @@ test('Curvas RGB animadas exportan color y alfa y conservan claves al cortar',{t
     assert.equal((await request(s,'/api/command',{type:'setClipSettings',clipId:'right',settings:{curveKeys:[{timeMs:251,curves:a}]}})).status,400);
   }finally{await cleanup(s,dir);}
 });
+
+test('Revelado de títulos y subtítulos se exporta y conserva su fase al dividir',{timeout:120000},async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-reveal-'));let s;
+  try{
+    s=await startServer(dir);const cmd=async c=>{const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
+    await cmd({type:'setCanvas',canvas:'custom',canvasSize:{width:320,height:180}});
+    const reveal={unit:'character',enterMs:1000,exitMs:500,easing:'linear'};
+    let state=await cmd({type:'title',text:'BLOOD CUT',startMs:0,endMs:2000,size:90,x:.5,y:.3,color:'white',box:false,reveal});
+    const titleId=state.titles[0].id;
+    const {makeWordHighlight}=await import('../public/caption-words.js');
+    state=await cmd({type:'caption',text:'UNO DOS',startMs:0,endMs:2000,style:'classic',reveal:{...reveal,unit:'word'},
+      wordHighlight:makeWordHighlight('UNO DOS',2000,{color:'#ffff00',mode:'progressive'})});
+    const captionId=state.captions[0].id;
+    assert.equal((await request(s,'/api/command',{type:'caption',text:'{invalid}',startMs:0,endMs:1000,reveal})).status,400);
+    const job=await request(s,'/api/export',{format:'mp4',resolution:720,fps:24,quality:'small'});assert.equal(job.status,200,JSON.stringify(job.value));
+    let result;for(let i=0;i<600;i++){result=(await request(s,'/api/jobs/'+job.value.id)).value;if(result.status!=='running')break;await delay(100);}
+    assert.equal(result.status,'complete',result.error);
+    const out=path.join(dir,'out.mp4');await fs.writeFile(out,Buffer.from(await (await fetch(s.url+result.download)).arrayBuffer()));
+    const ff=process.env.FFMPEG||'ffmpeg',pixels=async t=>(await exec(ff,['-v','error','-ss',String(t),'-i',out,'-vf','scale=320:180,format=rgb24','-frames:v','1','-f','rawvideo','pipe:1'],{encoding:'buffer'})).stdout;
+    const count=(buf,from,to)=>{let n=0;for(let y=from;y<to;y++)for(let x=0;x<320;x++){const i=(y*320+x)*3;if(buf[i]>160&&buf[i+1]>160)n++;}return n;};
+    const early=await pixels(.04),full=await pixels(1.2),late=await pixels(1.95);
+    assert.ok(count(full,0,95)>count(early,0,95)*2&&count(full,0,95)>50,'El título aparece gradualmente');
+    assert.ok(count(full,95,180)>count(early,95,180)&&count(full,95,180)>50,'El subtítulo aparece por palabras');
+    let yellow=0;for(let y=95;y<180;y++)for(let x=0;x<320;x++){const i=(y*320+x)*3;if(full[i]>160&&full[i+1]>160&&full[i+2]<90)yellow++;}
+    assert.ok(yellow>20,'El resaltado por palabras se conserva con el revelado');
+    assert.ok(count(late,0,95)<count(full,0,95)/2,'La salida oculta el texto');
+    state=await cmd({type:'splitText',kind:'title',id:titleId,atMs:500,newId:'right-title'});
+    assert.deepEqual(state.titles.find(t=>t.id==='right-title').revealRange,{startMs:0,endMs:2000});
+    state=await cmd({type:'splitText',kind:'caption',id:captionId,atMs:500,newId:'right-caption'});
+    assert.deepEqual(state.captions.find(t=>t.id==='right-caption').revealRange,{startMs:0,endMs:2000});
+  }finally{await cleanup(s,dir);}
+});

@@ -360,6 +360,7 @@
           <label>Animación<select id="title-animation"><option value="none">Sin animación</option><option value="fade">Fundido</option><option value="rise">Subir</option><option value="slide">Deslizar</option><option value="custom">Entrada y salida independientes</option></select></label>
           <label id="title-duration-row">Duración (s)<input id="title-animation-ms" type="number" min=".1" max="5" step=".1" value=".5" required></label>
           <div id="title-motion-fields" class="inspector-fields" hidden></div>
+          <div id="title-reveal-fields" class="inspector-fields"></div>
           <button id="title-submit" type="submit">Añadir título</button>
           <button id="title-reset" type="button" hidden>Cancelar edición</button>
         </form>
@@ -386,6 +387,7 @@
         <label>Animación<select id="caption-animation"><option value="none">Sin animación</option><option value="custom">Entrada y salida independientes</option></select></label>
         <label id="caption-duration-row" hidden>Duración (s)<input id="caption-animation-ms" type="number" min=".1" max="5" step=".1" value=".5" required></label>
         <div id="caption-motion-fields" class="inspector-fields" hidden></div>
+        <div id="caption-reveal-fields" class="inspector-fields"></div>
         <label>Inicio (s)<input id="caption-start" type="number" min="0" step=".001" value="0" required></label>
         <label>Fin (s)<input id="caption-end" type="number" min="0" step=".001" value="3" required></label>
         <button id="caption-words-open" type="button">Resaltar por palabras</button>

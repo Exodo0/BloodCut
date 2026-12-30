@@ -96,10 +96,13 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     assert.ok(!removed.result.isError,JSON.stringify(removed));
     assert.equal(list.result.tools.find(t=>t.name==='project_inspect').annotations.readOnlyHint,true);
     assert.equal(list.result.tools.find(t=>t.name==='clip_delete').annotations.destructiveHint,true);
-    const added=await rpc('tools/call',{name:'caption_add',arguments:{startMs:0,endMs:1000,text:'Hola MCP'}});
+    const reveal={unit:'word',enterMs:600,exitMs:200,easing:'easeOut'};
+    assert.ok(list.result.tools.find(t=>t.name==='caption_add').inputSchema.properties.reveal);
+    const added=await rpc('tools/call',{name:'caption_add',arguments:{startMs:0,endMs:1000,text:'Hola MCP',reveal}});
     assert.ok(!added.result.isError,JSON.stringify(added));
     const state=await (await fetch('http://127.0.0.1:'+p+'/api/state',{headers:{'x-bloodcut-token':token}})).json();
     assert.equal(state.captions[0].text,'Hola MCP');
+    assert.deepEqual(state.captions[0].reveal,reveal);
     assert.ok(list.result.tools.some(t=>t.name==='caption_word_highlight'));
     const styleList=await rpc('tools/call',{name:'text_style_list',arguments:{}});
     assert.ok(JSON.parse(styleList.result.content[0].text).length>=4);
@@ -117,7 +120,7 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     assert.deepEqual(JSON.parse(custom.result.content[0].text).canvasSize,{width:800,height:1000});
     await rpc('tools/call',{name:'canvas_set',arguments:{canvas:'square'}});
     const typography={font:'serif',weight:'bold',align:'left',outline:3,outlineColor:'#000000',shadow:4,shadowColor:'#112233',boxOpacity:75,spacing:2};
-    const title=await rpc('tools/call',{name:'title_add',arguments:{text:'Título MCP',startMs:0,endMs:1000,size:80,x:.5,y:.5,color:'#12abef',box:true,typography}});
+    const title=await rpc('tools/call',{name:'title_add',arguments:{text:'Título MCP',startMs:0,endMs:1000,size:80,x:.5,y:.5,color:'#12abef',box:true,typography,reveal}});
     assert.ok(!title.result.isError);
     assert.deepEqual(JSON.parse(title.result.content[0].text).titles[0].typography,typography);
     const titleId=JSON.parse(title.result.content[0].text).titles[0].id;

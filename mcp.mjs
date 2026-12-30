@@ -109,6 +109,9 @@ const titlePhase=schema({type:{type:'string',enum:['none','fade','up','down','le
   durationMs:{type:'integer',minimum:100,maximum:5000},easing:{type:'string',enum:['linear','easeIn','easeOut','easeInOut']}},['type','durationMs','easing']);
 const titleMotionFields={animation:{type:'string',enum:['none','fade','rise','slide']},animationMs:{type:'integer',minimum:100,maximum:5000},
   motion:{anyOf:[{type:'null'},schema({enter:titlePhase,exit:titlePhase},['enter','exit'])]}};
+const textReveal={anyOf:[{type:'null'},schema({unit:{type:'string',enum:['character','word']},
+  enterMs:{type:'integer',minimum:100,maximum:10000},exitMs:{type:'integer',minimum:0,maximum:10000},
+  easing:{type:'string',enum:['linear','easeIn','easeOut','easeInOut']}},['unit','enterMs','exitMs','easing'])]};
 const tools=[
   ['transition_batch_preview','Consultar cortes y desplazamientos de una transición en lote',schema({
     trackId:str,durationMs:{type:'integer',minimum:100,maximum:10000},transitionType:{type:'string',enum:transitionTypes},
@@ -199,8 +202,8 @@ const tools=[
   ['media_info_set','Renombrar, mover, etiquetar o marcar medios como favoritos',schema({mediaIds:{type:'array',items:str,maxItems:500,minItems:1},
     settings:schema({name:str,binId:{anyOf:[str,{type:'null'}]},favorite:{type:'boolean'},tags:{type:'array',items:str,maxItems:12}}),...rev},['mediaIds','settings'])],
   ['media_remove','Retirar medios sin uso y sus derivados de la biblioteca, conservando los archivos locales',schema({mediaIds:{type:'array',items:str,minItems:1,maxItems:10000},...rev},['mediaIds'])],
-  ['caption_add','Añadir un subtítulo manual',schema({startMs:num,endMs:num,text:str,style,typography,motion:titleMotionFields.motion,...rev},['startMs','endMs','text'])],
-  ['caption_update','Editar un subtítulo',schema({id:str,startMs:num,endMs:num,text:str,style,typography,motion:titleMotionFields.motion,...rev},['id','startMs','endMs','text'])],
+  ['caption_add','Añadir un subtítulo manual',schema({startMs:num,endMs:num,text:str,style,typography,motion:titleMotionFields.motion,reveal:textReveal,...rev},['startMs','endMs','text'])],
+  ['caption_update','Editar un subtítulo',schema({id:str,startMs:num,endMs:num,text:str,style,typography,motion:titleMotionFields.motion,reveal:textReveal,...rev},['id','startMs','endMs','text'])],
   ['caption_word_highlight','Configurar el resaltado por palabras de un subtítulo existente. Omitir words para distribuir los tiempos; settings null para quitarlo.',schema({
     id:str,settings:{anyOf:[{type:'null'},schema({mode:{type:'string',enum:['active','progressive']},color:str,baseColor:str,
       words:{type:'array',maxItems:120,items:schema({startMs:num,endMs:num},['startMs','endMs'])}})]},...rev},['id','settings'])],
@@ -334,8 +337,8 @@ const tools=[
   ['caption_import_srt','Importar subtítulos SRT',schema({text:str,...rev},['text'])],
   ['caption_import_vtt','Importar subtítulos WebVTT',schema({text:str,...rev},['text'])],
   ['caption_export_vtt','Obtener el texto WebVTT de los subtítulos del proyecto',schema()],
-  ['title_add','Añadir un título de texto al lienzo',schema({...titleFields,typography,...titleMotionFields,...rev},Object.keys(titleFields))],
-  ['title_update','Editar un título de texto',schema({id:str,...titleFields,typography,...titleMotionFields,...rev},['id',...Object.keys(titleFields)])],
+  ['title_add','Añadir un título de texto al lienzo',schema({...titleFields,typography,...titleMotionFields,reveal:textReveal,...rev},Object.keys(titleFields))],
+  ['title_update','Editar un título de texto',schema({id:str,...titleFields,typography,...titleMotionFields,reveal:textReveal,...rev},['id',...Object.keys(titleFields)])],
   ['title_delete','Eliminar un título de texto',schema({id:str,...rev},['id'])],
   ['project_undo','Deshacer el último cambio',schema(rev)],
   ['project_redo','Rehacer el último cambio deshecho',schema(rev)],
