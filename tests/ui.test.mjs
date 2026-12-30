@@ -730,7 +730,7 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:240000,skip:
       await waitFor(()=>evaluate("!document.getElementById('compound-dialog').open && document.getElementById('status').textContent==='Compuesto creado'"));
       await evaluate("document.getElementById('compound-edit').click();true");
       assert.equal(await evaluate("document.querySelectorAll('.compound-row').length"),1);
-      await evaluate("document.querySelectorAll('.compound-row input')[4].value='50';document.getElementById('compound-form').requestSubmit();true");
+      await evaluate("document.querySelector('.compound-attributes').open=true;document.querySelectorAll('.compound-row input')[4].value='50';[...document.querySelectorAll('.compound-attribute-controls label')].find(l=>l.textContent.startsWith('Saturación')).querySelector('input').value='25';document.getElementById('compound-form').requestSubmit();true");
       await waitFor(()=>evaluate("!document.getElementById('compound-dialog').open && document.getElementById('status').textContent==='Compuesto actualizado'"));
       await evaluate("document.getElementById('compound-unpack').click();true");
       await waitFor(()=>evaluate("document.getElementById('status').textContent==='Clips originales restaurados'"));

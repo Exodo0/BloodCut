@@ -1,9 +1,40 @@
-import {duration,clipDefaults,validSettings} from './editing.js';
+import {duration,clipDefaults,validSettings,looks} from './editing.js';
 import {trackAudio,hasTrackSolo,validTrackAudio} from './track-audio.js';
+import {sampleTransform,editTransformFrames} from './visual-transform.js';
 
 const end=c=>c.startMs+duration(c);
 const overlap=(a,b,c,d)=>a<d&&b>c;
 const neutralTrack=t=>{const a=trackAudio(t);return !a.gainDb&&!a.pan&&!a.solo;};
+// Shared limits keep the compound inspector and the API in agreement.
+export const compoundAttributes={
+  scale:{label:'Escala',kind:'video',min:.1,max:4,step:.01},
+  x:{label:'Posición X',kind:'video',min:-2,max:2,step:.01},
+  y:{label:'Posición Y',kind:'video',min:-2,max:2,step:.01},
+  brightness:{label:'Brillo',kind:'video',min:-100,max:100},
+  contrast:{label:'Contraste (%)',kind:'video',min:0,max:200},
+  saturation:{label:'Saturación (%)',kind:'video',min:0,max:200},
+  rotation:{label:'Giro (°)',kind:'video',min:0,max:359},
+  flipX:{label:'Voltear horizontal',kind:'video',type:'boolean'},
+  flipY:{label:'Voltear vertical',kind:'video',type:'boolean'},
+  fit:{label:'Ajuste',kind:'video',values:['contain','cover']},
+  look:{label:'Estilo',kind:'video',values:Object.keys(looks)},
+  gainDb:{label:'Ganancia (dB)',kind:'audio',min:-24,max:24,step:.1},
+  muted:{label:'Silenciar',kind:'audio',type:'boolean'}
+};
+export function compoundAttributeAvailable(key,clip,track,medium) {
+  if(!Object.hasOwn(compoundAttributes,key))return false;
+  const spec=compoundAttributes[key];
+  return !!spec&&(spec.kind==='video'?track?.kind==='video'&&medium?.hasVideo:!!medium?.hasAudio);
+}
+export function compoundAttributeValues(clip) {
+  const {scale,x,y}=sampleTransform(clip.keyframes,0,clip.rotation||0);
+  return {...clipDefaults(clip),scale,x,y};
+}
+function validCompoundAttribute(spec,value) {
+  if(spec.type==='boolean')return typeof value==='boolean';
+  if(spec.values)return spec.values.includes(value);
+  return Number.isFinite(value)&&(!spec.step?Number.isInteger(value):true)&&value>=spec.min&&value<=spec.max;
+}
 export function validCompoundLibrary(p) {
   const media=new Map(p.media.map(m=>[m.id,m])),tracks=new Map(p.tracks.map(t=>[t.id,t]));
   const compounds=p.media.filter(m=>m.compound!=null);
@@ -61,16 +92,32 @@ export function editCompoundDefinition(p,mediaId,changes) {
   const map=new Map();
   for(const change of changes) {
     const old=c.clips.find(x=>x.id===change?.id),s=change?.settings;
+    const track=p.tracks.find(t=>t.id===old?.trackId),medium=p.media.find(m=>m.id===old?.mediaId);
     if(!old||!s||typeof s!=='object'||Array.isArray(s)||!Object.keys(s).length||
-      Object.keys(s).some(k=>!['startMs','inMs','outMs','volumePct','opacityPct'].includes(k))||
-      Object.entries(s).some(([k,v])=>!Number.isSafeInteger(v)||v<0||k==='volumePct'&&v>200||k==='opacityPct'&&v>100))
+      Object.keys(s).some(k=>!['startMs','inMs','outMs','volumePct','opacityPct'].includes(k)&&!compoundAttributeAvailable(k,old,track,medium))||
+      Object.entries(s).some(([k,v])=>Object.hasOwn(compoundAttributes,k)?!validCompoundAttribute(compoundAttributes[k],v):
+        !Number.isSafeInteger(v)||v<0||k==='volumePct'&&v>200||k==='opacityPct'&&v>100))
       throw Error('Ajustes de compuesto inválidos');
     if((Object.hasOwn(s,'volumePct')&&old.volumeKeyframes?.length)||(Object.hasOwn(s,'opacityPct')&&old.opacityKeyframes?.length))
       throw Error('El ajuste está animado. Edítalo tras desagrupar.');
     if((Object.hasOwn(s,'inMs')||Object.hasOwn(s,'outMs'))&&
-      ['keyframes','cropFrames','volumeKeyframes','duckKeyframes','opacityKeyframes','maskKeyframes','maskBoundsKeys','layerEffectKeys','audioMixKeys'].some(k=>old[k]?.length))
+      ['keyframes','cropFrames','volumeKeyframes','duckKeyframes','opacityKeyframes','maskKeyframes','maskBoundsKeys','layerEffectKeys','audioMixKeys','colorKeys','curveKeys','hslKeys','lutStrengthKeys'].some(k=>old[k]?.length))
       throw Error('El clip tiene claves animadas. Recórtalo después de desagrupar.');
-    map.set(old.id,{...old,...s});
+    if(['brightness','contrast','saturation'].some(k=>Object.hasOwn(s,k))&&old.colorKeys?.length)
+      throw Error('El color está animado. Edítalo después de desagrupar.');
+    const updated={...old,...s};
+    const transformFields=['scale','x','y'];
+    if(transformFields.some(k=>Object.hasOwn(s,k))) {
+      const base=sampleTransform(old.keyframes,0,old.rotation||0);
+      updated.keyframes=editTransformFrames(old.keyframes,0,{...base,...Object.fromEntries(transformFields.filter(k=>Object.hasOwn(s,k)).map(k=>[k,s[k]]))},false,old.rotation||0);
+      for(const k of transformFields)delete updated[k];
+    }
+    if(Object.hasOwn(s,'rotation')&&old.keyframes?.some(k=>k.rotation!=null)) {
+      const delta=s.rotation-(old.rotation||0);
+      updated.keyframes=(updated.keyframes||old.keyframes).map(k=>k.rotation==null?k:{...k,rotation:k.rotation+delta});
+      if(updated.keyframes.some(k=>k.rotation!=null&&Math.abs(k.rotation)>3600))throw Error('El giro animado queda fuera del rango permitido');
+    }
+    map.set(old.id,updated);
   }
   const clips=c.clips.map(x=>map.get(x.id)||x),groups=new Map();
   for(const x of clips)if(x.linkId){if(!groups.has(x.linkId))groups.set(x.linkId,[]);groups.get(x.linkId).push(x);}

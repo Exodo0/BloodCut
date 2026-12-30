@@ -1,4 +1,4 @@
-import {planCompound} from './compound-clips.js';
+import {planCompound,compoundAttributes,compoundAttributeAvailable,compoundAttributeValues} from './compound-clips.js';
 
 export function setupCompoundEditor({getProject,getSelection,api,commit,refresh,select,prepare,status}) {
   const $=id=>document.getElementById('compound-'+id),dialog=$('dialog');
@@ -39,7 +39,7 @@ export function setupCompoundEditor({getProject,getSelection,api,commit,refresh,
       const row=document.createElement('div');row.className='compound-row';
       const name=document.createElement('strong');name.textContent=p.media.find(x=>x.id===c.mediaId)?.name||c.id;row.append(name);
       const fields={};
-      const animatedTrim=['keyframes','cropFrames','volumeKeyframes','duckKeyframes','opacityKeyframes','maskKeyframes','maskBoundsKeys','layerEffectKeys','audioMixKeys'].some(k=>c[k]?.length);
+      const animatedTrim=['keyframes','cropFrames','volumeKeyframes','duckKeyframes','opacityKeyframes','maskKeyframes','maskBoundsKeys','layerEffectKeys','audioMixKeys','colorKeys','curveKeys','hslKeys','lutStrengthKeys'].some(k=>c[k]?.length);
       const specs=[['startMs','Inicio (s)',0,m.compound.durationMs/1000,.001,false],
         ['inMs','Entrada (s)',0,null,.001,animatedTrim],['outMs','Salida (s)',.001,null,.001,animatedTrim],
         ['volumePct','Volumen (%)',0,200,1,!!c.volumeKeyframes?.length],
@@ -51,6 +51,22 @@ export function setupCompoundEditor({getProject,getSelection,api,commit,refresh,
         const value=c[key]??100;input.value=String(key.endsWith('Ms')?value/1000:value);
         fields[key]={input,original:value};l.append(input);row.append(l);
       }
+      const details=document.createElement('details');details.className='compound-attributes';
+      const summary=document.createElement('summary');summary.textContent='Transformación, color y audio';details.append(summary);
+      const controls=document.createElement('div');controls.className='compound-attribute-controls';details.append(controls);
+      const defaults=compoundAttributeValues(c),track=p.tracks.find(t=>t.id===c.trackId),medium=p.media.find(m=>m.id===c.mediaId);
+      for(const [key,spec] of Object.entries(compoundAttributes)) {
+        if(!compoundAttributeAvailable(key,c,track,medium))continue;
+        const label=document.createElement('label');label.textContent=spec.label;
+        const input=document.createElement(spec.values?'select':'input');
+        if(spec.values)for(const value of spec.values){const option=document.createElement('option');option.value=value;option.textContent=({contain:'Contener',cover:'Cubrir'})[value]||value;input.append(option);}
+        else {input.type=spec.type==='boolean'?'checkbox':'number';if(!spec.type){input.min=String(spec.min);input.max=String(spec.max);input.step=spec.step?'any':'1';input.required=true;}}
+        const original=defaults[key];
+        if(spec.type==='boolean')input.checked=original;else input.value=String(original);
+        if(['brightness','contrast','saturation'].includes(key)&&c.colorKeys?.length)input.disabled=true;
+        fields[key]={input,original,type:spec.type|| (spec.values?'string':'number')};label.append(input);controls.append(label);
+      }
+      if(controls.children.length)row.append(details);
       rows.push({id:c.id,fields});$('rows').append(row);
     }
     $('name-row').hidden=true;$('name').required=false;$('fields').hidden=false;
@@ -62,8 +78,9 @@ export function setupCompoundEditor({getProject,getSelection,api,commit,refresh,
     setBusy(true);$('status').textContent='Preparando…';
     try {
       const p=getProject(),changes=rows.map(({id,fields})=>{
-        const settings={};for(const [key,{input,original}] of Object.entries(fields)) {
-          const value=key.endsWith('Ms')?Math.round(+input.value*1000):+input.value;
+        const settings={};for(const [key,{input,original,type}] of Object.entries(fields)) {
+          if(input.disabled)continue;
+          const value=type==='boolean'?input.checked:type==='string'?input.value:key.endsWith('Ms')?Math.round(+input.value*1000):+input.value;
           if(value!==original)settings[key]=value;
         }
         return {id,settings};

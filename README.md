@@ -4,7 +4,7 @@
   <img src="assets/blood-moon-hero.png" alt="Luna de sangre atravesada por un corte diagonal luminoso" width="900">
 </p>
 
-Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.84 incorpora interpolación de transiciones.
+Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.85 amplía la edición interna de compuestos.
 
 ## Funciones
 
@@ -24,7 +24,7 @@ Editor de video local para Windows x64, con interfaz de escritorio WebView2, mot
 - Aplicar estilos de títulos y subtítulos en lote y guardar estilos propios en el proyecto.
 - Crear aperturas, nombres en pantalla, capítulos, citas, cierres y títulos de impacto desde diseños animados editables.
 - Aplicar transiciones a varios cortes de una pista con revisión del desplazamiento y conservación de clips vinculados.
-- Agrupar clips de video y audio en compuestos reutilizables, editar sus tiempos, volumen y opacidad, y recuperar los clips originales.
+- Agrupar clips de video y audio en compuestos reutilizables, editar tiempos, color, orientación, audio y opacidad, y recuperar los clips originales.
 - Levantar o extraer un rango de todas las pistas con una sola operación reversible.
 - Mover, recortar, dividir, duplicar y eliminar clips. Seleccionar y mover o eliminar grupos, bloquear pistas, cerrar huecos, ajustar a bordes, ampliar la línea de tiempo y deshacer o rehacer cambios.
 - Cortar, copiar y pegar selecciones de clips con sus vínculos y distancias. Elegir el tiempo y la pista de destino, o pegar en el cursor sobre las pistas originales.

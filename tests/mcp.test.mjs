@@ -413,7 +413,7 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     assert.ok(!compound.result.isError,JSON.stringify(compound));
     const waitCompound=async id=>{let job;for(let i=0;i<300;i++){const r=await rpc('tools/call',{name:'job_status',arguments:{id}});job=JSON.parse(r.result.content[0].text);if(job.status!=='running')break;await sleep(50);}assert.equal(job.status,'complete',job.error);return job;};
     const created=await waitCompound(JSON.parse(compound.result.content[0].text).id);
-    const edited=await rpc('tools/call',{name:'compound_edit',arguments:{mediaId:created.result.mediaId,changes:[{id:'compound-mcp',settings:{opacityPct:50}}]}});
+    const edited=await rpc('tools/call',{name:'compound_edit',arguments:{mediaId:created.result.mediaId,changes:[{id:'compound-mcp',settings:{opacityPct:50,saturation:40,flipX:true}}]}});
     assert.ok(!edited.result.isError,JSON.stringify(edited));await waitCompound(JSON.parse(edited.result.content[0].text).id);
     const unpacked=await rpc('tools/call',{name:'compound_unpack',arguments:{clipId:created.result.clipId}});
     assert.ok(!unpacked.result.isError,JSON.stringify(unpacked));

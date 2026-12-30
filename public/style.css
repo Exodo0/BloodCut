@@ -519,6 +519,11 @@ button.polygon-handle[aria-pressed="true"] { background: #7656dc; outline: 2px s
 .compound-row { display: grid; grid-template-columns: repeat(5,minmax(70px,1fr)); gap: 8px; padding: 12px 0; border-bottom: 1px solid var(--line); }
 .compound-row strong { grid-column: 1 / -1; overflow-wrap: anywhere; }
 .compound-row label { min-width: 0; }
+.compound-attributes { grid-column: 1 / -1; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; }
+.compound-attributes summary { cursor: pointer; }
+.compound-attribute-controls { display: grid; grid-template-columns: repeat(auto-fit,minmax(125px,1fr)); gap: 12px; margin-top: 12px; }
+.compound-attribute-controls label { display: grid; align-content: start; gap: 6px; }
+.compound-attribute-controls input[type="checkbox"] { width: auto; justify-self: start; }
 #compound-dialog .dialog-actions { margin-top: 12px; }
 #multicam-dialog { width: min(840px, 94vw); max-height: 90vh; overflow: auto; }
 .multicam-angles { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; margin: 16px 0; }

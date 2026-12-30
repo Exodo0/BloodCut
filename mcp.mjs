@@ -9,6 +9,7 @@ import {transitionTypes,transitionEasings} from './public/transitions.js';
 import {clipMotionTypes} from './public/clip-motion.js';
 import {canvases} from './public/canvas-formats.js';
 import {attributeGroups} from './public/clip-attributes.js';
+import {compoundAttributes} from './public/compound-clips.js';
 import {videoRates,gifRates,videoCodecs,audioBitrates} from './public/export-settings.js';
 import {rampPresets,presetRamp,setRampEasing} from './public/speed-ramp.js';
 import {envelopePreset} from './public/volume-envelope.js';
@@ -39,6 +40,9 @@ async function api(route,method='GET',payload) {
 }
 const schema=(properties={},required=[])=>({type:'object',properties,required,additionalProperties:false});
 const str={type:'string'},num={type:'integer',minimum:0};
+const compoundFields=Object.fromEntries(Object.entries(compoundAttributes).map(([key,s])=>[key,
+  s.type==='boolean'?{type:'boolean'}:s.values?{type:'string',enum:s.values}:
+    {type:s.step?'number':'integer',minimum:s.min,maximum:s.max}]));
 const timeRange=schema({startMs:num,endMs:num},['startMs','endMs']);
 const style={type:'string',enum:['classic','bold','highlight']};
 const interpolationFields={easing:{type:'string',enum:['linear','easeIn','easeOut','easeInOut','bezier']},
@@ -172,9 +176,9 @@ const tools=[
     audioClipId:str,...rev},['clipIds','cuts'])],
   ['clips_sync_audio','Alinear videos por su audio de origen. El primer clip es la referencia. Busca desfases de hasta 10 segundos en los primeros 30 segundos.',schema({
     clipIds:{type:'array',items:str,minItems:2,maxItems:4},...rev},['clipIds'])],
-  ['compound_edit','Editar tiempos, volumen u opacidad de clips internos. Actualiza todas las instancias y compuestos superiores.',schema({
+  ['compound_edit','Editar tiempos, color, orientación, audio u opacidad de clips internos. Actualiza todas las instancias y compuestos superiores.',schema({
     mediaId:str,changes:{type:'array',minItems:1,maxItems:200,items:schema({id:str,settings:schema({startMs:num,inMs:num,outMs:num,
-      volumePct:{type:'integer',minimum:0,maximum:200},opacityPct:{type:'integer',minimum:0,maximum:100}})},['id','settings'])},...rev},['mediaId','changes'])],
+      volumePct:{type:'integer',minimum:0,maximum:200},opacityPct:{type:'integer',minimum:0,maximum:100},...compoundFields})},['id','settings'])},...rev},['mediaId','changes'])],
   ['clip_link','Vincular clips alineados de pistas distintas',schema({clipIds:{type:'array',items:str,minItems:2,maxItems:200},...rev},['clipIds'])],
   ['clip_unlink','Desvincular los grupos de los clips indicados',schema({clipIds:{type:'array',items:str,minItems:1,maxItems:200},...rev},['clipIds'])],
   ['clip_trim','Cambiar los límites de origen y, opcionalmente, la posición en ms',schema({clipId:str,inMs:num,outMs:num,startMs:num,...rev},['clipId','inMs','outMs'])],

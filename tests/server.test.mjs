@@ -285,10 +285,11 @@ test('Los compuestos conservan transparencia, audio, fuentes y se pueden desagru
     const outer=await waitJob(outerJob.value.id);
     state=(await request(s,'/api/state')).value;
     const oldOuter=state.media.find(m=>m.id===outer.result.mediaId).sha256;
-    const edit=await request(s,'/api/compound',{mediaId:compound.id,changes:[{id:'r1',settings:{opacityPct:50}}],expectedRevision:state.revision});
+    const edit=await request(s,'/api/compound',{mediaId:compound.id,changes:[{id:'r1',settings:{opacityPct:50,saturation:0,brightness:-20,flipX:true}}],expectedRevision:state.revision});
     assert.equal(edit.status,200,JSON.stringify(edit.value));await waitJob(edit.value.id);
     state=(await request(s,'/api/state')).value;
     assert.equal(state.media.find(m=>m.id===compound.id).compound.clips.find(c=>c.id==='r1').opacityPct,50);
+    assert.equal(state.media.find(m=>m.id===compound.id).compound.clips.find(c=>c.id==='r1').saturation,0);
     assert.notEqual(state.media.find(m=>m.id===outer.result.mediaId).sha256,oldOuter);
     const bundle=await fetch(s.url+'/api/project/bundle',{headers:{'x-bloodcut-token':s.token}});
     assert.equal(bundle.status,200);

@@ -36,3 +36,22 @@ test('Compuestos protegen capas intermedias y pistas bloqueadas',()=>{
   p.tracks[1].locked=true;
   assert.throws(()=>planCompound(p,['v']),/Desbloquea/);
 });
+
+test('La edición interna valida color, orientación y audio y conserva el giro animado',()=>{
+  const p=fixture(),plan=planCompound(p,['v']);
+  p.media.push({id:'compound',hasVideo:true,hasAudio:true,durationMs:1000,compound:{version:1,durationMs:1000,
+    trackId:plan.trackId,tracks:plan.tracks,clips:plan.clips}});
+  p.media.at(-1).compound.clips[0].keyframes=[{timeMs:0,scale:1,x:0,y:0,rotation:0},{timeMs:900,scale:1,x:0,y:0,rotation:90}];
+  const edit=changes=>editCompoundDefinition(p,'compound',changes);
+  const c=edit([{id:'v',settings:{brightness:-20,saturation:50,rotation:30,flipX:true,fit:'cover',scale:1.5,x:.2,y:-.1}},
+    {id:'a',settings:{gainDb:-3.5,muted:true}}]);
+  assert.equal(c.clips[0].keyframes[1].rotation,120);assert.equal(c.clips[0].brightness,-20);
+  assert.equal(c.clips[0].keyframes[1].scale,1.5);assert.equal(c.clips[0].keyframes[1].x,.2);
+  assert.equal(c.clips[1].gainDb,-3.5);assert.equal(c.clips[1].muted,true);
+  for(const settings of [{brightness:101},{flipX:1},{fit:'stretch'},{gainDb:-25},{scale:5},{x:3},{unknown:1}])
+    assert.throws(()=>edit([{id:'v',settings}]));
+  assert.throws(()=>edit([{id:'a',settings:{brightness:10}}]));
+  p.media.at(-1).compound.clips[0].colorKeys=[{timeMs:0,brightness:0,contrast:100,saturation:100}];
+  assert.throws(()=>edit([{id:'v',settings:{brightness:10}}]),/animado/);
+  assert.throws(()=>edit([{id:'v',settings:{outMs:900}}]),/animadas/);
+});
