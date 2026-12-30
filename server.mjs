@@ -50,6 +50,7 @@ import {keyHex,spillFilter} from './public/chroma-key.js';
 import {planClipPaste} from './public/timeline-clipboard.js';
 import {sliceAudioMixKeys,validAudioMixKeys,audioMixCommands} from './public/audio-automation.js';
 import {rippleAfterRemoval,removedIntervals} from './public/ripple.js';
+import {planRoll} from './public/roll-edit.js';
 import {magneticPlace,magneticTrim,packTracks,trackBlocks,shiftLinked,planMagneticCuts,canMagneticSplit} from './public/magnetic.js';
 import {adjustmentDefaults,validAdjustment,adjustmentFilters,visualCompare} from './public/adjustments.js';
 import {sliceCensor,censorMaskExpression,censorSigma} from './public/censor.js';
@@ -673,6 +674,13 @@ async function command(c) {
         throw Error('Selecciona clips de video superpuestos en pistas distintas y desbloqueadas');
       const settings=new Map(ids.map((id,i)=>[id,layoutSettings(c.layout,i,gap)]));
       return save({...project,revision:project.revision+1,clips:project.clips.map(x=>settings.has(x.id)?{...x,...settings.get(x.id)}:x)});
+    }
+    if(c.type==='roll') {
+      const plan=planRoll(project,c.leftClipId,c.rightClipId,c.offsetMs);
+      if(!c.offsetMs)return project;
+      let next=project;
+      for(const edit of plan.edits)next=await trimProject(next,edit);
+      return save({...next,revision:project.revision+1});
     }
     if(c.type==='trim') {
       const group=linkedClips(project,[c.clipId]),anchor=project.clips.find(x=>x.id===c.clipId);

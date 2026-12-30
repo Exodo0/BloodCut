@@ -172,6 +172,9 @@ const tools=[
   ['clip_unlink','Desvincular los grupos de los clips indicados',schema({clipIds:{type:'array',items:str,minItems:1,maxItems:200},...rev},['clipIds'])],
   ['clip_trim','Cambiar los límites de origen y, opcionalmente, la posición en ms',schema({clipId:str,inMs:num,outMs:num,startMs:num,...rev},['clipId','inMs','outMs'])],
   ['clip_slip','Desplazar el contenido de origen sin mover el clip',schema({clipId:str,offsetMs:{type:'integer'},...rev},['clipId','offsetMs'])],
+  ['clip_roll','Desplazar un corte entre clips contiguos conservando la duración total',schema({
+    leftClipId:str,rightClipId:str,offsetMs:{type:'integer'},...rev
+  },['leftClipId','rightClipId','offsetMs'])],
   ['media_insert','Insertar o sobrescribir un tramo de origen, con audio vinculado opcional',schema({mediaId:str,trackId:str,audioTrackId:str,startMs:num,inMs:num,outMs:num,mode:{type:'string',enum:['insert','overwrite']},clipId:str,...rev},['mediaId','trackId','startMs','inMs','outMs','mode'])],
   ['source_range_set','Guardar o borrar el rango reutilizable de un medio del proyecto',schema({mediaId:str,range:{anyOf:[{type:'null'},schema({inMs:num,outMs:num},['inMs','outMs'])]},...rev},['mediaId','range'])],
   ['clip_delete','Eliminar un clip del proyecto',schema({clipId:str,...rev},['clipId'])],
@@ -463,6 +466,7 @@ async function call(name,a={}) {
   if(name==='subject_track')return api('/api/track-subject','POST',a);
   if(name==='export_status')return api('/api/jobs/'+encodeURIComponent(a.id));
   if(name==='export_cancel')return api('/api/cancel/'+encodeURIComponent(a.id),'POST');
+  if(name==='clip_roll')return api('/api/command','POST',{type:'roll',...a});
   const map={scene_split:'splitScenes',work_range_set:'setWorkRange',text_timing:'textTiming',text_split:'splitText',text_duplicate:'duplicateText',clip_attributes_paste:'pasteAttributes',adjustment_add:'addAdjustment',adjustment_update:'updateAdjustment',adjustment_delete:'deleteAdjustment',clip_link:'linkClips',clip_unlink:'unlinkClips',sticker_add:'addSticker',subject_attach:'attachSubject',subject_detach:'detachSubject',clip_split:'split',clip_move:'move',clip_group_move:'moveGroup',clip_group_delete:'deleteGroup',clip_trim:'trim',clip_slip:'slip',media_insert:'insertMedia',clip_delete:'delete',clip_ripple_delete:'rippleDelete',clip_transform:'setTransform',clip_volume_keyframes:'setVolumeKeyframes',clip_settings:'setClipSettings',clip_duplicate:'duplicate',clip_freeze:'freeze',reverse_clear:'clearReverse',stabilization_clear:'clearStabilization',ducking_clear:'clearDucking',reframe_clear:'clearReframe',transition_dissolve:'crossfade',canvas_set:'setCanvas',track_set:'setTrack',marker_add:'marker',marker_update:'updateMarker',marker_delete:'deleteMarker',caption_add:'caption',caption_update:'updateCaption',caption_delete:'deleteCaption',caption_import_srt:'importSrt',title_add:'title',title_update:'updateTitle',title_delete:'deleteTitle',track_add:'addTrack',project_undo:'undo',project_redo:'redo'};
   if(name==='caption_word_highlight')return api('/api/command','POST',{type:'setCaptionWordHighlight',...a});
   if(name==='clip_add'){const {randomUUID}=await import('node:crypto');const {expectedRevision,...clip}=a;return api('/api/command','POST',{type:'addClip',clip:{id:randomUUID(),...clip},expectedRevision});}

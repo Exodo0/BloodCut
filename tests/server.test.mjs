@@ -21,6 +21,30 @@ import {ZipFile} from 'yazl';
 const exec = promisify(execFile);
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+test('Editar un corte vinculado conserva sincronía, automatización y deshacer',{timeout:120000,skip:!fsSync.existsSync(path.join(root,'blood','bloodcut-engine.exe'))},async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-roll-'));let s;
+  try{
+    const file=path.join(dir,'source.mp4');
+    await exec(process.env.FFMPEG||'ffmpeg',['-v','error','-f','lavfi','-i','testsrc2=s=160x90:r=25:d=5',
+      '-f','lavfi','-i','sine=frequency=440:duration=5','-c:v','libx264','-pix_fmt','yuv420p','-c:a','aac','-shortest',file]);
+    s=await startServer(dir);
+    const imported=await fetch(s.url+'/api/import?name=source.mp4',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(file)});
+    assert.equal(imported.status,200);const m=await imported.json();
+    const cmd=async c=>{const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
+    for(const [id,trackId,startMs] of [['l','video-1',0],['la','audio-1',0],['r','video-1',2000],['ra','audio-1',2000]])
+      await cmd({type:'addClip',clip:{id,mediaId:m.id,trackId,startMs,inMs:1000,outMs:3000}});
+    await cmd({type:'linkClips',clipIds:['l','la']});await cmd({type:'linkClips',clipIds:['r','ra']});
+    await cmd({type:'setVolumeKeyframes',clipId:'la',keyframes:[{timeMs:0,volumePct:0,easing:'easeIn'},{timeMs:1500,volumePct:100}]});
+    const before=(await request(s,'/api/state')).value;
+    const after=await cmd({type:'roll',leftClipId:'l',rightClipId:'r',offsetMs:400,expectedRevision:before.revision});
+    for(const id of ['l','la'])assert.equal(after.clips.find(c=>c.id===id).outMs,3400);
+    for(const id of ['r','ra']){const c=after.clips.find(c=>c.id===id);assert.equal(c.startMs,2400);assert.equal(c.inMs,1400);}
+    assert.equal(after.clips.find(c=>c.id==='la').volumeKeyframes[0].easing,'easeIn');
+    assert.equal((await request(s,'/api/command',{type:'roll',leftClipId:'l',rightClipId:'r',offsetMs:5000})).status,400);
+    const undone=await cmd({type:'undo'});assert.deepEqual(undone.clips,before.clips);
+  }finally{await cleanup(s,dir);}
+});
 async function freePort() {
   const server = net.createServer();
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));

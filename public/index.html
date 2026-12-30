@@ -424,6 +424,7 @@
       <button id="select-all" title="Seleccionar todos los clips desbloqueados">Seleccionar todo</button>
       <span id="selection-count" class="muted" aria-live="polite"></span>
       <button id="ripple-delete" title="Eliminar y cerrar el espacio en esta pista">Cerrar hueco</button>
+      <button id="roll-open" type="button" title="Desplazar el corte entre clips contiguos">Editar corte</button>
       <button id="marker-add">＋ Marcador</button>
       <button id="range-open" title="Configurar entrada y salida de la línea de tiempo">Rango de trabajo</button>
       <button id="add-video-track">＋ Vídeo</button>
@@ -1100,6 +1101,22 @@
       <button type="button" id="multi-mask-add">Añadir máscara</button>
       <p id="multi-mask-status" role="status"></p>
       <div class="dialog-actions"><button type="button" id="multi-mask-close">Cancelar</button><button type="submit">Guardar máscaras</button></div>
+    </form>
+  </dialog>
+  <dialog id="roll-dialog" class="editor-dialog" aria-labelledby="roll-heading">
+    <form id="roll-form">
+      <h2 id="roll-heading">Editar corte</h2>
+      <p>Desplaza el límite entre dos clips contiguos. La duración total se conserva.</p>
+      <label>Corte<select id="roll-pair"></select></label>
+      <label>Desplazamiento (ms)<input id="roll-offset" type="number" step="1" required></label>
+      <input id="roll-slider" type="range" step="1" aria-label="Desplazar corte">
+      <div class="dialog-actions">
+        <button id="roll-prev" type="button">− 1 fotograma</button>
+        <button id="roll-next" type="button">＋ 1 fotograma</button>
+        <label>FPS<input id="roll-fps" type="number" min="1" max="120" step="any" value="30"></label>
+      </div>
+      <p id="roll-details" class="muted" role="status"></p>
+      <div class="dialog-actions"><button id="roll-close" type="button">Cancelar</button><button id="roll-save" class="primary" type="submit">Aplicar corte</button></div>
     </form>
   </dialog>
 </body>

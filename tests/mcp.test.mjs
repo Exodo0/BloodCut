@@ -368,6 +368,13 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     const invalidSync=await rpc('tools/call',{name:'clips_sync_audio',arguments:{clipIds:['missing-a','missing-b']}});
     assert.equal(invalidSync.result.isError,true);
     const local=async body=>{const r=await fetch(base+'/api/command',{method:'POST',headers:{...headers,'content-type':'application/json'},body:JSON.stringify(body)});assert.equal(r.status,200,await r.clone().text());return r.json();};
+    assert.ok(list.result.tools.some(t=>t.name==='clip_roll'));
+    await local({type:'addClip',clip:{id:'roll-l',mediaId:medium.id,trackId:'video-1',startMs:10000,inMs:200,outMs:700}});
+    await local({type:'addClip',clip:{id:'roll-r',mediaId:medium.id,trackId:'video-1',startMs:10500,inMs:200,outMs:700}});
+    const rolled=await rpc('tools/call',{name:'clip_roll',arguments:{leftClipId:'roll-l',rightClipId:'roll-r',offsetMs:100}});
+    assert.ok(!rolled.result.isError,JSON.stringify(rolled));
+    assert.equal(JSON.parse(rolled.result.content[0].text).clips.find(c=>c.id==='roll-r').startMs,10600);
+    await local({type:'undo'});await local({type:'undo'});await local({type:'undo'});
     await local({type:'setCanvas',canvas:'custom',canvasSize:{width:320,height:180}});
     const tracks=await local({type:'addTrack',kind:'video',name:'Compuestos MCP'}),track=tracks.tracks.at(-1).id;
     await local({type:'addClip',clip:{id:'compound-mcp',mediaId:medium.id,trackId:track,startMs:0,inMs:0,outMs:500}});

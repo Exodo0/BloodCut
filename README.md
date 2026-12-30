@@ -4,7 +4,7 @@
   <img src="assets/blood-moon-hero.png" alt="Luna de sangre atravesada por un corte diagonal luminoso" width="900">
 </p>
 
-Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.77 incorpora curvas Bézier para la automatización de volumen.
+Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.78 incorpora edición de cortes contiguos con duración total constante.
 
 ## Funciones
 
@@ -117,6 +117,8 @@ Con los videos seleccionados, pulsa **Multicámara**. Reproduce y pulsa una cám
 **Curvas de movimiento.** Selecciona un clip de video y pulsa **Editar curvas de movimiento** o **Editar curva de opacidad**. Elige el canal, arrastra puntos para cambiar tiempo y valor, y selecciona una clave para ajustar sus tiradores. Los tiempos de las claves de transformación son compartidos entre canales. Los tiradores cúbicos ajustan tiempo y valor manteniendo la curva monotónica. Puedes usar los campos numéricos o los preajustes de interpolación. **Cancelar** descarta los cambios y **Aplicar curvas** los guarda juntos. MCP ofrece `clip_keyframe_graph`. La exportación aproxima las curvas temporales libres mediante segmentos cúbicos.
 
 ## Flujo de edición
+
+**Editar corte.** Selecciona un clip contiguo a otro en la misma pista y pulsa **Editar corte**. Ajusta el desplazamiento con el control, el campo en milisegundos o los botones de fotograma. También puedes mantener Mayús y arrastrar un borde contiguo. Los clips vinculados se ajustan juntos y se respetan los límites del origen y las pistas bloqueadas. MCP ofrece `clip_roll`.
 
 En el primer inicio aparece una guía breve para importar, montar y exportar. Puedes abrirla de nuevo con **Guía** en la barra superior.
 
