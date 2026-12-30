@@ -560,11 +560,18 @@ test('La exportación respeta códec, frecuencia y opciones de audio disponibles
       '-c:v','libx264','-pix_fmt','yuv420p','-c:a','aac','-shortest',source]);
     s=await startServer(dir);
     const caps=await request(s,'/api/encoders');assert.equal(caps.status,200);assert.equal(caps.value.h264,'libx264');
+    const hardware=await request(s,'/api/hardware-encoders?codec=h264');assert.equal(hardware.status,200);
+    assert.ok(Array.isArray(hardware.value.encoders));
+    assert.equal((await request(s,'/api/hardware-encoders?codec=bad')).status,400);
     const cmd=async c=>{const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
     await cmd({type:'setCanvas',canvas:'custom',canvasSize:{width:320,height:180}});
     const imp=await fetch(s.url+'/api/import?name=source.mp4',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(source)});
     assert.equal(imp.status,200);const m=await imp.json();
     await cmd({type:'addClip',clip:{id:'c',mediaId:m.id,trackId:'video-1',startMs:0,inMs:0,outMs:500}});
+    const accelerated=await request(s,'/api/export',{resolution:'canvas',codec:'h264',encoderMode:'auto'});
+    assert.equal(accelerated.status,200,JSON.stringify(accelerated.value));
+    let acceleratedJob;for(let i=0;i<1000;i++){acceleratedJob=(await request(s,'/api/jobs/'+accelerated.value.id)).value;if(acceleratedJob.status!=='running')break;await delay(100);}
+    assert.equal(acceleratedJob.status,'complete',acceleratedJob.error);assert.ok(acceleratedJob.encoder);
     for(const [codec,expected,format='mp4'] of [['h264','h264'],['hevc','hevc'],['av1','av1'],['hevc','hevc','mov']]) {
       if(!caps.value[codec])continue;
       const r=await request(s,'/api/export',{resolution:'canvas',fps:29.97,format,codec,videoKbps:codec==='h264'?500:0,audioKbps:128});

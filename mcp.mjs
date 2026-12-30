@@ -10,7 +10,7 @@ import {clipMotionTypes} from './public/clip-motion.js';
 import {canvases} from './public/canvas-formats.js';
 import {attributeGroups} from './public/clip-attributes.js';
 import {compoundAttributes} from './public/compound-clips.js';
-import {videoRates,gifRates,videoCodecs,audioBitrates} from './public/export-settings.js';
+import {videoRates,gifRates,videoCodecs,encoderModes,audioBitrates} from './public/export-settings.js';
 import {rampPresets,presetRamp,setRampEasing} from './public/speed-ramp.js';
 import {envelopePreset} from './public/volume-envelope.js';
 import {duration} from './public/editing.js';
@@ -59,7 +59,7 @@ const titleTemplateSettings=schema({headline:str,subtitle:str,accent:str,duratio
 const exportOptionsSchema=schema({
   resolution:{anyOf:[{type:'integer',enum:[480,720,1080,2160]},{type:'string',enum:['canvas']}]},
   fps:{type:'number',enum:[...new Set([...gifRates,...videoRates])]},quality:{type:'string',enum:['small','balanced','high']},
-  codec:{type:'string',enum:videoCodecs},videoKbps:{type:'integer',minimum:0,maximum:200000},
+  codec:{type:'string',enum:videoCodecs},encoderMode:{type:'string',enum:encoderModes},videoKbps:{type:'integer',minimum:0,maximum:200000},
   audioKbps:{type:'integer',enum:[0,...audioBitrates]},format:{type:'string',enum:['mp4','mov','wav','mp3','gif','png']},
   frameMs:num,gifLoop:{type:'boolean'},range:{anyOf:[timeRange,{type:'string',enum:['work']}]}
 });
@@ -348,6 +348,7 @@ const tools=[
   ['project_undo','Deshacer el último cambio',schema(rev)],
   ['project_redo','Rehacer el último cambio deshecho',schema(rev)],
   ['export_encoders','Consultar códecs de video disponibles en FFmpeg',schema()],
+  ['export_hardware_encoders','Probar codificadores de hardware para un códec mediante una codificación breve.',schema({codec:{type:'string',enum:videoCodecs}},['codec'])],
   ['export_start','Exportar video, GIF, fotograma PNG o audio',exportOptionsSchema],
   ['export_queue_list','Consultar la cola local de exportación',schema()],
   ['export_queue_add','Añadir una salida del montaje actual a la cola',schema({name:str,options:exportOptionsSchema},['name','options'])],
@@ -454,6 +455,7 @@ async function call(name,a={}) {
   if(name==='beat_detect')return api('/api/beats','POST',a);
   if(name==='beat_markers')return api('/api/command','POST',{type:'addBeatMarkers',...a});
   if(name==='export_encoders')return api('/api/encoders');
+  if(name==='export_hardware_encoders')return api('/api/hardware-encoders?codec='+encodeURIComponent(a.codec));
   if(name==='export_start')return api('/api/export','POST',a);
   if(name==='export_queue_list')return api('/api/export-queue');
   if(name==='export_queue_add')return api('/api/export-queue','POST',a);
@@ -501,7 +503,7 @@ async function dispatch(m) {
   if(m.method==='ping')return {};
   if(m.method==='tools/list')return {tools:tools.map(([name,description,inputSchema])=>({
     name,description,inputSchema,
-    annotations:{readOnlyHint:['project_inspect','caption_export_vtt','recovery_list','export_status','export_queue_list','speed_ramp_list','color_lut_list','job_status','sticker_list','proxy_list','text_style_list','title_template_list','transition_batch_preview','export_encoders'].includes(name),
+    annotations:{readOnlyHint:['project_inspect','caption_export_vtt','recovery_list','export_status','export_queue_list','speed_ramp_list','color_lut_list','job_status','sticker_list','proxy_list','text_style_list','title_template_list','transition_batch_preview','export_encoders','export_hardware_encoders'].includes(name),
       destructiveHint:['recovery_restore','recovery_delete','color_lut_delete','title_template_delete','clip_delete','clip_group_delete','clip_ripple_delete','compound_create','compound_unpack','multicam_cut','media_insert','media_bin_delete','media_remove','caption_delete','title_delete','text_style_delete','timeline_range_remove','project_undo','export_cancel','export_queue_action','proxy_cancel','job_cancel'].includes(name),
       openWorldHint:false}
   }))};

@@ -1,6 +1,7 @@
 export const videoRates=[23.976,24,25,29.97,30,50,59.94,60];
 export const gifRates=[10,15,24,30,60];
 export const videoCodecs=['h264','hevc','av1'];
+export const encoderModes=['software','auto','hardware'];
 export const audioBitrates=[96,128,160,192,256,320];
 export const frameRateExpression=f=>({23.976:'24000/1001',29.97:'30000/1001',59.94:'60000/1001'}[f]||String(f));
 export function estimatedMegabytes(durationMs,videoKbps,audioKbps=null) {
@@ -19,7 +20,8 @@ export function validExportPreset(p) {
     ['mp4','mov'].includes(p.format)&&['small','balanced','high'].includes(p.quality)&&
     videoCodecs.includes(p.codec)&&Number.isSafeInteger(p.videoKbps)&&Number.isSafeInteger(p.audioKbps)&&validEncoding(p);
 }
-export function validEncoding({format='mp4',codec='h264',videoKbps=0,audioKbps=0}={}) {
+export function validEncoding({format='mp4',codec='h264',videoKbps=0,audioKbps=0,encoderMode='software'}={}) {
+  if(!encoderModes.includes(encoderMode)||!['mp4','mov'].includes(format)&&encoderMode!=='software')return false;
   if(!videoCodecs.includes(codec)||!Number.isSafeInteger(videoKbps)||videoKbps<0||videoKbps>200000||
     (videoKbps>0&&videoKbps<100)||!(audioKbps===0||audioBitrates.includes(audioKbps)))return false;
   if(!['mp4','mov'].includes(format)&&(codec!=='h264'||videoKbps!==0))return false;
@@ -34,6 +36,15 @@ export function availableVideoEncoders(list) {
 export function videoEncoderArgs(codec,encoder,quality,videoKbps=0) {
   const crf={h264:{small:28,balanced:23,high:18},hevc:{small:30,balanced:26,high:21},av1:{small:42,balanced:34,high:25}};
   const args=['-c:v',encoder];
+  if(/_(nvenc|qsv|amf)$/.test(encoder)) {
+    const q=crf[codec][quality],family=encoder.split('_').at(-1);
+    if(family==='nvenc')args.push('-preset','p4',...(videoKbps?[]:['-cq',String(q),'-b:v','0']));
+    if(family==='qsv')args.push('-preset','medium',...(videoKbps?[]:['-global_quality',String(q)]));
+    if(family==='amf')args.push('-quality','balanced',...(videoKbps?[]:['-qp_i',String(q),'-qp_p',String(q)]));
+    if(videoKbps)args.push('-b:v',videoKbps+'k');
+    if(codec==='hevc')args.push('-tag:v','hvc1');
+    return [...args,'-pix_fmt','nv12','-movflags','+faststart'];
+  }
   if(codec==='h264')args.push('-preset','veryfast');
   if(codec==='hevc')args.push('-preset','fast','-x265-params','pools=4:frame-threads=2:log-level=error','-tag:v','hvc1');
   if(encoder==='libsvtav1')args.push('-preset','8','-svtav1-params','lp=4');

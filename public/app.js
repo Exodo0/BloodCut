@@ -1771,6 +1771,7 @@ $('opacity-key-form').onsubmit=async e=>{
 };
 $('opacity-key-clear').onclick=()=>selected&&command('setClipSettings',{clipId:selected,settings:{opacityKeyframes:[]}});
 let exportEncoders=null,exportPresetEditor=null;
+const hardwareEncoderChecks=new Map();
 const exportQueueEditor=setupExportQueue({api,fail});
 $('export').onclick = () => {
   const option=$('export-range').querySelector('[value="work"]');option.disabled=!project.workRange;
@@ -1792,14 +1793,30 @@ function updateExportControls() {
   $('export-range').disabled=png;$('export-quality').disabled=png;
   $('export-quality').disabled=png||(encoded&&Number($('export-video-rate').value)>0);
   $('export-codec-row').hidden=!encoded;$('export-codec').disabled=!encoded;
+  $('export-encoder-mode-row').hidden=!encoded;$('export-encoder-mode').disabled=!encoded;
   $('export-video-rate-row').hidden=!encoded;$('export-video-rate').disabled=!encoded;
   $('export-audio-rate-row').hidden=gif||png||format==='wav';$('export-audio-rate').disabled=gif||png||format==='wav';
   $('export-encoder-status').hidden=!encoded;
   const codec=$('export-codec');
-  for(const o of codec.options)o.disabled=(format==='mov'&&o.value==='av1')||(exportEncoders&&!exportEncoders[o.value]);
+  const mode=$('export-encoder-mode').value;
+  for(const o of codec.options)o.disabled=(format==='mov'&&o.value==='av1')||(mode==='software'&&exportEncoders&&!exportEncoders[o.value]);
   if(codec.selectedOptions[0]?.disabled)codec.value=[...codec.options].find(o=>!o.disabled)?.value||'h264';
-  $('export-encoder-status').textContent=exportEncoders?
+  const encoderStatus=$('export-encoder-status');
+  encoderStatus.textContent=exportEncoders?
     (Object.values(exportEncoders).some(Boolean)?'Codificadores disponibles según FFmpeg.':'No hay codificadores de video compatibles.'):'';
+  if(encoded&&mode!=='software') {
+    const key=codec.value;
+    if(!hardwareEncoderChecks.has(key)) {
+      const check=api('/api/hardware-encoders?codec='+key).then(r=>r.encoders).catch(()=>{hardwareEncoderChecks.delete(key);return null;});
+      hardwareEncoderChecks.set(key,check);
+    }
+    encoderStatus.textContent='Comprobando hardware…';
+    hardwareEncoderChecks.get(key).then(list=>{
+      if($('export-codec').value!==key||$('export-encoder-mode').value!==mode)return;
+      encoderStatus.textContent=list===null?'No se pudo comprobar el hardware.':list.length?'Hardware disponible · '+list.join(', '):
+        mode==='auto'?'Sin hardware operativo. Se usará software.':'Sin hardware operativo para este códec.';
+    });
+  }
   $('export-loop-row').hidden=!gif;$('export-frame-row').hidden=!png;$('export-frame-time').disabled=!png;
   for(const option of $('export-fps').options){const allowed=gif?gifRates.includes(+option.value):![10,15].includes(+option.value);option.disabled=!allowed;option.hidden=!allowed;}
   if($('export-fps').selectedOptions[0]?.disabled)$('export-fps').value=gif?'15':'30';
@@ -1827,10 +1844,11 @@ $('export-format').onchange=()=>{
   if($('export-format').value==='gif')$('export-fps').value='15';
   updateExportControls();
 };
+for(const id of ['export-codec','export-encoder-mode'])$(id).onchange=updateExportControls;
 function exportOptions() {
   return {
       resolution:$('export-resolution').value==='canvas'?'canvas':+$('export-resolution').value,fps:+$('export-fps').value,quality:$('export-quality').value,format:$('export-format').value,
-      ...(['mp4','mov'].includes($('export-format').value)?{codec:$('export-codec').value,videoKbps:+$('export-video-rate').value}:{}),
+      ...(['mp4','mov'].includes($('export-format').value)?{codec:$('export-codec').value,encoderMode:$('export-encoder-mode').value,videoKbps:+$('export-video-rate').value}:{}),
       ...(['mp4','mov','mp3'].includes($('export-format').value)?{audioKbps:+$('export-audio-rate').value}:{}),
       ...($('export-format').value==='png'?{frameMs:Math.round(+$('export-frame-time').value*1000)}:
         $('export-range').value==='work'?{range:'work'}:{}),

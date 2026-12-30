@@ -79,11 +79,20 @@ import {sourceCropFilter} from './public/source-crop.js';
 import {validLutLibrary,resolveLut,builtinLuts,parseCube,lutCube} from './public/color-luts.js';
 import {validLutKeys,sliceLutKeys,lutStrengthExpression} from './public/lut-automation.js';
 import {videoRates,gifRates,frameRateExpression,validEncoding,availableVideoEncoders,videoEncoderArgs} from './public/export-settings.js';
+import {createHardwareProbe} from './hardware-encoders.mjs';
 const exec = promisify(execFile);
-let encoderCache;
+let encoderCache,listingCache;
+function encoderListing() {
+  return listingCache??=(async()=>{
+    const {stdout}=await exec(process.env.FFMPEG||'ffmpeg',['-hide_banner','-encoders'],{windowsHide:true,maxBuffer:4*1024*1024});
+    return stdout;
+  })().catch(e=>{listingCache=null;throw Error('No se pudieron consultar los codificadores de FFmpeg: '+e.message);});
+}
+const hardwareProbe=createHardwareProbe({list:encoderListing,run:args=>exec(process.env.FFMPEG||'ffmpeg',args,
+  {windowsHide:true,timeout:12000,maxBuffer:1024*1024})});
 function exportEncoders() {
   return encoderCache??=(async()=>{
-    const {stdout}=await exec(process.env.FFMPEG||'ffmpeg',['-hide_banner','-encoders'],{windowsHide:true,maxBuffer:4*1024*1024});
+    const stdout=await encoderListing();
     return availableVideoEncoders(stdout);
   })().catch(e=>{encoderCache=null;throw Error('No se pudieron consultar los codificadores de FFmpeg: '+e.message);});
 }
@@ -1907,11 +1916,17 @@ function rampAudio(filters,n,clip) {
 async function validateExport(options={},source=project) {
   if(!options||typeof options!=='object'||Array.isArray(options))throw Error('Ajustes de exportación inválidos');
   if(!source.clips.length&&!source.titles?.length&&!source.captions?.length) throw Error('No hay contenido para exportar');
-  const {resolution=1080,fps=30,quality='balanced',format='mp4',range,frameMs=0,gifLoop=true,codec='h264',videoKbps=0,audioKbps=0}=options;
+  const {resolution=1080,fps=30,quality='balanced',format='mp4',range,frameMs=0,gifLoop=true,codec='h264',videoKbps=0,audioKbps=0,encoderMode='software'}=options;
   if(![480,720,1080,2160,'canvas'].includes(resolution)||!(format==='gif'?gifRates:videoRates).includes(fps)||
     !['small','balanced','high'].includes(quality)||!['mp4','mov','wav','mp3','gif','png'].includes(format)||typeof gifLoop!=='boolean'||
-    !validEncoding({format,codec,videoKbps,audioKbps}))throw Error('Ajustes de exportación inválidos');
-  const rate=frameRateExpression(fps),encoder=['mp4','mov'].includes(format)?(await exportEncoders())[codec]:null;
+    !validEncoding({format,codec,videoKbps,audioKbps,encoderMode}))throw Error('Ajustes de exportación inválidos');
+  let encoder=['mp4','mov'].includes(format)?(await exportEncoders())[codec]:null;
+  if(encoderMode!=='software') {
+    const hardware=await hardwareProbe(codec);
+    if(hardware.length)encoder=hardware[0];
+    else if(encoderMode==='hardware')throw Error('No hay codificador de hardware operativo para '+codec);
+  }
+  const rate=frameRateExpression(fps);
   if(['mp4','mov'].includes(format)&&!encoder)throw Error('El codificador '+codec+' no está disponible en FFmpeg');
   if(format==='png'&&(range!=null||!Number.isSafeInteger(frameMs)||frameMs<0||frameMs>=timelineExtent(source)))throw Error('Fotograma fuera del proyecto');
   if(range!=null&&!validWorkRange(range==='work'?source.workRange:range,timelineExtent(source)))throw Error('Rango de exportación inválido');
@@ -1920,7 +1935,7 @@ async function validateExport(options={},source=project) {
 async function exportVideo(options={},source=project,internal={}) {
   const snapshot=structuredClone(source);
   const {rate,encoder}=await validateExport(options,snapshot);
-  const {resolution=1080,fps=30,quality='balanced',format='mp4',range,frameMs=0,gifLoop=true,codec='h264',videoKbps=0,audioKbps=0}=options;
+  const {resolution=1080,fps=30,quality='balanced',format='mp4',range,frameMs=0,gifLoop=true,codec='h264',videoKbps=0,audioKbps=0,encoderMode='software'}=options;
   const audioOnly=['wav','mp3'].includes(format);
   const videoOnly=['gif','png'].includes(format);
   const id=randomUUID(), dir=path.join(data,'exports');await fsp.mkdir(dir,{recursive:true});
@@ -2287,7 +2302,7 @@ async function exportVideo(options={},source=project,internal={}) {
   else if(format==='gif')args.push('-r',rate,'-an','-c:v','ffv1','-level','3','-pix_fmt','bgr0');
   else if(format==='png')args.push('-an','-frames:v','1','-c:v','png','-threads','1');
   else if(!audioOnly)args.push('-r',rate,...videoEncoderArgs(codec,encoder,quality,videoKbps));
-  if(!internal.compound&&!audioOnly&&!videoOnly&&codec!=='av1'&&snapshot.clips.some(c=>effectPasses(c).includes('grain')))args.push('-tune','grain');
+  if(!internal.compound&&!audioOnly&&!videoOnly&&codec!=='av1'&&!/_(nvenc|qsv|amf)$/.test(encoder||'')&&snapshot.clips.some(c=>effectPasses(c).includes('grain')))args.push('-tune','grain');
   if(audioKbps)args.push('-b:a',audioKbps+'k');
   else if(format==='mp3')args.push('-b:a',quality==='high'?'320k':quality==='small'?'128k':'192k');
   // Keep large filter graphs within Windows command-line limits.
@@ -2298,13 +2313,34 @@ async function exportVideo(options={},source=project,internal={}) {
   }
   args.push('-progress','pipe:1',format==='gif'?gifSource:output);
   child=spawn(process.env.FFMPEG||'ffmpeg',args,{windowsHide:true,cwd:dir});
-  job={id,status:'running',progress:0,output,child,format:internal.compound?'webm':format};jobs.set(id,job);
+  job={id,status:'running',progress:0,output,child,encoder,format:internal.compound?'webm':format};jobs.set(id,job);
   child.stdout.on('data',d=>{for(const match of d.toString().matchAll(/out_time_us=(\d+)/g)) job.progress=Math.min(.99,+match[1]/1e6/outputDuration*(format==='gif' ? .65 : 1));});
   let err='';child.stderr.on('data',d=>{err=(err+d).slice(-4000);});
   child.on('error',e=>{job.status='failed';job.error=e.message;});
   child.on('close',async code=>{
     for(const w of maskWorkers)void w.terminate();for(const s of maskSockets)s.destroy();for(const s of maskServers)s.close();
     for(const name of [filterScript,...hslFiles,...audioFiles,...polygonMasks.map((_,i)=>'mask-'+id+'-'+i+'.pgm')])void fsp.rm(path.join(dir,name),{force:true}).catch(()=>{});
+    if(code!==0&&encoderMode==='auto'&&/_(nvenc|qsv|amf)$/.test(encoder||'')&&job.status==='running') {
+      // Rebuild the graph for software, including any streamed masks and LUTs.
+      let retry;
+      try {
+        retry=await exportVideo({...options,encoderMode:'software'},snapshot,internal);
+        const fallback=jobs.get(retry.id);job.child=fallback.child;job.encoder=fallback.encoder;
+        job.cancel=()=>cancelJob(retry.id);
+        if(job.status==='cancelled')cancelJob(retry.id);
+        while(fallback.status==='running') {
+          job.progress=fallback.progress;await new Promise(r=>setTimeout(r,200));
+        }
+        if(job.status==='cancelled'||fallback.status==='cancelled') {
+          job.status='cancelled';await fsp.rm(fallback.output,{force:true}).catch(()=>{});return;
+        }
+        if(fallback.status!=='complete')throw Error(fallback.error||'Falló la exportación por software');
+        await fsp.rm(output,{force:true}).catch(()=>{});await fsp.rename(fallback.output,output);
+        job.status='complete';job.progress=1;
+      } catch(e) {if(job.status!=='cancelled'){job.status='failed';job.error=e.message;}}
+      finally {if(retry)jobs.delete(retry.id);}
+      return;
+    }
     if(format==='gif') {
       try {
         if(code!==0)throw Error(err||'Falló la composición del GIF');
@@ -2331,7 +2367,7 @@ async function exportVideo(options={},source=project,internal={}) {
     if(job.status==='cancelled')return;
     job.status=code===0?'complete':'failed';job.progress=code===0?1:job.progress;if(code&&!job.error)job.error=err;
   });
-  return {id,status:job.status};
+  return {id,status:job.status,encoder:job.encoder};
 }
 async function createCompound({clipIds,name,mediaId:editId,changes,expectedRevision}) {
   if(!Number.isSafeInteger(expectedRevision)||(!editId&&(typeof name!=='string'||!name.trim()||name.trim().length>120||/[\\/\x00-\x1f]/.test(name))))
@@ -2403,7 +2439,7 @@ async function createCompound({clipIds,name,mediaId:editId,changes,expectedRevis
     return publicJob(job);
   });
 }
-function publicJob(j){return j&&{id:j.id,kind:j.kind||'export',format:j.format,status:j.status,progress:j.progress,error:j.error,clipId:j.clipId,quality:j.quality,mediaId:j.mediaId,profile:j.profile,result:j.result,
+function publicJob(j){return j&&{id:j.id,kind:j.kind||'export',format:j.format,encoder:j.encoder,status:j.status,progress:j.progress,error:j.error,clipId:j.clipId,quality:j.quality,mediaId:j.mediaId,profile:j.profile,result:j.result,
   download:j.status==='complete'&&!j.kind?'/api/export/'+j.id:null};}
 function cancelJob(id) {
   const j=jobs.get(id);if(!j)return null;
@@ -2509,6 +2545,7 @@ const server=http.createServer(async(req,res)=>{
       return json(res,200,await waveform(m));
     }
     if(p==='/api/encoders'&&req.method==='GET') return json(res,200,await exportEncoders());
+    if(p==='/api/hardware-encoders'&&req.method==='GET')return json(res,200,{codec:u.searchParams.get('codec'),encoders:await hardwareProbe(u.searchParams.get('codec'))});
     if(p==='/api/export-queue'&&req.method==='GET')return json(res,200,exportQueue.list());
     if(p==='/api/export-queue'&&req.method==='POST'){
       const b=await body(req);return json(res,200,await exportQueue.add({name:b.name,options:b.options,project}));

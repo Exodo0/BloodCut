@@ -12,14 +12,15 @@ export function setupExportPresets({getEncoders,update}) {
     const empty=document.createElement('option');empty.value='';empty.textContent='Personalizado';select.append(empty);
     for(const p of [...exportPresets,...custom]) {
       const option=document.createElement('option');option.value=p.id;option.textContent=p.name;
-      option.disabled=!!encoders&&!encoders[p.codec];select.append(option);
+      option.disabled=!!encoders&&!encoders[p.codec]&&(!p.encoderMode||p.encoderMode==='software');select.append(option);
     }
-    select.value=[...exportPresets,...custom].some(p=>p.id===current&&(!encoders||encoders[p.codec]))?current:'';
+    select.value=[...exportPresets,...custom].some(p=>p.id===current&&(!encoders||encoders[p.codec]||p.encoderMode&&p.encoderMode!=='software'))?current:'';
     field('preset-delete').hidden=!custom.some(p=>p.id===select.value);
     field('preset-save').disabled=!['mp4','mov'].includes(field('format').value);
   }
   function apply(p) {
     for(const k of ['format','resolution','fps','codec','quality'])field(k).value=p[k];
+    field('encoder-mode').value=p.encoderMode||'software';
     field('video-rate').value=p.videoKbps;field('audio-rate').value=p.audioKbps;
     field('video-rate').setCustomValidity('');update();
   }
@@ -28,13 +29,14 @@ export function setupExportPresets({getEncoders,update}) {
     const p=[...exportPresets,...custom].find(p=>p.id===select.value);
     if(p)apply(p);refresh();
   };
-  for(const k of ['format','resolution','fps','codec','quality','video-rate','audio-rate'])field(k).addEventListener('input',()=>{
+  for(const k of ['format','resolution','fps','codec','encoder-mode','quality','video-rate','audio-rate'])field(k).addEventListener('input',()=>{
     select.value='';field('preset-delete').hidden=true;status.textContent='';
   });
   field('preset-save').onclick=()=>{
     if(row.hidden){row.hidden=false;name.value='';name.focus();field('preset-save').textContent='Confirmar nombre';return;}
     const p={id:'custom-'+crypto.randomUUID(),name:name.value.trim(),format:field('format').value,
       resolution:field('resolution').value,fps:+field('fps').value,codec:field('codec').value,
+      encoderMode:field('encoder-mode').value,
       quality:field('quality').value,videoKbps:+field('video-rate').value,audioKbps:+field('audio-rate').value};
     if(!validExportPreset(p)||custom.length>=30){status.textContent='Revisa el nombre y los ajustes. Se admiten hasta 30 preajustes.';return;}
     custom.push(p);

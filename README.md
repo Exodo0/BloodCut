@@ -4,7 +4,7 @@
   <img src="assets/blood-moon-hero.png" alt="Luna de sangre atravesada por un corte diagonal luminoso" width="900">
 </p>
 
-Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.85 amplía la edición interna de compuestos.
+Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.86 incorpora codificación por hardware.
 
 ## Funciones
 
@@ -63,6 +63,7 @@ Editor de video local para Windows x64, con interfaz de escritorio WebView2, mot
 - Mover y escalar clips y títulos desde el visor. Girar clips y crear fotogramas clave de posición, escala y giro, incluidas varias vueltas.
 - Exportar MP4 o MOV con audio, títulos y subtítulos a 720p, 1080p o 4K, con 24, 30 o 60 fotogramas por segundo. Exportar audio en WAV o MP3. Consultar el progreso y cancelar.
 - Elegir H.264, HEVC o AV1 según los codificadores instalados en FFmpeg. Configurar tasas de video y audio, frecuencias fraccionarias y preajustes de exportación.
+- Elegir codificación por software, GPU o automática. BloodCut prueba NVENC, Quick Sync y AMF según el códec. El modo automático vuelve a software si falla la codificación por GPU. Los filtros de composición siguen ejecutándose en CPU.
 - Definir un rango de entrada y salida para exportar una parte del montaje en video o audio.
 - Guardar y abrir paquetes `.bloodcut` con el proyecto y todos los medios de la biblioteca, incluidos los derivados. También se pueden abrir proyectos JSON antiguos si sus medios siguen en la biblioteca local.
 - Consultar versiones automáticas, crear puntos protegidos y restaurar proyectos anteriores desde **Historial**.

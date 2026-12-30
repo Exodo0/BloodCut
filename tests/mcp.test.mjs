@@ -53,6 +53,8 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     const queue=await rpc('tools/call',{name:'export_queue_list',arguments:{}});
     assert.equal(JSON.parse(queue.result.content[0].text).paused,true);
     const encoderTool=list.result.tools.find(t=>t.name==='export_encoders');assert.ok(encoderTool);
+    assert.ok(list.result.tools.some(t=>t.name==='export_hardware_encoders'));
+    assert.ok(list.result.tools.find(t=>t.name==='export_start').inputSchema.properties.encoderMode);
     const encoders=await rpc('tools/call',{name:'export_encoders',arguments:{}});
     assert.equal(JSON.parse(encoders.result.content[0].text).h264,'libx264');
     for(const name of ['media_bin_add','media_bin_update','media_bin_delete','media_info_set','media_check','media_relink'])assert.ok(list.result.tools.some(t=>t.name===name));
