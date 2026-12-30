@@ -42,6 +42,10 @@ async function api(route,method='GET',payload) {
 }
 const schema=(properties={},required=[])=>({type:'object',properties,required,additionalProperties:false});
 const str={type:'string'},num={type:'integer',minimum:0};
+const montageFields={audioClipId:str,mediaIds:{type:'array',minItems:1,maxItems:100,items:str},
+  every:{type:'integer',enum:[1,2,4,8]},minShotMs:{type:'integer',minimum:250,maximum:10000}};
+const montageConfig=schema({...montageFields,beatTimes:{type:'array',minItems:1,maxItems:1000,items:num}},
+  ['audioClipId','mediaIds','every','minShotMs','beatTimes']);
 const loopMotionSchema={anyOf:[{type:'null'},schema({type:{type:'string',enum:loopTypes},
   periodMs:{type:'integer',minimum:400,maximum:5000},strength:{type:'integer',minimum:1,maximum:100},phaseMs:num},
   ['type','periodMs','strength','phaseMs'])]};
@@ -346,6 +350,9 @@ const tools=[
   ['text_style_delete','Eliminar un estilo personalizado',schema({id:str,...rev},['id','expectedRevision'])],
   ['text_style_apply','Aplicar un estilo a varios textos conservando sus tiempos',schema({kind:{type:'string',enum:['title','caption']},ids:{type:'array',minItems:1,maxItems:5000,items:str},styleId:str,...rev},['kind','ids','styleId','expectedRevision'])],
   ['beat_detect','Analizar el ritmo del audio de un clip y consultar el resultado con job_status',schema({clipId:str,sensitivity:{type:'number',minimum:0,maximum:1},minGapMs:{type:'integer',minimum:100,maximum:2000}},['clipId'])],
+  ['beat_montage_analyze','Preparar cortes al ritmo. Consultar job_status para obtener config, plan y revision.',schema({...montageFields,
+    sensitivity:{type:'number',minimum:0,maximum:1},minGapMs:{type:'integer',minimum:100,maximum:2000}},['audioClipId','mediaIds'])],
+  ['beat_montage_apply','Crear una pista de video con el plan revisado de beat_montage_analyze',schema({config:montageConfig,...rev},['config','expectedRevision'])],
   ['beat_markers','Crear marcadores de ritmo revisados en la línea de tiempo',schema({times:{type:'array',minItems:1,maxItems:1000,items:num},...rev},['times','expectedRevision'])],
   ['marker_update','Editar un marcador',schema({id:str,timeMs:num,label:str,...rev},['id','timeMs','label'])],
   ['marker_delete','Eliminar un marcador',schema({id:str,...rev},['id'])],
@@ -468,6 +475,8 @@ async function call(name,a={}) {
   }
   if(name==='scene_detect')return api('/api/scenes','POST',a);
   if(name==='beat_detect')return api('/api/beats','POST',a);
+  if(name==='beat_montage_analyze')return api('/api/montage/analyze','POST',a);
+  if(name==='beat_montage_apply')return api('/api/command','POST',{type:'applyBeatMontage',...a});
   if(name==='beat_markers')return api('/api/command','POST',{type:'addBeatMarkers',...a});
   if(name==='export_encoders')return api('/api/encoders');
   if(name==='export_hardware_encoders')return api('/api/hardware-encoders?codec='+encodeURIComponent(a.codec));

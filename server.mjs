@@ -84,6 +84,7 @@ import {hasClipSurface,surfaceGraph} from './public/clip-surface.js';
 import {validLoopMotion,shiftLoopMotion,loopExpression} from './public/loop-motion.js';
 import {validPitch,pitchFilters} from './public/audio-pitch.js';
 import {createSpeechService} from './speech.mjs';
+import {validateMontageSources,planBeatMontage} from './public/beat-montage.js';
 const exec = promisify(execFile);
 let encoderCache,listingCache;
 function encoderListing() {
@@ -514,6 +515,16 @@ async function command(c) {
   return serial(async()=>{
     if(!c || typeof c.type!=='string') throw Error('Comando inválido');
     if(c.expectedRevision!=null && c.expectedRevision!==project.revision) throw Error('Conflicto de revisión. Recarga el proyecto.');
+    if(c.type==='applyBeatMontage') {
+      if(!Number.isSafeInteger(c.expectedRevision))throw Error('Se requiere la revisión del proyecto');
+      const {sources}=validateMontageSources(project,c.config);
+      if(sources.some(m=>!fs.existsSync(m.path)))throw Error('Hay medios visuales sin conexión');
+      const plan=planBeatMontage(project,c.config);
+      const track={id:randomUUID(),kind:'video',name:'Montaje al ritmo'};
+      const clips=plan.shots.map(s=>({id:randomUUID(),mediaId:s.mediaId,trackId:track.id,startMs:s.startMs,
+        inMs:s.inMs,outMs:s.outMs,muted:true}));
+      return save({...project,revision:project.revision+1,tracks:[...project.tracks,track],clips:[...project.clips,...clips]});
+    }
     if(c.type==='recoveryCheckpoint') {
       if(!Number.isSafeInteger(c.expectedRevision)||typeof c.label!=='string'||!c.label.trim()||c.label.trim().length>80)throw Error('Nombre o revisión inválidos');
       await recovery.save(project,{label:c.label.trim(),pinned:true});return project;
@@ -1666,20 +1677,34 @@ async function analyzeScenes(clipId,threshold=.35,minGapMs=500) {
   })();
   return {id,status:job.status,kind:job.kind};
 }
-async function analyzeBeats(clipId,sensitivity=.65,minGapMs=250) {
+async function analyzeBeats(clipId,sensitivity=.65,minGapMs=250,montage=null) {
   const clip=project.clips.find(c=>c.id===clipId),source=project.media.find(m=>m.id===clip?.mediaId);
   const medium=project.media.find(m=>m.id===clip?.stabilizedId&&m.derivedFrom===source?.id)||source;
   if(!clip||!medium?.hasAudio||medium.offline||!fs.existsSync(medium.path)||clip.outMs-clip.inMs>600000||
     !Number.isFinite(sensitivity)||sensitivity<0||sensitivity>1||!Number.isSafeInteger(minGapMs)||minGapMs<100||minGapMs>2000)
     throw Error('Selecciona un clip con audio de hasta 10 minutos y ajustes válidos');
-  const revision=project.revision,id=randomUUID(),job={id,kind:'beats',status:'running',progress:0,clipId};jobs.set(id,job);
+  if(montage) {
+    const {sources}=validateMontageSources(project,montage);
+    if(sources.some(m=>!fs.existsSync(m.path)))throw Error('Hay medios visuales sin conexión');
+  }
+  const snapshot=project,revision=project.revision,id=randomUUID(),job={id,kind:montage?'montage':'beats',status:'running',progress:0,clipId};jobs.set(id,job);
   const worker=new Worker(new URL('./beat-worker.mjs',import.meta.url),{workerData:{file:medium.path,clip,sensitivity,minGapMs}});
   job.worker=worker;job.cancel=()=>worker.postMessage('cancel');
   worker.on('message',m=>{
     if(m.progress!=null)job.progress=m.progress;
     if(job.status!=='running')return;
     if(m.error){job.status='failed';job.error=m.error;}
-    if(m.result){job.result={...m.result,revision,clipId};job.status='complete';job.progress=1;}
+    if(m.result){
+      try {
+        if(montage) {
+          if(m.result.truncated)throw Error('Hay demasiados pulsos. Aumenta la separación mínima.');
+          const config={audioClipId:clipId,mediaIds:montage.mediaIds,every:montage.every??2,
+            minShotMs:montage.minShotMs??500,beatTimes:m.result.times};
+          job.result={revision,config,plan:planBeatMontage(snapshot,config),bpm:m.result.bpm};
+        } else job.result={...m.result,revision,clipId};
+        job.status='complete';job.progress=1;
+      } catch(e){job.status='failed';job.error=e.message;}
+    }
   });
   worker.on('error',e=>{if(job.status==='running'){job.status='failed';job.error=e.message;}});
   worker.on('exit',()=>{if(job.status==='running'){job.status='failed';job.error='Análisis interrumpido';}});
@@ -2601,6 +2626,10 @@ const server=http.createServer(async(req,res)=>{
     if(p==='/api/command'&&req.method==='POST') return json(res,200,await command(await body(req,16*1024*1024)));
     if(p==='/api/scenes'&&req.method==='POST') {const b=await body(req);return json(res,200,await analyzeScenes(b.clipId,b.threshold,b.minGapMs));}
     if(p==='/api/beats'&&req.method==='POST') {const b=await body(req);return json(res,200,await analyzeBeats(b.clipId,b.sensitivity,b.minGapMs));}
+    if(p==='/api/montage/analyze'&&req.method==='POST') {
+      const b=await body(req);
+      return json(res,200,await analyzeBeats(b.audioClipId,b.sensitivity,b.minGapMs,b));
+    }
     if(p==='/api/project/bundle'&&req.method==='GET') {
       res.setHeader('Content-Type','application/zip');res.setHeader('Content-Disposition','attachment; filename="BloodCut.bloodcut"');
       res.setHeader('Cache-Control','no-store');

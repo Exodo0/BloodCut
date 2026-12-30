@@ -21,6 +21,36 @@ import {defaultClipSurface} from '../public/clip-surface.js';
 import {loopTypes,defaultLoopMotion} from '../public/loop-motion.js';
 import {validPitch,pitchFilters} from '../public/audio-pitch.js';
 
+test('Montaje al ritmo analiza, crea una pista reversible y protege la revisión',{timeout:120000},async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-montage-'));let s;
+  try {
+    const ff=process.env.FFMPEG||'ffmpeg',audio=path.join(dir,'beats.wav'),video=path.join(dir,'red.mp4');
+    await exec(ff,['-v','error','-f','lavfi','-i',"aevalsrc='if(lt(mod(t,0.5),0.03),0.8*sin(2*PI*1000*t),0)':s=22050:d=4",audio]);
+    await exec(ff,['-v','error','-f','lavfi','-i','color=red:s=160x90:r=25:d=0.6','-c:v','libx264',video]);
+    s=await startServer(dir);
+    const cmd=async c=>{const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
+    const imported=[];
+    for(const f of [audio,video]){
+      const r=await fetch(s.url+'/api/import?name='+path.basename(f),{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(f)});
+      assert.equal(r.status,200);imported.push(await r.json());
+    }
+    const before=await cmd({type:'addClip',clip:{id:'music',mediaId:imported[0].id,trackId:'audio-1',startMs:500,inMs:250,outMs:3750}});
+    const options={audioClipId:'music',mediaIds:[imported[1].id],every:1,minShotMs:250,sensitivity:.8,minGapMs:200};
+    const start=await request(s,'/api/montage/analyze',options);assert.equal(start.status,200,JSON.stringify(start.value));
+    let job;for(let i=0;i<400;i++){job=(await request(s,'/api/jobs/'+start.value.id)).value;if(job.status!=='running')break;await delay(50);}
+    assert.equal(job.status,'complete',job.error);assert.ok(job.result.plan.cuts.length>=4);
+    const {config,revision,plan}=job.result;assert.equal(revision,before.revision);
+    const after=await cmd({type:'applyBeatMontage',config,expectedRevision:revision});
+    assert.equal(after.tracks.length,before.tracks.length+1);
+    const shots=after.clips.filter(c=>c.trackId===after.tracks.at(-1).id);
+    assert.equal(shots.length,plan.shots.length);assert.ok(shots.every(c=>c.muted&&c.outMs<=imported[1].durationMs));
+    assert.deepEqual(after.clips.find(c=>c.id==='music'),before.clips.find(c=>c.id==='music'));
+    assert.equal((await request(s,'/api/command',{type:'applyBeatMontage',config,expectedRevision:revision})).status,400);
+    const undone=await cmd({type:'undo'});assert.deepEqual(undone.clips,before.clips);assert.deepEqual(undone.tracks,before.tracks);
+    assert.equal((await request(s,'/api/montage/analyze',{...options,mediaIds:['missing']})).status,400);
+  }finally{await cleanup(s,dir);}
+});
+
 test('Exportación transparente conserva alfa en PNG, MOV y WebM',{timeout:120000},async()=>{
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-alpha-'));let s;
   try {

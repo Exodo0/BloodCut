@@ -425,6 +425,7 @@
       <button id="layout-open" title="Distribuir los clips seleccionados en pantalla">Pantalla dividida</button>
       <button id="compound-open" type="button" title="Crear un compuesto con los clips seleccionados">Crear compuesto</button>
       <button id="multicam-open" type="button" title="Montar ángulos sincronizados">Multicámara</button>
+      <button id="montage-open" type="button" title="Crear cortes visuales al ritmo del audio seleccionado">Montaje al ritmo</button>
       <button id="multicam-sync" type="button" title="Alinear videos por su audio de origen">Sincronizar audio</button>
       <button id="compound-edit" type="button" title="Editar el contenido del compuesto">Editar compuesto</button>
       <button id="compound-unpack" type="button" title="Restaurar los clips originales del compuesto">Desagrupar compuesto</button>
@@ -501,6 +502,23 @@
     <p id="layout-status" role="status"></p>
     <div class="dialog-actions"><button id="layout-close" type="button">Cancelar</button><button class="primary" type="submit">Aplicar diseño</button></div>
   </form>
+</dialog>
+<dialog id="montage-dialog" class="editor-dialog" aria-labelledby="montage-heading">
+  <h2 id="montage-heading">Montaje al ritmo</h2>
+  <p>Selecciona medios visuales para crear cortes sobre los pulsos del audio elegido. El montaje se añade a una pista nueva.</p>
+  <fieldset id="montage-fields">
+    <label>Buscar medios<input id="montage-search" type="search" placeholder="Nombre del medio"></label>
+    <div id="montage-media" class="montage-media"></div>
+    <p class="muted">Orden de uso</p>
+    <ol id="montage-order" class="montage-order"></ol>
+    <label>Cortar cada<select id="montage-every"><option value="1">Pulso</option><option value="2" selected>2 pulsos</option><option value="4">4 pulsos</option><option value="8">8 pulsos</option></select></label>
+    <label>Duración mínima (s)<input id="montage-min" type="number" min=".25" max="10" step=".01" value=".5"></label>
+    <label>Sensibilidad<input id="montage-sensitivity" type="range" min="0" max="1" step=".05" value=".65"></label>
+    <button id="montage-analyze" type="button">Analizar y preparar cortes</button>
+  </fieldset>
+  <div id="montage-plan" class="montage-plan" aria-label="Cortes propuestos"></div>
+  <p id="montage-status" role="status"></p>
+  <div class="dialog-actions"><button id="montage-close" type="button">Cerrar</button><button id="montage-apply" type="button" class="primary" disabled>Crear montaje</button></div>
 </dialog>
 <dialog id="beat-dialog" aria-labelledby="beat-heading">
   <h2 id="beat-heading">Detectar ritmo</h2>

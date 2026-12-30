@@ -847,6 +847,28 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:240000,skip:
           assert.equal(narration,true);
         } else await evaluate("document.getElementById('speech-close').click();true");
       }
+      {
+      const beatFile=path.join(dir,'montage-beats.wav');
+      await exec(process.env.FFMPEG||'ffmpeg',['-v','error','-f','lavfi','-i',
+        "aevalsrc='if(lt(mod(t,0.5),0.03),0.8*sin(2*PI*1000*t),0)':s=22050:d=4",beatFile]);
+      const base='http://127.0.0.1:'+p,session=await (await fetch(base+'/api/session')).json();
+      const headers={'x-bloodcut-token':session.token};
+      const imported=await fetch(base+'/api/import?name=montage-beats.wav',{method:'POST',headers,body:await fs.readFile(beatFile)});
+      const beatMedia=await imported.json();
+      const inserted=await fetch(base+'/api/command',{method:'POST',headers:{...headers,'content-type':'application/json'},
+        body:JSON.stringify({type:'addClip',clip:{id:'montage-ui-audio',mediaId:beatMedia.id,trackId:'audio-1',startMs:0,inMs:0,outMs:4000}})});
+      assert.equal(inserted.status,200);
+      await waitFor(()=>evaluate("!!document.querySelector('[data-clip-id=montage-ui-audio]')"));
+      await evaluate("document.querySelector('[data-clip-id=montage-ui-audio]').click();document.getElementById('montage-open').click();true");
+      await waitFor(()=>evaluate("document.getElementById('montage-dialog').open && !!document.querySelector('#montage-media input')"));
+      await evaluate("document.querySelector('#montage-media input').click();document.getElementById('montage-every').value='1';document.getElementById('montage-analyze').click();true");
+      await waitFor(()=>evaluate("!document.getElementById('montage-apply').disabled"))
+        .catch(async e=>{throw Error(e.message+' · '+await evaluate("document.getElementById('montage-status').textContent"));});
+      assert.equal(await evaluate("document.querySelectorAll('#montage-plan > div').length>=2"),true);
+      await evaluate("document.getElementById('montage-apply').click();true");
+      await waitFor(()=>evaluate("!document.getElementById('montage-dialog').open"));
+      assert.equal(await evaluate("document.querySelector('#tracks').textContent.includes('Montaje al ritmo')"),true);
+      }
     }
   }finally{
     ws?.close();browser?.kill();server.kill();

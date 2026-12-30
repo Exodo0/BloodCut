@@ -2,10 +2,11 @@
 
 BloodCut busca cubrir la edición cotidiana de video corto con una interfaz y gráficos propios. La versión 0.60 no ofrece paridad completa con CapCut. La revisión toma como referencia las funciones descritas en las guías oficiales de [CapCut para PC](https://www.capcut.com/resource/how-to-use-capcut-on-pc) y del [editor de escritorio](https://www.capcut.com/tools/desktop-video-editor). Las funciones de CapCut pueden variar por plataforma y región.
 
-## Disponible en 0.91
+## Disponible en 0.92
 
 | Área | Alcance |
 | --- | --- |
+| Montaje al ritmo | Análisis local de pulsos, selección y orden de medios, intervalo de cortes y duración mínima. Revisión del plan, pista nueva editable con audio original conservado, deshacer y MCP. Los medios cortos pueden requerir cortes adicionales. |
 | Exportación transparente | Fondo alfa en MOV ProRes 4444, WebM VP9 y PNG. Conserva opacidad, mezcla, ajustes y títulos. Compatible con rangos, cola, preajustes de video y MCP. Los codificadores de video dependen de FFmpeg. |
 | Narración | Texto a voz con voces instaladas de Windows, velocidad y volumen, vista previa, inserción en pistas de audio y selección de texto de títulos o subtítulos. MCP permite listar voces y generar WAV en la biblioteca. |
 | Tono de audio | Ajuste de −12 a 12 semitonos con duración conservada, vista previa local en caché, exportación con velocidad fija o variable, copia de atributos y MCP. El algoritmo puede introducir artefactos de audio. |

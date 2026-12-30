@@ -75,6 +75,8 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     assert.ok(list.result.tools.find(t=>t.name==='export_start').inputSchema.properties.format.enum.includes('webm'));
     assert.equal(list.result.tools.find(t=>t.name==='export_start').inputSchema.properties.alpha.type,'boolean');
     assert.ok(list.result.tools.some(t=>t.name==='speech_voices'));
+    assert.ok(list.result.tools.some(t=>t.name==='beat_montage_analyze'));
+    assert.ok(list.result.tools.some(t=>t.name==='beat_montage_apply'));
     assert.equal(list.result.tools.find(t=>t.name==='speech_generate').inputSchema.properties.text.maxLength,2000);
     assert.deepEqual(list.result.tools.find(t=>t.name==='clip_settings').inputSchema.properties.settings.properties.pitchSemitones,{type:'integer',minimum:-12,maximum:12});
     assert.ok(list.result.tools.find(t=>t.name==='clip_settings').inputSchema.properties.settings.properties.canvasBackground);
@@ -329,6 +331,13 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     assert.equal(beatJob.status,'complete',beatJob.error);
     const beatMarks=await rpc('tools/call',{name:'beat_markers',arguments:{times:[250,500],expectedRevision:beatJob.result.revision}});
     assert.ok(!beatMarks.result.isError,JSON.stringify(beatMarks));
+    await rpc('tools/call',{name:'project_undo',arguments:{}});
+    const montageState=await rpc('tools/call',{name:'project_inspect',arguments:{}});
+    const montageRevision=JSON.parse(montageState.result.content[0].text).revision;
+    const montage=await rpc('tools/call',{name:'beat_montage_apply',arguments:{expectedRevision:montageRevision,
+      config:{audioClipId:'av',mediaIds:[medium.id],every:1,minShotMs:250,beatTimes:[0,250,500,750]}}});
+    assert.ok(!montage.result.isError,JSON.stringify(montage));
+    assert.equal(JSON.parse(montage.result.content[0].text).tracks.at(-1).name,'Montaje al ritmo');
     await rpc('tools/call',{name:'project_undo',arguments:{}});
     const layoutState=await rpc('tools/call',{name:'project_inspect',arguments:{}});
     const layoutRevision=JSON.parse(layoutState.result.content[0].text).revision;

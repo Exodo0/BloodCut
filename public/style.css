@@ -309,6 +309,14 @@ dialog::backdrop { background: #0009; }
 #speech-fields label { display: grid; gap: 6px; }
 #speech-fields textarea, #speech-player { width: 100%; }
 #speech-fields .dialog-actions { flex-wrap: wrap; }
+#montage-dialog { width: min(560px, calc(100% - 32px)); max-height: 90vh; overflow: auto; }
+#montage-fields { display: grid; gap: 10px; border: 0; padding: 0; margin: 12px 0; min-width: 0; }
+#montage-fields label { display: grid; gap: 5px; }
+.montage-media, .montage-plan { max-height: 160px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; }
+.montage-media label { display: flex; align-items: center; gap: 10px; padding: 8px 12px; }
+.montage-order { margin: 0; padding-left: 24px; max-height: 130px; overflow: auto; }
+.montage-order li, .montage-plan > div { padding: 6px 10px; }
+.montage-order button { margin-left: 6px; }
 .recovery-attention { border-color: #e4ae49; color: #ffd37d; }
 #recovery-dialog { padding: 20px; }
 #recovery-dialog label { display: block; margin: 12px 0; }

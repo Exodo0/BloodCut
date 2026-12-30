@@ -58,6 +58,7 @@ import {setupMediaLibrary} from './media-library.js';
 import {setupMediaRelink} from './media-relink-editor.js';
 import {setupSceneEditor} from './scene-editor.js';
 import {setupBeatEditor} from './beat-editor.js';
+import {setupBeatMontageEditor} from './beat-montage-editor.js';
 import {setupSplitLayoutEditor} from './split-layout-editor.js';
 import {setupTextStyleEditor} from './text-style-editor.js';
 import {setupTitleTemplates} from './title-template-editor.js';
@@ -395,6 +396,7 @@ const openRelink=setupMediaRelink({getProject:()=>project,check:()=>command('che
   }});
 setupSceneEditor({getProject:()=>project,getSelected:()=>project?.clips.find(c=>c.id===selected),api,commit:command,prepare:()=>stop()});
 setupBeatEditor({getSelected:()=>project?.clips.find(c=>c.id===selected),api,commit:command,seek,prepare:()=>stop()});
+setupBeatMontageEditor({getProject:()=>project,getSelected:()=>project?.clips.find(c=>c.id===selected),api,commit:command,prepare:stop});
 setupSplitLayoutEditor({getProject:()=>project,getSelection:()=>[...selection],commit:command,prepare:()=>stop()});
 setupTextStyleEditor({getProject:()=>project,getSelectedText:()=>selectedText,commit:command});
 setupTitleTemplates({getProject:()=>project,getPosition:()=>position,commit:command});
@@ -785,6 +787,7 @@ function renderInspector() {
   $('stabilize-panel').hidden=!c||!media(c.mediaId)?.hasVideo||media(c.mediaId)?.hasImage||project.tracks.find(t=>t.id===c.trackId)?.kind!=='video';
   $('scene-panel').hidden=$('stabilize-panel').hidden;
   $('beat-open').disabled=!c||!media(c.mediaId)?.hasAudio||!!media(c.mediaId)?.offline;
+  $('montage-open').disabled=!c||!media(c.mediaId)?.hasAudio||!!media(c.mediaId)?.offline;
   $('scene-open').disabled=!!media(c?.mediaId)?.offline||!!media(c?.stabilizedId)?.offline||!!trackIndex.get(c?.trackId)?.locked;
   $('background-panel').hidden=!c||!media(c.mediaId)?.hasVideo||trackIndex.get(c.trackId)?.kind!=='video';
   $('background-start').hidden=!!c?.backgroundSource;
