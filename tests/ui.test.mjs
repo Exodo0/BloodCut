@@ -638,8 +638,12 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:240000,skip:
       await evaluate("document.getElementById('subject-x').value='300';document.getElementById('subject-x').dispatchEvent(new Event('change'));document.getElementById('subject-add').click();true");
       await waitFor(()=>evaluate("document.querySelectorAll('#subject-anchors > div').length === 1"));
       await evaluate("document.getElementById('subject-close').click();true");
-      await evaluate("document.querySelector('#sticker-list button').click();true");
+      await evaluate("document.getElementById('sticker-animation').value='pulse';document.querySelector('#sticker-list button').click();true");
       await waitFor(()=>evaluate("document.querySelectorAll('#tracks .clip').length === 2 && document.querySelector('#tracks').textContent.includes('Gráficos')"));
+      await evaluate("document.getElementById('loop-open').click();true");
+      await waitFor(()=>evaluate("document.getElementById('loop-dialog').open && document.getElementById('loop-type').value==='pulse'"));
+      await evaluate("document.getElementById('loop-type').value='float';document.getElementById('loop-type').dispatchEvent(new Event('change'));document.getElementById('loop-save').click();true");
+      await waitFor(()=>evaluate("!document.getElementById('loop-dialog').open"));
       await evaluate("document.getElementById('select-all').click();true");
       await waitFor(()=>evaluate("document.querySelectorAll('#tracks .clip.selected').length === 2 && document.getElementById('selection-count').textContent.includes('2')"));
       await evaluate("document.querySelector('#tracks button[title=\"Bloquear pista\"]').click();true");

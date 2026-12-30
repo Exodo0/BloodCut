@@ -2,10 +2,11 @@
 
 BloodCut busca cubrir la edición cotidiana de video corto con una interfaz y gráficos propios. La versión 0.60 no ofrece paridad completa con CapCut. La revisión toma como referencia las funciones descritas en las guías oficiales de [CapCut para PC](https://www.capcut.com/resource/how-to-use-capcut-on-pc) y del [editor de escritorio](https://www.capcut.com/tools/desktop-video-editor). Las funciones de CapCut pueden variar por plataforma y región.
 
-## Disponible en 0.87
+## Disponible en 0.88
 
 | Área | Alcance |
 | --- | --- |
+| Animación en bucle | Pulso, rebote, balanceo, giro y flotación en clips y gráficos. Vista previa, exportación, controles de periodo e intensidad, conservación de fase al dividir y recortar, copia de atributos y MCP. El giro continuo usa una vuelta por ciclo. |
 | Contorno y sombra | Efectos sobre la transparencia visible de cada clip, con color, grosor, opacidad, desenfoque y desplazamiento. Vista previa, exportación, copia de atributos y MCP. La exportación aproxima el grosor a píxeles enteros. |
 | Codificación por hardware | Pruebas locales de NVENC, Quick Sync y AMF por códec. Selección por software, hardware o automática desde exportación, preajustes y MCP. El modo automático reintenta por software si falla la GPU. La composición continúa en CPU. |
 | Edición interna de compuestos | Escala, posición, giro, reflejo, color, estilo, ajuste, ganancia y silencio editables junto con tiempos, volumen y opacidad. La edición actualiza instancias y compuestos superiores desde la interfaz y MCP. Los cambios de transformación conservan la animación existente. El color con claves requiere desagrupar para editarlo. |

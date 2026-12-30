@@ -49,6 +49,7 @@
       <details class="sticker-library" open>
         <summary>Gráficos originales</summary>
         <button id="title-templates-open" type="button">Títulos animados</button>
+        <label>Animación del gráfico<select id="sticker-animation"><option value="none">Sin animación</option><option value="pulse">Pulso</option><option value="bounce">Rebote</option><option value="wiggle">Balanceo</option><option value="spin">Giro continuo</option><option value="float">Flotar</option></select></label>
         <div id="sticker-list" class="sticker-grid"></div>
       </details>
     </aside>
@@ -312,6 +313,7 @@
         <button type="submit">Aplicar animación</button>
         <button type="button" id="clip-motion-clear">Quitar animación</button>
       </form>
+      <button type="button" id="loop-open" hidden>Animación en bucle</button>
       <form id="transition-form" class="inspector-fields" hidden style="margin-top:16px">
         <h3 class="panel-title">Transición</h3>
         <label>Tipo<select id="transition-type"><option value="dissolve">Disolución</option><option value="wipeLeft">Barrido desde la izquierda</option><option value="wipeRight">Barrido desde la derecha</option><option value="slideLeft">Deslizar desde la izquierda</option><option value="slideRight">Deslizar desde la derecha</option><option value="slideUp">Deslizar desde arriba</option><option value="slideDown">Deslizar desde abajo</option><option value="zoomIn">Acercar</option><option value="zoomOut">Alejar</option><option value="iris">Iris</option><option value="centerX">Abrir horizontalmente desde el centro</option><option value="centerY">Abrir verticalmente desde el centro</option><option value="diagonal">Barrido diagonal</option><option value="spin">Giro</option><option value="dipBlack">Paso a negro</option><option value="dipWhite">Paso a blanco</option></select></label>
@@ -833,6 +835,15 @@
     <p id="adjustment-status" role="status" class="muted"></p>
     <div class="dialog-actions"><button type="button" id="adjustment-delete">Eliminar</button><button type="button" id="adjustment-close">Cancelar</button><button class="primary" type="submit">Guardar capa</button></div>
   </form>
+</dialog>
+<dialog id="loop-dialog" aria-labelledby="loop-heading">
+  <h2 id="loop-heading" class="panel-title">Animación en bucle</h2>
+  <p class="muted">Repite el movimiento durante todo el clip. La fase se conserva al dividirlo.</p>
+  <label>Movimiento<select id="loop-type"><option value="none">Sin animación</option></select></label>
+  <label>Duración del ciclo (s)<input id="loop-period" type="number" min="0.4" max="5" step="0.1" value="1.2"></label>
+  <label>Intensidad (%)<input id="loop-strength" type="range" min="1" max="100" value="60"></label>
+  <label>Fase (ms)<input id="loop-phase" type="number" min="0" max="1199" step="1" value="0"></label>
+  <div class="dialog-actions"><button id="loop-reset" type="button">Restablecer</button><button id="loop-close" type="button">Cancelar</button><button id="loop-save" type="button" class="primary">Guardar</button></div>
 </dialog>
 <dialog id="surface-dialog" aria-labelledby="surface-heading">
   <h2 id="surface-heading" class="panel-title">Contorno y sombra</h2>

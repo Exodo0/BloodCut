@@ -147,9 +147,11 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     await rpc('tools/call',{name:'work_range_set',arguments:{range:null}});
     const catalog=await rpc('tools/call',{name:'sticker_list',arguments:{}});
     assert.equal(JSON.parse(catalog.result.content[0].text).length,7);
-    const sticker=await rpc('tools/call',{name:'sticker_add',arguments:{stickerId:'arrow',startMs:0,durationMs:500}});
+    const sticker=await rpc('tools/call',{name:'sticker_add',arguments:{stickerId:'arrow',startMs:0,durationMs:500,
+      loopMotion:{type:'pulse',periodMs:1000,strength:60,phaseMs:0}}});
     assert.ok(!sticker.result.isError,JSON.stringify(sticker));
     const clip=JSON.parse(sticker.result.content[0].text).clips[0];
+    assert.equal(clip.loopMotion.type,'pulse');
     const opacity=await rpc('tools/call',{name:'clip_settings',arguments:{clipId:clip.id,settings:{opacityPct:75,opacityKeyframes:[{timeMs:0,opacityPct:25},{timeMs:400,opacityPct:100,easing:'easeIn'}]}}});
     assert.ok(!opacity.result.isError,JSON.stringify(opacity));
     assert.equal(JSON.parse(opacity.result.content[0].text).clips.find(c=>c.id===clip.id).opacityPct,75);

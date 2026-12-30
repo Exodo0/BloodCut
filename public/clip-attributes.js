@@ -6,7 +6,7 @@ export const attributeGroups={
   transform:{label:'Transformación y recorte',kind:'video',fields:['fit','sourceCrop','cropX','cropY','cropFrames','flipX','flipY','rotation','keyframes']},
   color:{label:'Color',kind:'video',fields:['look','brightness','contrast','saturation','colorCurves','curveKeys','hsl','lutId','lutStrength','lutStrengthKeys','colorKeys','hslKeys']},
   opacity:{label:'Opacidad',kind:'video',fields:['opacityPct','opacityKeyframes']},
-  motion:{label:'Animación de entrada y salida',kind:'video',fields:['clipMotion']},
+  motion:{label:'Animación',kind:'video',fields:['clipMotion','loopMotion']},
   effects:{label:'Efectos y mezcla',kind:'video',fields:['blendMode','keyColor','keyCustomColor','keySimilarity','keyBlend','keySpill','layerEffects','layerEffectKeys','surface']},
   mask:{label:'Máscara',kind:'video',fields:['maskType','maskX','maskY','maskWidth','maskHeight','maskFeather','maskInverted','maskPoints','maskBezier','maskKeyframes','maskBoundsKeys','extraMasks']},
   canvas:{label:'Fondo del lienzo',kind:'video',fields:['canvasBackground']},
@@ -34,8 +34,8 @@ export function validClipboard(c) {
     c.kinds.some(k=>!['video','audio'].includes(k))||new Set(c.kinds).size!==c.kinds.length||!c.groups||typeof c.groups!=='object'||Array.isArray(c.groups))return false;
   const allowed=availableGroups(c.kinds);
   return Object.keys(c.groups).every(name=>allowed.includes(name)&&c.groups[name]&&typeof c.groups[name]==='object'&&!Array.isArray(c.groups[name])&&
-    Object.keys(c.groups[name]).length===attributeGroups[name].fields.length-(name==='effects'&&!Object.hasOwn(c.groups[name],'surface')?1:0)-(name==='mask'&&!Object.hasOwn(c.groups[name],'extraMasks')?1:0)-(name==='fades'&&!Object.hasOwn(c.groups[name],'transitionEasing')?1:0)-(name==='color'?['colorKeys','curveKeys','lutStrengthKeys','hslKeys'].filter(k=>!Object.hasOwn(c.groups[name],k)).length:0)&&
-    attributeGroups[name].fields.every(k=>Object.hasOwn(c.groups[name],k)||(name==='effects'&&k==='surface')||(name==='mask'&&k==='extraMasks')||(name==='fades'&&k==='transitionEasing')||(name==='color'&&['colorKeys','curveKeys','lutStrengthKeys','hslKeys'].includes(k))));
+    Object.keys(c.groups[name]).length===attributeGroups[name].fields.length-(name==='motion'&&!Object.hasOwn(c.groups[name],'loopMotion')?1:0)-(name==='effects'&&!Object.hasOwn(c.groups[name],'surface')?1:0)-(name==='mask'&&!Object.hasOwn(c.groups[name],'extraMasks')?1:0)-(name==='fades'&&!Object.hasOwn(c.groups[name],'transitionEasing')?1:0)-(name==='color'?['colorKeys','curveKeys','lutStrengthKeys','hslKeys'].filter(k=>!Object.hasOwn(c.groups[name],k)).length:0)&&
+    attributeGroups[name].fields.every(k=>Object.hasOwn(c.groups[name],k)||(name==='motion'&&k==='loopMotion')||(name==='effects'&&k==='surface')||(name==='mask'&&k==='extraMasks')||(name==='fades'&&k==='transitionEasing')||(name==='color'&&['colorKeys','curveKeys','lutStrengthKeys','hslKeys'].includes(k))));
 }
 export function pasteAttributes(clip,kinds,clipboard,selectedGroups) {
   if(!validClipboard(clipboard)||!Array.isArray(selectedGroups)||!selectedGroups.length||new Set(selectedGroups).size!==selectedGroups.length||
@@ -55,6 +55,7 @@ export function pasteAttributes(clip,kinds,clipboard,selectedGroups) {
       if(field==='extraMasks')value=retimeExtraMasks(value,t=>Math.max(0,Math.min(len,Math.round(t*ratio))));
       if(['fadeInMs','fadeOutMs','audioTailMs'].includes(field))value=Math.max(0,Math.round(value*ratio));
       if(field==='clipMotion')value=resetClipMotionWindow(value);
+      if(field==='loopMotion'&&value)value={...value,phaseMs:0};
       result[field]=value;
     }
     if(name==='transform')delete result.subjectLink;

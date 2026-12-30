@@ -81,6 +81,7 @@ import {validLutKeys,sliceLutKeys,lutStrengthExpression} from './public/lut-auto
 import {videoRates,gifRates,frameRateExpression,validEncoding,availableVideoEncoders,videoEncoderArgs} from './public/export-settings.js';
 import {createHardwareProbe} from './hardware-encoders.mjs';
 import {hasClipSurface,surfaceGraph} from './public/clip-surface.js';
+import {validLoopMotion,shiftLoopMotion,loopExpression} from './public/loop-motion.js';
 const exec = promisify(execFile);
 let encoderCache,listingCache;
 function encoderListing() {
@@ -318,6 +319,7 @@ async function splitProject(input,clip,atMs,newId) {
   left.fadeInMs=Math.min(clip.fadeInMs||0,duration(left));left.fadeOutMs=0;left.audioTailMs=0;
   right.fadeInMs=0;right.fadeOutMs=Math.min(clip.fadeOutMs||0,duration(right));right.audioTailMs=Math.min(clip.audioTailMs||0,duration(right));
   if(clip.clipMotion){left.clipMotion=sliceClipMotion(clip.clipMotion,len,0,duration(left));right.clipMotion=sliceClipMotion(clip.clipMotion,len,cut,duration(right));}
+  if(clip.loopMotion)right.loopMotion=shiftLoopMotion(clip.loopMotion,cut);
   if(clip.keyframes?.length){left.keyframes=sliceFrames(clip.keyframes,0,cut,clip.rotation);right.keyframes=sliceFrames(clip.keyframes,cut,len,clip.rotation);}
   for(const key of ['volumeKeyframes','duckKeyframes'])if(clip[key]?.length){left[key]=sliceVolume(clip,0,cut,key);right[key]=sliceVolume(clip,cut,len,key);}
   if(clip.opacityKeyframes?.length){left.opacityKeyframes=sliceOpacity(clip,0,cut);right.opacityKeyframes=sliceOpacity(clip,cut,len);}
@@ -451,6 +453,7 @@ async function trimProject(input,c) {
   if(original.speedCurve)trimmed.speedCurve=sliceCurve(original,c.inMs-original.inMs,c.outMs-original.inMs);
   const len=duration(trimmed),a=sourceToTime(original,c.inMs-original.inMs),b=sourceToTime(original,c.outMs-original.inMs);
   if(original.clipMotion)trimmed.clipMotion=sliceClipMotion(original.clipMotion,duration(original),a,len);
+  if(original.loopMotion)trimmed.loopMotion=shiftLoopMotion(original.loopMotion,a);
   if(c.startMs!=null)trimmed.startMs=c.startMs;
   if(original.keyframes?.length)trimmed.keyframes=[...new Map(sliceFrames(original.keyframes,a,b,original.rotation).map(k=>{
     const timeMs=Math.max(0,Math.min(len,Math.round(k.timeMs)));return [timeMs,{...k,timeMs}];
@@ -835,7 +838,7 @@ async function command(c) {
       const sticker=stickers.find(s=>s.id===c.stickerId),startMs=c.startMs??0,len=c.durationMs??3000;
       const scale=c.scale??.3,x=c.x??0,y=c.y??0;
       if(!sticker||!Number.isSafeInteger(startMs)||startMs<0||!Number.isSafeInteger(len)||len<100||len>60000||
-        !Number.isFinite(scale)||scale<.1||scale>4||!Number.isFinite(x)||Math.abs(x)>2||!Number.isFinite(y)||Math.abs(y)>2)throw Error('Gráfico inválido');
+        !Number.isFinite(scale)||scale<.1||scale>4||!Number.isFinite(x)||Math.abs(x)>2||!Number.isFinite(y)||Math.abs(y)>2||!validLoopMotion(c.loopMotion))throw Error('Gráfico inválido');
       let medium=project.media.find(m=>m.builtinSticker===sticker.id),next=project;
       if(!medium) {
         const id=randomUUID(),file=path.join(mediaDir,id+'.png');
@@ -848,7 +851,7 @@ async function command(c) {
         track={id:randomUUID(),kind:'video',name:'Gráficos',role:'stickers'};
         next={...next,tracks:[...next.tracks,track]};
       }
-      const clip={id:randomUUID(),mediaId:medium.id,trackId:track.id,startMs,inMs:0,outMs:len,keyframes:[{timeMs:0,scale,x,y}]};
+      const clip={id:randomUUID(),mediaId:medium.id,trackId:track.id,startMs,inMs:0,outMs:len,keyframes:[{timeMs:0,scale,x,y}],...(c.loopMotion?{loopMotion:c.loopMotion}:{})};
       next=await runEngine({type:'addClip',clip},next);
       return save({...magneticPlace(project,next,[clip.id],clip.id),revision:project.revision+1});
     }
@@ -1094,6 +1097,7 @@ async function command(c) {
         right.fadeInMs=0;right.fadeOutMs=Math.min(clip.fadeOutMs||0,duration(right));
         right.audioTailMs=Math.min(clip.audioTailMs||0,duration(right));
         if(clip.clipMotion){left.clipMotion=sliceClipMotion(clip.clipMotion,len,0,duration(left));right.clipMotion=sliceClipMotion(clip.clipMotion,len,cut,duration(right));}
+        if(clip.loopMotion)right.loopMotion=shiftLoopMotion(clip.loopMotion,cut);
         if(clip.keyframes?.length){left.keyframes=sliceFrames(clip.keyframes,0,cut,clip.rotation);right.keyframes=sliceFrames(clip.keyframes,cut,len,clip.rotation);}
         if(clip.volumeKeyframes?.length){left.volumeKeyframes=sliceVolume(clip,0,cut);right.volumeKeyframes=sliceVolume(clip,cut,len);}
         if(clip.opacityKeyframes?.length){left.opacityKeyframes=sliceOpacity(clip,0,cut);right.opacityKeyframes=sliceOpacity(clip,cut,len);}
@@ -1986,7 +1990,12 @@ async function exportVideo(options={},source=project,internal={}) {
       vf+=',setsar=1';
       if(settings.flipX)vf+=',hflip';
       if(settings.flipY)vf+=',vflip';
-      if(clip.keyframes?.some(k=>k.rotation!=null)) {
+      const loopRotation=loopExpression(settings.loopMotion,'rotation');
+      if(loopRotation!=='0') {
+        const angles=clip.keyframes?.map(k=>({...k,rotation:k.rotation??settings.rotation}));
+        const base=angles?.length?curve(angles,'rotation',0,settings.rotation):String(settings.rotation);
+        vf+=",format=yuva420p,rotate=angle='(("+base+")+("+loopRotation+"))*PI/180':ow=iw:oh=ih:c=black@0";
+      } else if(clip.keyframes?.some(k=>k.rotation!=null)) {
         const angles=clip.keyframes.map(k=>({...k,rotation:k.rotation??settings.rotation}));
         vf+=",format=yuva420p,rotate=angle='"+curve(angles,'rotation',0,settings.rotation)+"*PI/180':ow=iw:oh=ih:c=black@0";
       } else if(settings.rotation)vf+=',format=yuva420p,rotate='+settings.rotation+'*PI/180:ow=iw:oh=ih:c=black@0';
@@ -2085,7 +2094,8 @@ async function exportVideo(options={},source=project,internal={}) {
       if(fadeOut)vf+=',fade=t=out:st='+Math.max(0,len/1000-fadeOut)+':d='+fadeOut+':alpha=1';
       vf+=',setpts=PTS+'+start+'/TB';
       const zoom=transitionScale(settings,start),motionScale=clipMotionExpressions(settings.clipMotion,len,start).scale;
-      if(clip.keyframes?.length||zoom||motionScale!=='1') {const s='('+curve(clip.keyframes,'scale',start,1)+')'+(zoom?'*'+zoom:'')+'*('+motionScale+')';vf+=",scale=w='max(2,trunc("+width+"*("+s+")/2)*2)':h='max(2,trunc("+height+"*("+s+")/2)*2)':eval=frame";}
+      const loopScale=loopExpression(settings.loopMotion,'scale',start);
+      if(clip.keyframes?.length||zoom||motionScale!=='1'||loopScale!=='1') {const s='('+curve(clip.keyframes,'scale',start,1)+')'+(zoom?'*'+zoom:'')+'*('+motionScale+')*('+loopScale+')';vf+=",scale=w='max(2,trunc("+width+"*("+s+")/2)*2)':h='max(2,trunc("+height+"*("+s+")/2)*2)':eval=frame";}
       if(hasBackground) {
         let bf;
         if(blurBackground) {
@@ -2198,10 +2208,11 @@ async function exportVideo(options={},source=project,internal={}) {
       last=next;continue;
     }
     const next='out'+v.label;let pos='';
-    if(v.keyframes?.length||v.settings.clipMotion||((v.settings.fadeInMs||0)>0&&(isSlide(v.settings.transitionType)||hasScaleMotion(v.settings.transitionType)))) {
+    if(v.keyframes?.length||v.settings.clipMotion||v.settings.loopMotion||((v.settings.fadeInMs||0)>0&&(isSlide(v.settings.transitionType)||hasScaleMotion(v.settings.transitionType)))) {
       const x=curve(v.keyframes,'x',v.start,0),y=curve(v.keyframes,'y',v.start,0),offset=slideOffset(v.settings,v.start);
       const motion=clipMotionExpressions(v.settings.clipMotion,v.len,v.start);
-      pos="x='(W-w)/2+W*(("+x+")+ ("+offset.x+")+("+motion.x+"))':y='(H-h)/2+H*(("+y+")+ ("+offset.y+")+("+motion.y+"))':";
+      const lx=loopExpression(v.settings.loopMotion,'x',v.start),ly=loopExpression(v.settings.loopMotion,'y',v.start);
+      pos="x='(W-w)/2+W*(("+x+")+ ("+offset.x+")+("+motion.x+")+("+lx+"))':y='(H-h)/2+H*(("+y+")+ ("+offset.y+")+("+motion.y+")+("+ly+"))':";
     }
     const blend=blendFilter(v.blendMode),enable='enable=between(t\\,'+v.start+'\\,'+v.end+')';
     if(v.settings.fadeInMs&&isDip(v.settings.transitionType)) {

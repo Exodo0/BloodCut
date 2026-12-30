@@ -18,6 +18,31 @@ import {sourceToTime} from '../public/retiming.js';
 import fsSync from 'node:fs';
 import {ZipFile} from 'yazl';
 import {defaultClipSurface} from '../public/clip-surface.js';
+import {loopTypes,defaultLoopMotion} from '../public/loop-motion.js';
+
+test('Gráficos en bucle exportan movimiento y conservan la fase al dividir',{timeout:90000},async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-loop-'));let s;
+  try {
+    s=await startServer(dir);
+    const cmd=async c=>{const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
+    await cmd({type:'setCanvas',canvas:'custom',canvasSize:{width:320,height:180}});
+    const p=await cmd({type:'addSticker',stickerId:'arrow',startMs:500,durationMs:1000,scale:.6});
+    const id=p.clips[0].id;
+    const frame=async ms=>{
+      const r=await request(s,'/api/export',{format:'png',resolution:'canvas',frameMs:ms});assert.equal(r.status,200,JSON.stringify(r.value));
+      let j;for(let i=0;i<400;i++){j=(await request(s,'/api/jobs/'+r.value.id)).value;if(j.status!=='running')break;await delay(100);}
+      assert.equal(j.status,'complete',j.error);return Buffer.from(await (await fetch(s.url+j.download)).arrayBuffer());
+    };
+    const original=await frame(500);
+    for(const type of loopTypes) {
+      await cmd({type:'setClipSettings',clipId:id,settings:{loopMotion:{...defaultLoopMotion(type),periodMs:1000,strength:100}}});
+      const moved=await frame(750);assert.notDeepEqual(moved,original,type+' debe mover el gráfico');
+    }
+    const split=await cmd({type:'split',clipId:id,atMs:750,newId:'right'});
+    assert.equal(split.clips.find(c=>c.id==='right').loopMotion.phaseMs,250);
+    assert.equal((await request(s,'/api/command',{type:'setClipSettings',clipId:'right',settings:{loopMotion:{...defaultLoopMotion(),phaseMs:9999}}})).status,400);
+  }finally{await cleanup(s,dir);}
+});
 
 test('Contorno y sombra se exportan sobre la transparencia transformada',{timeout:60000},async()=>{
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-surface-'));let s;

@@ -11,6 +11,7 @@ import {canvases} from './public/canvas-formats.js';
 import {attributeGroups} from './public/clip-attributes.js';
 import {compoundAttributes} from './public/compound-clips.js';
 import {surfaceLimits} from './public/clip-surface.js';
+import {loopTypes} from './public/loop-motion.js';
 import {videoRates,gifRates,videoCodecs,encoderModes,audioBitrates} from './public/export-settings.js';
 import {rampPresets,presetRamp,setRampEasing} from './public/speed-ramp.js';
 import {envelopePreset} from './public/volume-envelope.js';
@@ -41,6 +42,9 @@ async function api(route,method='GET',payload) {
 }
 const schema=(properties={},required=[])=>({type:'object',properties,required,additionalProperties:false});
 const str={type:'string'},num={type:'integer',minimum:0};
+const loopMotionSchema={anyOf:[{type:'null'},schema({type:{type:'string',enum:loopTypes},
+  periodMs:{type:'integer',minimum:400,maximum:5000},strength:{type:'integer',minimum:1,maximum:100},phaseMs:num},
+  ['type','periodMs','strength','phaseMs'])]};
 const compoundFields=Object.fromEntries(Object.entries(compoundAttributes).map(([key,s])=>[key,
   s.type==='boolean'?{type:'boolean'}:s.values?{type:'string',enum:s.values}:
     {type:s.step?'number':'integer',minimum:s.min,maximum:s.max}]));
@@ -157,7 +161,7 @@ const tools=[
   ['proxy_generate','Preparar proxies locales de medios de video',schema({mediaIds:{type:'array',minItems:1,maxItems:200,items:str},profile:{type:'integer',enum:[540,720]}},['mediaIds'])],
   ['proxy_cancel','Cancelar la cola de proxies',schema()],
   ['sticker_list','Consultar los gráficos originales incluidos',schema()],
-  ['sticker_add','Añadir un gráfico original a la línea de tiempo',schema({stickerId:str,startMs:num,durationMs:num,scale:{type:'number',minimum:.1,maximum:4},x:{type:'number',minimum:-2,maximum:2},y:{type:'number',minimum:-2,maximum:2},...rev},['stickerId','startMs'])],
+  ['sticker_add','Añadir un gráfico original a la línea de tiempo',schema({stickerId:str,startMs:num,durationMs:num,scale:{type:'number',minimum:.1,maximum:4},x:{type:'number',minimum:-2,maximum:2},y:{type:'number',minimum:-2,maximum:2},loopMotion:loopMotionSchema,...rev},['stickerId','startMs'])],
   ['clip_split','Dividir un clip en una posición de la línea de tiempo en ms',schema({clipId:str,atMs:num,newId:str,...rev},['clipId','atMs'])],
   ['layout_apply','Distribuir clips de video superpuestos en pantalla. El orden de clipIds define las celdas. Reemplaza encuadre, máscaras, opacidad y fondo.',schema({
     layout:{type:'string',enum:['columns','rows','three','grid']},clipIds:{type:'array',minItems:2,maxItems:4,items:str},
@@ -234,6 +238,7 @@ const tools=[
     audioFadeInCurve:{type:'string',enum:['linear','equalPower']},audioFadeOutCurve:{type:'string',enum:['linear','equalPower']},
     blendMode:{type:'string',enum:['normal','multiply','screen','overlay','darken','lighten','difference']},
     opacityPct:{type:'number',minimum:0,maximum:100},
+    loopMotion:loopMotionSchema,
     clipMotion:{anyOf:[{type:'null'},schema({
       enter:{type:'object',properties:{type:{type:'string',enum:clipMotionTypes},durationMs:{type:'integer',minimum:100,maximum:5000},
         easing:{type:'string',enum:['linear','easeIn','easeOut','easeInOut']}},required:['type','durationMs','easing'],additionalProperties:false},

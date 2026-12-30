@@ -45,6 +45,8 @@ import {setupColorCurves} from './color-curve-editor.js';
 import {layerEffectsAt,createLayerEffectFilter} from './layer-effects.js';
 import {hasClipSurface,createSurfaceFilter} from './clip-surface.js';
 import {setupClipSurfaceEditor} from './clip-surface-editor.js';
+import {loopAt,defaultLoopMotion} from './loop-motion.js';
+import {setupLoopMotionEditor} from './loop-motion-editor.js';
 import {setupLayerEffectEditor} from './layer-effect-editor.js';
 import {gradeAt} from './color-automation.js';
 import {setupColorAutomationEditor} from './color-automation-editor.js';
@@ -115,7 +117,7 @@ const el = (tag, cls, text) => {
 let token = '', project = null, selected = null, position = 0, playing = false;
 let hslPreview=null;
 let curvesPreview=null;
-let layerPreview=null,surfacePreview=null;
+let layerPreview=null,surfacePreview=null,loopPreview=null;
 let adjustmentDraft=null,openAdjustment=null,censorEditor=null;
 const adjustmentOverlays=new Map();
 let audioMixPreview=null;
@@ -348,7 +350,8 @@ function renderStickers() {
     button.append(image,el('span','',sticker.name));button.title='Añadir '+sticker.name+' en el cursor';
     button.onclick=async()=>{
       const startMs=Math.round(position);
-      if(await command('addSticker',{stickerId:sticker.id,startMs,durationMs:3000})) {
+      const type=$('sticker-animation').value;
+      if(await command('addSticker',{stickerId:sticker.id,startMs,durationMs:3000,...(type==='none'?{}:{loopMotion:defaultLoopMotion(type)})})) {
         selectOnly(project.clips.at(-1).id);position=startMs;render();
       }
     };
@@ -762,6 +765,7 @@ function renderInspector() {
   $('transition-easing').value=c?.transitionEasing||'linear';
   $('transition-easing-apply').disabled=!c?.fadeInMs||!!trackIndex.get(c?.trackId)?.locked;
   $('clip-motion-form').hidden = !c || project.tracks.find(t=>t.id===c.trackId)?.kind!=='video';
+  $('loop-open').hidden=$('clip-motion-form').hidden;
   fillClipMotion(c);
   $('audio-transition-form').hidden = !c || trackIndex.get(c.trackId)?.kind!=='audio';
   $('stabilize-panel').hidden=!c||!media(c.mediaId)?.hasVideo||media(c.mediaId)?.hasImage||project.tracks.find(t=>t.id===c.trackId)?.kind!=='video';
@@ -931,6 +935,7 @@ function syncMedia() {
     entry.root.style.zIndex=String(z.get(c.id));
     const elapsed=position-c.startMs;
     const motion=transitionMotion(c,elapsed),animation=clipMotionAt(c.clipMotion,elapsed,duration(c));
+    const loop=loopAt(loopPreview?.id===c.id?loopPreview.motion:c.loopMotion,elapsed);
     const bg=c.canvasBackground||defaultCanvasBackground();
     if(bg.mode!=='none') {
       if(!entry.bgLayer){entry.bgLayer=el('div','preview-canvas-background');$('preview-layers').append(entry.bgLayer);}
@@ -959,7 +964,7 @@ function syncMedia() {
       entry.bgLayer.remove();entry.bgLayer=null;entry.bgMedia=null;
     }
     const transform=sampleTransform(c.keyframes,elapsed,c.rotation||0);
-    layer.style.transform='translate('+((transform.x+motion.x+animation.x)*100)+'%, '+((transform.y+motion.y+animation.y)*100)+'%) rotate('+motion.rotation+'deg) scale('+(transform.scale*motion.scale*animation.scale)+')';
+    layer.style.transform='translate('+((transform.x+motion.x+animation.x+loop.x)*100)+'%, '+((transform.y+motion.y+animation.y+loop.y)*100)+'%) rotate('+motion.rotation+'deg) scale('+(transform.scale*motion.scale*animation.scale*loop.scale)+')';
     layer.style.opacity=String(fadeLevel(c,elapsed)*motion.enter*animation.opacity*opacityAt(c,elapsed)/100);
     if(motion.dip) {
       if(!entry.dip){entry.dip=el('div','transition-dip');$('preview-layers').append(entry.dip);}
@@ -997,7 +1002,7 @@ function syncMedia() {
       for(const key of ['position','inset','margin','width','height'])video.style[key]='';
     }
     const crop=cropAt(c,elapsed);video.style.objectPosition=c.fit==='cover'?crop.x+'% '+crop.y+'%':'center';
-    const orientation='rotate('+sampleTransform(c.keyframes,elapsed,c.rotation||0).rotation+'deg) scale('+(c.flipX?-1:1)+','+(c.flipY?-1:1)+')';
+    const orientation='rotate('+(sampleTransform(c.keyframes,elapsed,c.rotation||0).rotation+loop.rotation)+'deg) scale('+(c.flipX?-1:1)+','+(c.flipY?-1:1)+')';
     video.style.transform=orientation;if(entry.canvas)entry.canvas.style.transform=orientation;
     const hsl=clipHsl(c),lut=lutOptions(c);
     if((c.keyColor&&c.keyColor!=='none')||hasHsl(hsl)||c.sourceCrop||(lut.lut&&lut.lutStrength)) {
@@ -1320,6 +1325,9 @@ setupLayerEffectEditor({getClip:()=>{const c=project?.clips.find(c=>c.id===selec
   save:(id,settings)=>command('setClipSettings',{clipId:id,settings})});
 setupClipSurfaceEditor({getClip:()=>{const c=project?.clips.find(c=>c.id===selected);return c&&{...c,timelineDuration:duration(c)};},
   getPosition:()=>position,seekTo:ms=>{stop();seek(ms);},preview:(id,settings)=>{surfacePreview=id?{id,...settings}:null;if(project)syncMedia();},
+  save:(clipId,settings)=>command('setClipSettings',{clipId,settings})});
+setupLoopMotionEditor({getClip:()=>{const c=project?.clips.find(c=>c.id===selected);return c&&{...c,timelineDuration:duration(c)};},
+  getPosition:()=>position,seekTo:ms=>{stop();seek(ms);},preview:(id,motion)=>{loopPreview=id?{id,motion}:null;if(project)syncMedia();},
   save:(clipId,settings)=>command('setClipSettings',{clipId,settings})});
 setupColorAutomationEditor({getClip:()=>{const c=project?.clips.find(c=>c.id===selected);return c&&{...c,timelineDuration:duration(c)};},
   getPosition:()=>position,seekTo:ms=>{stop();seek(ms);},preview:(id,settings)=>{layerPreview=id?{id,settings}:null;syncMedia();},
