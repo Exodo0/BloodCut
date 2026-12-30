@@ -63,6 +63,7 @@ import {sliceCensor,censorMaskExpression,censorSigma} from './public/censor.js';
 import {sliceVideoEffect,videoEffectFilter,videoEffectExpression} from './public/video-effects.js';
 import {canvasBlurSigma,canvasBlurScale} from './public/canvas-background.js';
 import {resolveCanvas,validCanvasSize,validCanvasProject,exportDimensions} from './public/canvas-formats.js';
+import {defaultCanvasGuides,validCanvasGuides} from './public/canvas-guides.js';
 import {opacityAt,sliceOpacity,validOpacityKeys} from './public/opacity.js';
 import {clipKinds,copyAttributes,pasteAttributes,validClipboard} from './public/clip-attributes.js';
 import {titleTimingRange,validMotionRange,captionOffsets} from './public/text-timeline.js';
@@ -284,6 +285,7 @@ function refreshSubjectLinks(next,previous) {
   return {...next,clips};
 }
 async function save(next, remember=true, replaceProject=false) {
+  if(!validCanvasGuides(next.canvasGuides))throw Error('Guías del lienzo inválidas');
   if(!validCompoundLibrary(next))throw Error('Biblioteca de compuestos inválida');
   if(!validTitleTemplates(next.titleTemplates))throw Error('Biblioteca de títulos inválida');
   if(!validLutLibrary(next.colorLuts)||next.clips.some(c=>c.lutId&&!resolveLut(c.lutId,next.colorLuts||[])))throw Error('Biblioteca LUT o referencia inválida');
@@ -813,6 +815,12 @@ async function command(c) {
       }
       for(const clip of group)next=magneticTrim(project,next,clip.id);
       return save({...next,revision:project.revision+1});
+    }
+    if(c.type==='setCanvasGuides') {
+      if(!c.guides||typeof c.guides!=='object'||Array.isArray(c.guides))throw Error('Guías del lienzo inválidas');
+      const guides={...defaultCanvasGuides(),...project.canvasGuides,...c.guides};
+      if(!validCanvasGuides(guides))throw Error('Guías del lienzo inválidas');
+      return save({...project,canvasGuides:guides,revision:project.revision+1});
     }
     if(c.type==='setCanvas') {
       const size=c.canvasSize??project.canvasSize;

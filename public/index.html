@@ -60,6 +60,15 @@
         <label class="check-label"><input type="checkbox" id="visual-animate"> Fotograma clave</label>
         <span id="visual-hint" class="muted" aria-live="polite"></span>
       </div>
+      <details class="proxy-controls" id="guides-controls">
+        <summary>Guías de composición</summary>
+        <div class="proxy-fields">
+          <label class="check-label"><input id="guides-visible" type="checkbox"> Mostrar guías</label>
+          <label>Cuadrícula<select id="guides-layout"><option value="thirds">Tercios</option><option value="center">Centro</option><option value="grid">Cuadrícula 4 × 4</option></select></label>
+          <label>Áreas seguras<select id="guides-safe"><option value="none">Ninguna</option><option value="action">Acción · 5 %</option><option value="title">Texto · 10 %</option><option value="both">Ambas</option></select></label>
+          <label class="check-label"><input id="guides-snap" type="checkbox"> Ajustar al arrastrar</label>
+        </div>
+      </details>
       <label class="canvas-control">Formato del lienzo
         <select id="canvas-select">
           <option value="vertical">Vertical · 9:16</option>
@@ -92,6 +101,7 @@
       </details>
       <div class="preview-stage">
         <div class="preview-frame" style="position:relative">
+          <div id="guides-overlay" hidden aria-hidden="true"><div id="guides-lines"></div><div id="guides-snap-lines"></div></div>
           <div id="censor-box" hidden tabindex="0" role="group" aria-label="Zona de censura. Usa las flechas para moverla.">
             <span data-corner="tl"></span><span data-corner="tr"></span><span data-corner="bl"></span><span data-corner="br"></span>
           </div>

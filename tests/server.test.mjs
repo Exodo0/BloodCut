@@ -150,6 +150,19 @@ test('Narración local se previsualiza, importa y exporta como audio',
   }finally{await cleanup(s,dir);}
 });
 
+test('Las guías de lienzo se guardan, validan y deshacen',{timeout:60000},async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-guides-'));let s;
+  try {
+    s=await startServer(dir);
+    const before=(await request(s,'/api/state')).value;
+    const r=await request(s,'/api/command',{type:'setCanvasGuides',guides:{visible:true,layout:'grid',safe:'both',snap:true}});
+    assert.equal(r.status,200,JSON.stringify(r.value));assert.equal(r.value.canvasGuides.layout,'grid');
+    assert.equal((await request(s,'/api/command',{type:'setCanvasGuides',guides:{layout:'bad'}})).status,400);
+    const undone=await request(s,'/api/command',{type:'undo'});assert.equal(undone.status,200);
+    assert.deepEqual(undone.value.canvasGuides,before.canvasGuides);
+  }finally{await cleanup(s,dir);}
+});
+
 test('Igualar color analiza fotogramas y exporta una corrección reversible',{timeout:90000},async()=>{
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-match-'));let s;
   try {

@@ -4,9 +4,11 @@
   <img src="assets/blood-moon-hero.png" alt="Luna de sangre atravesada por un corte diagonal luminoso" width="900">
 </p>
 
-Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.95 incorpora coincidencia de color mediante fotogramas de referencia.
+Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.97 incorpora guías de composición y ajuste visual.
 
 ## Funciones
+
+- Mostrar guías de tercios, centro o cuadrícula y áreas seguras de acción y texto. Activar el ajuste de bordes y centros al arrastrar capas en el visor. Las guías se guardan en el proyecto y no aparecen en la exportación. Codex puede configurarlas con `canvas_guides_set`.
 
 - Preparar una zona de censura que siga un sujeto y revisar su trayectoria antes de guardarla.
 

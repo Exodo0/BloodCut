@@ -1,5 +1,6 @@
 import {clamp,sampleTransform,editTransformFrames,editRotation,gestureTransform} from './visual-transform.js';
-export function setupVisualTransform({getTarget,getBounds,pickTarget,selectTarget,preview,save,stop}) {
+import {snapVisualMove} from './canvas-guides.js';
+export function setupVisualTransform({getTarget,getBounds,pickTarget,selectTarget,preview,save,stop,getGuides=()=>null,showSnap=()=>{}}) {
   const $=id=>document.getElementById(id),frame=document.querySelector('.preview-frame'),overlay=$('visual-overlay'),box=$('visual-box');
   let drag=null,lastTarget='',busy=false;
   const rect=()=>frame.getBoundingClientRect();
@@ -19,6 +20,10 @@ export function setupVisualTransform({getTarget,getBounds,pickTarget,selectTarge
     rotate.style.top=bounds.cy-bounds.height/2>36?'-32px':'5px';
   }
   function result(d,point) {
+    if(d.action==='move'&&!d.noSnap) {
+      const move=snapVisualMove(d.bounds,{x:point.x-d.start.x,y:point.y-d.start.y},d.frame,getGuides());
+      showSnap(move.lines);point={x:d.start.x+move.x,y:d.start.y+move.y};
+    }
     if(d.target.type==='title') {
       const t=d.target.value,dx=point.x-d.start.x,dy=point.y-d.start.y;
       if(d.action==='move')return {...t,x:clamp(t.x+dx/d.frame.width,0,1),y:clamp(t.y+dy/d.frame.height,0,1)};
@@ -49,6 +54,7 @@ export function setupVisualTransform({getTarget,getBounds,pickTarget,selectTarge
   async function finish(e,cancel=false) {
     if(!drag||e.pointerId!==drag.pointer)return;
     const d=drag;drag=null;
+    showSnap([]);
     if(box.hasPointerCapture(e.pointerId))box.releasePointerCapture(e.pointerId);
     if(!cancel&&d.value){busy=true;try{await save(d.target,{type:d.target.type,value:d.value});}finally{busy=false;preview(null);update();}}
     else{preview(null);update();}
@@ -66,7 +72,7 @@ export function setupVisualTransform({getTarget,getBounds,pickTarget,selectTarge
     e.preventDefault();e.stopPropagation();stop();
     const n=e.shiftKey?10:1,start={x:bounds.cx,y:bounds.cy},point={x:start.x+(e.key==='ArrowRight'?n:e.key==='ArrowLeft'?-n:0),
       y:start.y+(e.key==='ArrowDown'?n:e.key==='ArrowUp'?-n:0)};
-    const d={target,bounds,time:target.timeMs||0,action:'move',start,frame:rect(),transform:sampleTransform(target.value.keyframes,target.timeMs||0,target.value.rotation||0),animate:$('visual-animate').checked};
+    const d={target,bounds,time:target.timeMs||0,action:'move',start,frame:rect(),noSnap:true,transform:sampleTransform(target.value.keyframes,target.timeMs||0,target.value.rotation||0),animate:$('visual-animate').checked};
     const value=result(d,point);busy=true;try{await save(target,{type:target.type,value});}finally{busy=false;preview(null);update();}
   });
   $('visual-enable').onchange=update;new ResizeObserver(update).observe(frame);

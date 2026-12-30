@@ -33,6 +33,7 @@ import {typographyCss,titlePalette,titleCssColor,defaultTypography} from './typo
 import {setupTypographyFields} from './typography-editor.js';
 import {sampleTransform,visualBounds,insideVisualBounds} from './visual-transform.js';
 import {setupVisualTransform} from './visual-transform-editor.js';
+import {setupCanvasGuides} from './canvas-guides-editor.js';
 import {wavFromAudio} from './voiceover.js';
 import {setupKeyframeGraph} from './keyframe-graph-editor.js';
 import {stickers} from './stickers.js';
@@ -1213,6 +1214,7 @@ function render() {
   compoundEditor.update();
   multicamEditor.update();
   const canvas=resolveCanvas(project);
+  canvasGuidesEditor.update();
   $('canvas-select').value=project.canvas||'vertical';
   $('canvas-custom-open').hidden=project.canvas!=='custom';
   $('export-canvas-size').textContent='Dimensiones del lienzo · '+canvas.width+' × '+canvas.height;
@@ -1395,7 +1397,9 @@ function getVisualBounds(target) {
   return visualBounds({width:frame.width,height:frame.height,mediaWidth:roi?.width,mediaHeight:roi?.height,fit:c.fit,
     crop:cropAt(c,elapsed),transform,rotation:transform.rotation,motion:transitionMotion(c,elapsed)});
 }
+const canvasGuidesEditor=setupCanvasGuides({getProject:()=>project,save:guides=>command('setCanvasGuides',{guides})});
 visualEditor=setupVisualTransform({
+  getGuides:()=>project?.canvasGuides,showSnap:lines=>canvasGuidesEditor.showSnap(lines),
   getTarget:()=>visualTitleId?visualTarget('title',visualTitleId):visualTarget('clip',selected),
   getBounds:getVisualBounds,
   pickTarget:point=>{

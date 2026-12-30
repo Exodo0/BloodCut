@@ -350,6 +350,9 @@ const tools=[
     canvas:{type:'string',enum:[...Object.keys(canvases),'custom']},
     canvasSize:schema({width:{type:'integer',minimum:160,maximum:7680,multipleOf:2},height:{type:'integer',minimum:160,maximum:7680,multipleOf:2}},['width','height']),...rev
   },['canvas'])],
+  ['canvas_guides_set','Configurar guías de composición y ajuste del visor. Las guías no se exportan.',schema({guides:schema({
+    visible:{type:'boolean'},layout:{type:'string',enum:['thirds','center','grid']},
+    safe:{type:'string',enum:['none','action','title','both']},snap:{type:'boolean'}}),...rev},['guides'])],
   ['work_range_set','Definir o quitar el rango de trabajo de la línea de tiempo',schema({range:{anyOf:[timeRange,{type:'null'}]},...rev},['range'])],
   ['timeline_range_remove','Levantar o extraer un rango global. Extraer desplaza lo posterior y elimina marcadores del tramo.',schema({
     range:timeRange,mode:{type:'string',enum:['lift','extract']},...rev
@@ -527,6 +530,7 @@ async function call(name,a={}) {
   }
   if(name==='source_range_set')return api('/api/command','POST',{type:'setSourceRange',...a});
   if(name==='smooth_motion_clear')return api('/api/command','POST',{type:'clearSmoothMotion',...a});
+  if(name==='canvas_guides_set')return api('/api/command','POST',{type:'setCanvasGuides',...a});
   if(name==='clip_reframe')return api('/api/reframe','POST',a);
   if(name==='subject_track')return api('/api/track-subject','POST',a);
   if(name==='censor_track_analyze')return api('/api/track-subject','POST',{...a,mode:'censor'});

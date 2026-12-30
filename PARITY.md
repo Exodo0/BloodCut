@@ -2,10 +2,11 @@
 
 BloodCut busca cubrir la edición cotidiana de video corto con una interfaz y gráficos propios. La versión 0.60 no ofrece paridad completa con CapCut. La revisión toma como referencia las funciones descritas en las guías oficiales de [CapCut para PC](https://www.capcut.com/resource/how-to-use-capcut-on-pc) y del [editor de escritorio](https://www.capcut.com/tools/desktop-video-editor). Las funciones de CapCut pueden variar por plataforma y región.
 
-## Disponible en 0.95
+## Disponible en 0.97
 
 | Área | Alcance |
 | --- | --- |
+| Guías de composición | Tercios, centro, cuadrícula y áreas seguras de acción y texto. Ajuste de bordes y centros al mover capas en el visor. Preferencias reversibles del proyecto mediante interfaz y MCP. Las guías no se exportan. |
 | Censura seguida | Análisis guiado que prepara claves de una zona de censura sobre el lienzo. Revisión y guardado explícitos, margen, forma y efecto configurables. MCP devuelve un plan sin modificar el proyecto. La cobertura requiere revisión ante oclusiones. |
 | Coincidencia de color | Comparación local de fotogramas originales mediante distribuciones RGB, vista previa, intensidad y corrección reversible independiente de las curvas existentes. Interfaz y MCP. Los colores recortados y escenas muy distintas limitan el resultado. |
 | Reducción de ruido | Filtro espectral local con intensidad ajustable, vista previa en caché, exportación con tono y curvas de velocidad, copia de atributos y MCP. La reducción fuerte puede alterar la voz. |

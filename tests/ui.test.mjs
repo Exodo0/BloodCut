@@ -916,6 +916,16 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:240000,skip:
       const saved=await evaluate("(async()=>{const {token}=await (await fetch('/api/session')).json();const p=await (await fetch('/api/state',{headers:{'x-bloodcut-token':token}})).json();return p.adjustments.some(a=>a.name==='Censura seguida' && a.censor.keys.length>=2)})()");
       assert.equal(saved,true);
       }
+      {
+      const state=()=>evaluate("(async()=>{const {token}=await (await fetch('/api/session')).json();return (await fetch('/api/state',{headers:{'x-bloodcut-token':token}})).json()})()");
+      await evaluate("document.getElementById('guides-visible').checked=true;document.getElementById('guides-visible').dispatchEvent(new Event('change'));true");
+      await waitFor(async()=> (await state()).canvasGuides?.visible);
+      await evaluate("document.getElementById('guides-safe').value='both';document.getElementById('guides-safe').dispatchEvent(new Event('change'));true");
+      await waitFor(async()=> (await state()).canvasGuides?.safe==='both');
+      await evaluate("document.getElementById('guides-snap').checked=true;document.getElementById('guides-snap').dispatchEvent(new Event('change'));true");
+      await waitFor(async()=> (await state()).canvasGuides?.snap);
+      await waitFor(()=>evaluate("!document.getElementById('guides-overlay').hidden && document.querySelectorAll('#guides-lines .guide-line').length===12"));
+      }
     }
   }finally{
     ws?.close();browser?.kill();server.kill();
