@@ -4,7 +4,7 @@ import {retimeExtraMasks} from './multi-mask.js';
 
 export const attributeGroups={
   transform:{label:'Transformación y recorte',kind:'video',fields:['fit','sourceCrop','cropX','cropY','cropFrames','flipX','flipY','rotation','keyframes']},
-  color:{label:'Color',kind:'video',fields:['look','brightness','contrast','saturation','colorCurves','curveKeys','hsl','lutId','lutStrength','colorKeys','hslKeys']},
+  color:{label:'Color',kind:'video',fields:['look','brightness','contrast','saturation','colorCurves','curveKeys','hsl','lutId','lutStrength','lutStrengthKeys','colorKeys','hslKeys']},
   opacity:{label:'Opacidad',kind:'video',fields:['opacityPct','opacityKeyframes']},
   motion:{label:'Animación de entrada y salida',kind:'video',fields:['clipMotion']},
   effects:{label:'Efectos y mezcla',kind:'video',fields:['blendMode','keyColor','keyCustomColor','keySimilarity','keyBlend','keySpill','layerEffects','layerEffectKeys']},
@@ -13,7 +13,7 @@ export const attributeGroups={
   audio:{label:'Audio y mezcla',kind:'audio',fields:['volumePct','gainDb','muted','audioMix','audioMixKeys','volumeKeyframes']},
   fades:{label:'Fundidos y transición',kind:'any',fields:['fadeInMs','fadeOutMs','audioTailMs','transitionType','audioFadeInCurve','audioFadeOutCurve']}
 };
-const timed=new Set(['keyframes','cropFrames','opacityKeyframes','layerEffectKeys','colorKeys','curveKeys','hslKeys','maskKeyframes','maskBoundsKeys','audioMixKeys','volumeKeyframes']);
+const timed=new Set(['keyframes','cropFrames','opacityKeyframes','layerEffectKeys','colorKeys','curveKeys','lutStrengthKeys','hslKeys','maskKeyframes','maskBoundsKeys','audioMixKeys','volumeKeyframes']);
 export function clipKinds(clip,track,medium) {
   return [...(track?.kind==='video'&&medium?.hasVideo?['video']:[]),...(medium?.hasAudio?['audio']:[])];
 }
@@ -34,8 +34,8 @@ export function validClipboard(c) {
     c.kinds.some(k=>!['video','audio'].includes(k))||new Set(c.kinds).size!==c.kinds.length||!c.groups||typeof c.groups!=='object'||Array.isArray(c.groups))return false;
   const allowed=availableGroups(c.kinds);
   return Object.keys(c.groups).every(name=>allowed.includes(name)&&c.groups[name]&&typeof c.groups[name]==='object'&&!Array.isArray(c.groups[name])&&
-    Object.keys(c.groups[name]).length===attributeGroups[name].fields.length-(name==='mask'&&!Object.hasOwn(c.groups[name],'extraMasks')?1:0)-(name==='color'?['colorKeys','curveKeys','hslKeys'].filter(k=>!Object.hasOwn(c.groups[name],k)).length:0)&&
-    attributeGroups[name].fields.every(k=>Object.hasOwn(c.groups[name],k)||(name==='mask'&&k==='extraMasks')||(name==='color'&&['colorKeys','curveKeys','hslKeys'].includes(k))));
+    Object.keys(c.groups[name]).length===attributeGroups[name].fields.length-(name==='mask'&&!Object.hasOwn(c.groups[name],'extraMasks')?1:0)-(name==='color'?['colorKeys','curveKeys','lutStrengthKeys','hslKeys'].filter(k=>!Object.hasOwn(c.groups[name],k)).length:0)&&
+    attributeGroups[name].fields.every(k=>Object.hasOwn(c.groups[name],k)||(name==='mask'&&k==='extraMasks')||(name==='color'&&['colorKeys','curveKeys','lutStrengthKeys','hslKeys'].includes(k))));
 }
 export function pasteAttributes(clip,kinds,clipboard,selectedGroups) {
   if(!validClipboard(clipboard)||!Array.isArray(selectedGroups)||!selectedGroups.length||new Set(selectedGroups).size!==selectedGroups.length||
@@ -46,7 +46,7 @@ export function pasteAttributes(clip,kinds,clipboard,selectedGroups) {
     const group=attributeGroups[name];if(group.kind!=='any'&&!kinds.includes(group.kind))continue;
     count++;
     for(const field of group.fields) {
-      let value=structuredClone(clipboard.groups[name][field]??(['extraMasks','colorKeys','curveKeys','hslKeys'].includes(field)?[]:null));
+      let value=structuredClone(clipboard.groups[name][field]??(['extraMasks','colorKeys','curveKeys','lutStrengthKeys','hslKeys'].includes(field)?[]:null));
       if(timed.has(field)) {
         if(!Array.isArray(value)||value.length>100||value.some(k=>!k||!Number.isSafeInteger(k.timeMs)||k.timeMs<0||k.timeMs>clipboard.durationMs))throw Error('Claves de atributos inválidas');
         value=[...new Map(value.map(k=>{const timeMs=Math.max(0,Math.min(len,Math.round(k.timeMs*ratio)));return [timeMs,{...k,timeMs}];})).values()].sort((a,b)=>a.timeMs-b.timeMs);

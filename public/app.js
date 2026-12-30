@@ -23,6 +23,7 @@ import {sourceCropPixels} from './source-crop.js';
 import {setupSourceCrop} from './source-crop-editor.js';
 import {setupWelcome} from './welcome.js';
 import {resolveLut} from './color-luts.js';
+import {lutStrengthAt} from './lut-automation.js';
 import {setupColorLuts} from './color-lut-editor.js';
 import {setupProjectRecovery} from './project-recovery-editor.js';
 import {typographyCss,titlePalette,titleCssColor,defaultTypography} from './typography.js';
@@ -116,7 +117,7 @@ let audioMixPreview=null;
 let volumePreview=null,volumeGraphUpdate=null;
 let visualEditor=null,visualDraft=null,visualTitleId=null;
 const clipHsl=c=>hslPreview?.id===c.id?hslPreview.settings:hslAt(c,playing?Math.floor((position-c.startMs)/100)*100:position-c.startMs);
-const lutOptions=c=>({lut:resolveLut(c.lutId,project?.colorLuts||[]),lutStrength:c.lutStrength??100});
+const lutOptions=c=>({lut:resolveLut(c.lutId,project?.colorLuts||[]),lutStrength:Math.round(lutStrengthAt(c,position-c.startMs)*100)/100});
 const selection=new Set();
 let attributeClipboard=null,attributeSourceName='';
 let timelineClipboard=null;
@@ -1280,7 +1281,7 @@ setupSpeedRamp({getClip:()=>project?.clips.find(c=>c.id===selected),
 setupSourceCrop({getClip:()=>project?.clips.find(c=>c.id===selected),
   getMedia:c=>{const derived=media(c.stabilizedId);return derived?.derivedFrom===c.mediaId?derived:media(c.mediaId);},
   save:(clipId,sourceCrop)=>command('setClipSettings',{clipId,settings:{sourceCrop}})});
-setupColorLuts({getProject:()=>project,getClip:()=>project?.clips.find(c=>c.id===selected),
+setupColorLuts({getProject:()=>project,getClip:()=>{const c=project?.clips.find(c=>c.id===selected);return c&&{...c,timelineDuration:duration(c)};},getPosition:()=>position,
   getMedia:c=>media(c.mediaId),commit:command});
 openAdjustment=setupAdjustmentEditor({getProject:()=>project,getPosition:()=>position,command,openCurves,
   seekTo:ms=>{stop();seek(ms);},preview:draft=>{adjustmentDraft=draft;if(project){position=Math.min(position,total());syncMedia();}}});

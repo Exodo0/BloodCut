@@ -4,7 +4,7 @@
   <img src="assets/blood-moon-hero.png" alt="Luna de sangre atravesada por un corte diagonal luminoso" width="900">
 </p>
 
-Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.81 incorpora curvas RGB animadas.
+Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.82 incorpora intensidad animada de LUT.
 
 ## Funciones
 
@@ -125,6 +125,8 @@ Con los videos seleccionados, pulsa **Multicámara**. Reproduce y pulsa una cám
 **Deslizar clip.** Selecciona el clip central entre dos vecinos contiguos y pulsa **Deslizar clip**. Ajusta el desplazamiento en milisegundos o fotogramas. El contenido del clip central se conserva y sus vecinos se recortan para mantener la duración total. Los tres grupos vinculados deben compartir pistas y límites. MCP ofrece `clip_slide`.
 
 **Curvas RGB animadas.** Abre las curvas de color de un clip y añade fotogramas en distintos tiempos. Edita los canales RGB, rojo, verde y azul en cada fotograma y elige su interpolación. La vista previa y la exportación siguen la animación. Al dividir, recortar o cambiar la velocidad se conservan las claves. MCP permite enviar `curveKeys` mediante `clip_settings`.
+
+**Intensidad de LUT animada.** Abre **Biblioteca de looks**, elige un look y añade fotogramas en distintos tiempos. Ajusta la intensidad y la interpolación de cada clave. El visor y la exportación mezclan el look con el origen según el tiempo. Al cortar, recortar o cambiar la velocidad se conservan las claves. MCP admite `lutStrengthKeys` en `clip_settings`. Aplicar un look fijo con `color_lut_apply` reemplaza la animación de intensidad.
 
 En el primer inicio aparece una guía breve para importar, montar y exportar. Puedes abrirla de nuevo con **Guía** en la barra superior.
 

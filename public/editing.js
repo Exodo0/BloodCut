@@ -18,6 +18,7 @@ import {validOpacityKeys} from './opacity.js';
 import {validClipMotion} from './clip-motion.js';
 import {validSourceCrop} from './source-crop.js';
 import {validLutSettings} from './color-luts.js';
+import {validLutKeys} from './lut-automation.js';
 import {validExtraMasks} from './multi-mask.js';
 import {validGradeKeys} from './color-automation.js';
 import {validHslKeys} from './hsl-automation.js';
@@ -33,7 +34,7 @@ export const looks = {
 export const speed = c => (c.speedPct ?? 100) / 100;
 export const duration = c => Math.round(sourceToTime(c,c.outMs-c.inMs));
 export const clipDefaults = c => ({
-  lutId:c.lutId??null,lutStrength:c.lutStrength??100,
+  lutId:c.lutId??null,lutStrength:c.lutStrength??100,lutStrengthKeys:c.lutStrengthKeys??[],
   sourceCrop:c.sourceCrop??null,
   speedPct:c.speedPct ?? 100, volumePct:c.volumePct ?? 100, muted:c.muted ?? false,
   fadeInMs:c.fadeInMs ?? 0, fadeOutMs:c.fadeOutMs ?? 0, audioTailMs:c.audioTailMs ?? 0, look:c.look ?? 'normal',
@@ -55,7 +56,7 @@ export const clipDefaults = c => ({
 export function validSettings(s, len) {
   if(!validGradeKeys(s.colorKeys,len)||!validHslKeys(s.hslKeys,len)||!validCurveKeys(s.curveKeys,len))return false;
   if(!validExtraMasks(s.extraMasks,len)||s.extraMasks?.length&&s.maskType==='none')return false;
-  if(!validLutSettings(s.lutId,s.lutStrength))return false;
+  if(!validLutSettings(s.lutId,s.lutStrength)||!validLutKeys(s.lutStrengthKeys,len)||s.lutStrengthKeys?.length&&!s.lutId)return false;
   if(!validSourceCrop(s.sourceCrop))return false;
   return Number.isInteger(s.speedPct)&&s.speedPct>=25&&s.speedPct<=400&&
     Number.isInteger(s.volumePct)&&s.volumePct>=0&&s.volumePct<=200&&typeof s.muted==='boolean'&&

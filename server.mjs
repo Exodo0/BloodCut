@@ -75,6 +75,7 @@ import {createProjectRecovery,validProjectId,readableProject} from './project-re
 import {createExportQueue} from './export-queue.mjs';
 import {sourceCropFilter} from './public/source-crop.js';
 import {validLutLibrary,resolveLut,builtinLuts,parseCube,lutCube} from './public/color-luts.js';
+import {validLutKeys,sliceLutKeys,lutStrengthExpression} from './public/lut-automation.js';
 import {videoRates,gifRates,frameRateExpression,validEncoding,availableVideoEncoders,videoEncoderArgs} from './public/export-settings.js';
 const exec = promisify(execFile);
 let encoderCache;
@@ -314,6 +315,7 @@ async function splitProject(input,clip,atMs,newId) {
   if(clip.layerEffectKeys?.length){left.layerEffectKeys=sliceLayerEffectKeys(clip,0,cut);right.layerEffectKeys=sliceLayerEffectKeys(clip,cut,len);}
   if(clip.colorKeys?.length){left.colorKeys=sliceGradeKeys(clip,0,cut);right.colorKeys=sliceGradeKeys(clip,cut,len);}
   if(clip.curveKeys?.length){left.curveKeys=sliceCurveKeys(clip,0,cut);right.curveKeys=sliceCurveKeys(clip,cut,len);}
+  if(clip.lutStrengthKeys?.length){left.lutStrengthKeys=sliceLutKeys(clip,0,cut);right.lutStrengthKeys=sliceLutKeys(clip,cut,len);}
   if(clip.hslKeys?.length){left.hslKeys=sliceHslKeys(clip,0,cut);right.hslKeys=sliceHslKeys(clip,cut,len);}
   return next;
 }
@@ -449,6 +451,7 @@ async function trimProject(input,c) {
   if(original.layerEffectKeys?.length)trimmed.layerEffectKeys=sliceLayerEffectKeys(original,Math.round(a),Math.round(b));
   if(original.colorKeys?.length)trimmed.colorKeys=sliceGradeKeys(original,Math.round(a),Math.round(b));
   if(original.curveKeys?.length)trimmed.curveKeys=sliceCurveKeys(original,Math.round(a),Math.round(b));
+  if(original.lutStrengthKeys?.length)trimmed.lutStrengthKeys=sliceLutKeys(original,Math.round(a),Math.round(b));
   if(original.hslKeys?.length)trimmed.hslKeys=sliceHslKeys(original,Math.round(a),Math.round(b));
   trimmed.fadeInMs=Math.min(original.fadeInMs||0,len);
   trimmed.fadeOutMs=Math.min(original.fadeOutMs||0,len-trimmed.fadeInMs);
@@ -1088,6 +1091,7 @@ async function command(c) {
         if(clip.layerEffectKeys?.length){left.layerEffectKeys=sliceLayerEffectKeys(clip,0,cut);right.layerEffectKeys=sliceLayerEffectKeys(clip,cut,len);}
         if(clip.colorKeys?.length){left.colorKeys=sliceGradeKeys(clip,0,cut);right.colorKeys=sliceGradeKeys(clip,cut,len);}
         if(clip.curveKeys?.length){left.curveKeys=sliceCurveKeys(clip,0,cut);right.curveKeys=sliceCurveKeys(clip,cut,len);}
+        if(clip.lutStrengthKeys?.length){left.lutStrengthKeys=sliceLutKeys(clip,0,cut);right.lutStrengthKeys=sliceLutKeys(clip,cut,len);}
         if(clip.hslKeys?.length){left.hslKeys=sliceHslKeys(clip,0,cut);right.hslKeys=sliceHslKeys(clip,cut,len);}
         next.clips=next.clips.map(x=>x.id!==left.id&&x.trackId===clip.trackId&&x.startMs>=c.atMs?{...x,startMs:x.id===rightId?x.startMs:x.startMs+c.durationMs}:x);
         next.media=[...next.media,image];
@@ -1103,6 +1107,7 @@ async function command(c) {
           layerEffectKeys:clip.layerEffectKeys?.length?sliceLayerEffectKeys(clip,cut,cut):[],
           colorKeys:clip.colorKeys?.length?sliceGradeKeys(clip,cut,cut):[],
           curveKeys:clip.curveKeys?.length?sliceCurveKeys(clip,cut,cut):[],
+          lutStrengthKeys:clip.lutStrengthKeys?.length?sliceLutKeys(clip,cut,cut):[],
           hslKeys:clip.hslKeys?.length?sliceHslKeys(clip,cut,cut):[],
           keyframes:sampled?[{...sampled,timeMs:0}]:[]};
         delete frozen.reverseSource;
@@ -1203,6 +1208,7 @@ async function command(c) {
       if(!clip||!c.settings||typeof c.settings!=='object')throw Error('Clip inválido');
       if(Object.keys(c.settings).some(k=>!Object.hasOwn(clipDefaults(clip),k)))throw Error('Ajuste desconocido');
       const s={...clipDefaults(clip),...c.settings};
+      if(!s.lutId)s.lutStrengthKeys=[];
       if(Object.hasOwn(c.settings,'hsl'))s.hsl=mergeHsl(clip.hsl,c.settings.hsl);
       if(!validCurve(s.speedCurve))throw Error('Curva de velocidad inválida');
       if(!Object.hasOwn(c.settings,'clipMotion')&&duration({...clip,...s})!==duration(clip))s.clipMotion=resetClipMotionWindow(s.clipMotion);
@@ -1214,6 +1220,7 @@ async function command(c) {
         layerEffectKeys:Object.hasOwn(c.settings,'layerEffectKeys')?s.layerEffectKeys:[],
         colorKeys:Object.hasOwn(c.settings,'colorKeys')?s.colorKeys:[],
         curveKeys:Object.hasOwn(c.settings,'curveKeys')?s.curveKeys:[],
+        lutStrengthKeys:Object.hasOwn(c.settings,'lutStrengthKeys')?s.lutStrengthKeys:[],
         hslKeys:Object.hasOwn(c.settings,'hslKeys')?s.hslKeys:[],
         opacityKeyframes:Object.hasOwn(c.settings,'opacityKeyframes')?s.opacityKeyframes:[]};
       if(!validSettings(check,duration({...clip,...s})))throw Error('Ajustes inválidos o fundidos demasiado largos');
@@ -1268,6 +1275,10 @@ async function command(c) {
         updated.curveKeys=[...new Map(clip.curveKeys.map(k=>{const timeMs=Math.max(0,Math.min(duration(updated),Math.round(sourceToTime(updated,timeToSource(clip,k.timeMs)))));return [timeMs,{...k,timeMs}];})).values()];
       }
       if(!validCurveKeys(updated.curveKeys,duration(updated)))throw Error('Claves de curvas incompatibles');
+      if(clip.lutStrengthKeys?.length&&s.lutId&&!Object.hasOwn(c.settings,'lutStrengthKeys')&&(speed(clip)!==speed(updated)||JSON.stringify(clip.speedCurve??null)!==JSON.stringify(updated.speedCurve??null))) {
+        updated.lutStrengthKeys=[...new Map(clip.lutStrengthKeys.map(k=>{const timeMs=Math.max(0,Math.min(duration(updated),Math.round(sourceToTime(updated,timeToSource(clip,k.timeMs)))));return [timeMs,{...k,timeMs}];})).values()];
+      }
+      if(!validLutKeys(updated.lutStrengthKeys,duration(updated)))throw Error('Claves LUT incompatibles');
       if(clip.hslKeys?.length&&!Object.hasOwn(c.settings,'hslKeys')&&(speed(clip)!==speed(updated)||JSON.stringify(clip.speedCurve??null)!==JSON.stringify(updated.speedCurve??null))) {
         updated.hslKeys=[...new Map(clip.hslKeys.map(k=>{const timeMs=Math.max(0,Math.min(duration(updated),Math.round(sourceToTime(updated,timeToSource(clip,k.timeMs)))));return [timeMs,{...k,timeMs}];})).values()];
       }
@@ -1281,8 +1292,8 @@ async function command(c) {
         const copy={...other,speedPct:updated.speedPct,speedCurve:updated.speedCurve};
         copy.clipMotion=resetClipMotionWindow(copy.clipMotion);
         copy.extraMasks=retimeExtraMasks(other.extraMasks,t=>Math.max(0,Math.min(duration(copy),Math.round(sourceToTime(copy,timeToSource(other,t))))));
-        if(!validSettings({...clipDefaults(copy),opacityKeyframes:[],audioMixKeys:[],colorKeys:[],curveKeys:[],hslKeys:[]},duration(copy)))throw Error('La velocidad excede los ajustes del clip vinculado');
-        for(const key of ['keyframes','volumeKeyframes','duckKeyframes','opacityKeyframes','cropFrames','maskKeyframes','maskBoundsKeys','audioMixKeys','layerEffectKeys','colorKeys','curveKeys','hslKeys']) {
+        if(!validSettings({...clipDefaults(copy),opacityKeyframes:[],audioMixKeys:[],colorKeys:[],curveKeys:[],lutStrengthKeys:[],hslKeys:[]},duration(copy)))throw Error('La velocidad excede los ajustes del clip vinculado');
+        for(const key of ['keyframes','volumeKeyframes','duckKeyframes','opacityKeyframes','cropFrames','maskKeyframes','maskBoundsKeys','audioMixKeys','layerEffectKeys','colorKeys','curveKeys','lutStrengthKeys','hslKeys']) {
           if(!other[key]?.length)continue;
           copy[key]=[...new Map(other[key].map(k=>{
             const timeMs=Math.max(0,Math.min(duration(copy),Math.round(sourceToTime(copy,timeToSource(other,k.timeMs)))));
@@ -1953,9 +1964,17 @@ async function exportVideo(options={},source=project,internal={}) {
         vf+=",format=yuva420p,rotate=angle='"+curve(angles,'rotation',0,settings.rotation)+"*PI/180':ow=iw:oh=ih:c=black@0";
       } else if(settings.rotation)vf+=',format=yuva420p,rotate='+settings.rotation+'*PI/180:ow=iw:oh=ih:c=black@0';
       const lut=resolveLut(settings.lutId,snapshot.colorLuts||[]);
-      if(lut&&settings.lutStrength) {
+      if(lut&&settings.lutStrengthKeys.length>1) {
         const name='colorlut-'+id+'-'+n+'.cube';
-        await fsp.writeFile(path.join(dir,name),lutCube(lut,settings.lutStrength),'utf8');hslFiles.push(name);
+        await fsp.writeFile(path.join(dir,name),lutCube(lut,100),'utf8');hslFiles.push(name);
+        filters.push(vf+',format=gbrap,split=2[lutbase'+n+'][lutinput'+n+']');
+        filters.push('[lutinput'+n+']lut3d=file='+name+':interp=trilinear[lutgraded'+n+']');
+        const mix='A+(B-A)*('+lutStrengthExpression(settings.lutStrengthKeys)+')/100';
+        filters.push('[lutbase'+n+'][lutgraded'+n+"]blend=c0_expr='"+mix+"':c1_expr='"+mix+"':c2_expr='"+mix+"':c3_expr='A':shortest=1[lutout"+n+']');
+        vf='[lutout'+n+']null';
+      } else if(lut&&(settings.lutStrengthKeys[0]?.strength??settings.lutStrength)) {
+        const name='colorlut-'+id+'-'+n+'.cube';
+        await fsp.writeFile(path.join(dir,name),lutCube(lut,settings.lutStrengthKeys[0]?.strength??settings.lutStrength),'utf8');hslFiles.push(name);
         vf+=',format=gbrap,lut3d=file='+name+':interp=trilinear';
       }
       if(settings.hslKeys.length>1) {

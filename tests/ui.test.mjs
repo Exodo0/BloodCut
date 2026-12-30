@@ -350,6 +350,12 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:240000,skip:
       await waitFor(()=>evaluate("!document.getElementById('color-lut-dialog').open"));
       await evaluate("document.getElementById('color-lut-open').click();true");
       assert.equal(await evaluate("document.getElementById('color-lut-select').value==='builtin-amber'"),true);
+      await evaluate("document.getElementById('color-lut-time').value=0;document.getElementById('color-lut-time').dispatchEvent(new Event('input'));document.getElementById('color-lut-key-add').click();document.getElementById('color-lut-time').value=document.getElementById('color-lut-time').max;document.getElementById('color-lut-time').dispatchEvent(new Event('input'));document.getElementById('color-lut-key-add').click();document.getElementById('color-lut-strength').value='90';document.getElementById('color-lut-strength').dispatchEvent(new Event('input'));true");
+      assert.equal(await evaluate("document.querySelectorAll('#color-lut-keys .layer-key-row').length"),2);
+      await evaluate("document.getElementById('color-lut-save').click();true");
+      await waitFor(()=>evaluate("!document.getElementById('color-lut-dialog').open"));
+      await evaluate("document.getElementById('color-lut-open').click();true");
+      assert.equal(await evaluate("document.querySelectorAll('#color-lut-keys .layer-key-row').length"),2);
       await evaluate("document.getElementById('color-lut-select').value='';document.getElementById('color-lut-select').dispatchEvent(new Event('change'));document.getElementById('color-lut-save').click();true");
       await waitFor(()=>evaluate("!document.getElementById('color-lut-dialog').open"));
       await evaluate("document.getElementById('speed-ramp-open').click();document.getElementById('speed-ramp-preset').value='rise';document.getElementById('speed-ramp-preset').dispatchEvent(new Event('change'));true");

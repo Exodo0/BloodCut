@@ -235,6 +235,9 @@ const tools=[
     opacityKeyframes:{type:'array',maxItems:100,items:opacityFrame},
     colorCurves:{anyOf:[{type:'null'},schema({master:colorCurvePoints,r:colorCurvePoints,g:colorCurvePoints,b:colorCurvePoints},['master','r','g','b'])]},
     curveKeys:curveKey,
+    lutStrengthKeys:{type:'array',maxItems:32,items:schema({timeMs:num,strength:{type:'integer',minimum:0,maximum:100},
+      easing:{type:'string',enum:['linear','easeIn','easeOut','easeInOut']},easeFrom:{type:'number',minimum:0,maximum:1},
+      easeTo:{type:'number',minimum:0,maximum:1}},['timeMs','strength'])},
     layerEffects:{anyOf:[{type:'null'},schema(effectFields,['blur','sharpen'])]},
     layerEffectKeys:{type:'array',maxItems:32,items:effectKey},
     colorKeys:{type:'array',maxItems:32,items:gradeKey},
@@ -407,7 +410,7 @@ async function call(name,a={}) {
   }
   if(name==='color_lut_apply'){
     const p=await api('/api/command','POST',{type:'setClipSettings',clipId:a.clipId,expectedRevision:a.expectedRevision,
-      settings:{lutId:a.lutId,lutStrength:a.strength??100}});
+      settings:{lutId:a.lutId,lutStrength:a.strength??100,lutStrengthKeys:[]}});
     const c=p.clips.find(c=>c.id===a.clipId);return {revision:p.revision,clipId:c.id,lutId:c.lutId,lutStrength:c.lutStrength};
   }
   if(name==='speed_ramp_list')return rampPresets;

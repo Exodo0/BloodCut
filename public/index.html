@@ -1055,6 +1055,12 @@
   <p class="muted">Aplica una transformación de color al clip. Los looks importados se guardan con el proyecto.</p>
   <label>Look<select id="color-lut-select"></select></label>
   <label>Intensidad <output id="color-lut-value">100%</output><input id="color-lut-strength" type="range" min="0" max="100" value="100"></label>
+  <section id="color-lut-automation">
+    <label>Tiempo del clip<input id="color-lut-time" type="range" min="0" step="1"></label>
+    <p id="color-lut-time-value" class="muted"></p>
+    <div class="dialog-actions"><button type="button" id="color-lut-key-add">Añadir fotograma</button><button type="button" id="color-lut-keys-clear">Quitar animación</button></div>
+    <div id="color-lut-keys"></div>
+  </section>
   <div class="color-lut-preview"><canvas id="color-lut-preview" width="480" height="270"></canvas></div>
   <label class="check-label"><input id="color-lut-original" type="checkbox"> Ver origen sin look</label>
   <input id="color-lut-file" type="file" accept=".cube" hidden>

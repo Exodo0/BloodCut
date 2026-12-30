@@ -468,6 +468,20 @@ test('Un look importado viaja con el proyecto y transforma la exportación',{tim
     const out=path.join(dir,'out.png');await fs.writeFile(out,Buffer.from(await (await fetch(s.url+result.download)).arrayBuffer()));
     const {stdout}=await exec(ff,['-v','error','-i',out,'-vf','crop=2:2:100:80,format=rgb24','-frames:v','1','-f','rawvideo','pipe:1'],{encoding:'buffer'});
     assert.ok(stdout[2]>200&&stdout[0]<50,'El rojo se convierte en azul');
+    await cmd({type:'setClipSettings',clipId:'c',settings:{lutStrengthKeys:[{timeMs:0,strength:0,easing:'easeIn'},{timeMs:1000,strength:100}]}});
+    const animated=await request(s,'/api/export',{format:'mp4',resolution:720,fps:24,quality:'small'});assert.equal(animated.status,200);
+    let animation;for(let i=0;i<600;i++){animation=(await request(s,'/api/jobs/'+animated.value.id)).value;if(animation.status!=='running')break;await delay(100);}
+    assert.equal(animation.status,'complete',animation.error);
+    const movie=path.join(dir,'animated.mp4');await fs.writeFile(movie,Buffer.from(await (await fetch(s.url+animation.download)).arrayBuffer()));
+    const pixel=async(t)=>(await exec(ff,['-v','error','-ss',String(t),'-i',movie,'-vf','scale=320:180,crop=2:2:100:80,format=rgb24','-frames:v','1','-f','rawvideo','pipe:1'],{encoding:'buffer'})).stdout;
+    const early=await pixel(.04),mid=await pixel(.5),late=await pixel(.92);
+    assert.ok(early[0]>180&&early[2]<60&&mid[0]>mid[2]&&late[2]>150,JSON.stringify([Array.from(early),Array.from(mid),Array.from(late)]));
+    const split=await cmd({type:'split',clipId:'c',atMs:500,newId:'right'});
+    assert.equal(split.clips.find(c=>c.id==='right').lutStrengthKeys[0].strength,25);
+    const retimed=await cmd({type:'setClipSettings',clipId:'right',settings:{speedPct:200}});
+    assert.equal(retimed.clips.find(c=>c.id==='right').lutStrengthKeys.at(-1).timeMs,250);
+    await cmd({type:'undo'});await cmd({type:'undo'});
+    assert.equal((await request(s,'/api/command',{type:'setClipSettings',clipId:'c',settings:{lutStrengthKeys:[{timeMs:1001,strength:50}]}})).status,400);
     const state=(await request(s,'/api/state')).value;
     const reopened=await cmd({type:'openProject',project:state});assert.equal(reopened.colorLuts[0].id,id);
     await cmd({type:'setClipSettings',clipId:'c',settings:{lutId:null}});

@@ -74,6 +74,7 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     assert.ok(list.result.tools.find(t=>t.name==='clip_settings').inputSchema.properties.settings.properties.colorKeys);
     assert.ok(list.result.tools.find(t=>t.name==='clip_settings').inputSchema.properties.settings.properties.hslKeys);
     assert.ok(list.result.tools.find(t=>t.name==='clip_settings').inputSchema.properties.settings.properties.curveKeys);
+    assert.ok(list.result.tools.find(t=>t.name==='clip_settings').inputSchema.properties.settings.properties.lutStrengthKeys);
     assert.deepEqual(list.result.tools.find(t=>t.name==='audio_crossfade').inputSchema.properties.curve.enum,['linear','equalPower']);
     assert.ok(list.result.tools.some(t=>t.name==='source_range_set'));
     const badRange=await rpc('tools/call',{name:'source_range_set',arguments:{mediaId:'missing',range:{inMs:0,outMs:100}}});
@@ -275,6 +276,10 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     const lutApply=await rpc('tools/call',{name:'color_lut_apply',arguments:{clipId:'av',lutId,strength:50}});
     assert.ok(!lutApply.result.isError,JSON.stringify(lutApply));
     assert.equal(JSON.parse(lutApply.result.content[0].text).lutStrength,50);
+    const lutKeys=await rpc('tools/call',{name:'clip_settings',arguments:{clipId:'av',settings:{lutStrengthKeys:[
+      {timeMs:0,strength:20,easing:'easeIn'},{timeMs:100,strength:80}]}}});
+    assert.ok(!lutKeys.result.isError,JSON.stringify(lutKeys));
+    assert.equal(JSON.parse(lutKeys.result.content[0].text).clips.find(c=>c.id==='av').lutStrengthKeys[1].strength,80);
     const lutBlocked=await rpc('tools/call',{name:'color_lut_delete',arguments:{id:lutId}});
     assert.equal(lutBlocked.result.isError,true);
     await rpc('tools/call',{name:'color_lut_apply',arguments:{clipId:'av',lutId:null}});
