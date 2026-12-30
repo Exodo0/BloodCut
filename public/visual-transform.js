@@ -1,13 +1,13 @@
-import {interpolationFactor} from './interpolation.js';
+import {interpolationFactor,curveFor,transformChannels,sliceInterpolation} from './interpolation.js';
 export const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const round=n=>Math.round(n*10000)/10000;
 export function sampleTransform(frames,timeMs,baseRotation=0) {
   const keys=[...(frames||[])].sort((a,b)=>a.timeMs-b.timeMs);
   const a=keys.filter(k=>k.timeMs<=timeMs).at(-1)||keys[0],b=keys.find(k=>k.timeMs>timeMs)||a;
   if(!a)return {timeMs,scale:1,x:0,y:0,rotation:baseRotation};
-  const f=a.timeMs===b.timeMs?0:interpolationFactor(a,(timeMs-a.timeMs)/(b.timeMs-a.timeMs));
+  const mix=(key,x,y)=>{const f=a.timeMs===b.timeMs?0:interpolationFactor(curveFor(a,key),(timeMs-a.timeMs)/(b.timeMs-a.timeMs));return x+(y-x)*f;};
   const ar=a.rotation??baseRotation,br=b.rotation??baseRotation;
-  return {timeMs,scale:a.scale+(b.scale-a.scale)*f,x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f,rotation:ar+(br-ar)*f};
+  return {timeMs,scale:mix('scale',a.scale,b.scale),x:mix('x',a.x,b.x),y:mix('y',a.y,b.y),rotation:mix('rotation',ar,br)};
 }
 export function editTransformFrames(frames,timeMs,value,animate,baseRotation=0) {
   let keys=[...(frames||[])].sort((a,b)=>a.timeMs-b.timeMs).map(k=>({...k}));
@@ -23,9 +23,10 @@ export function editTransformFrames(frames,timeMs,value,animate,baseRotation=0) 
   const a=keys.filter(k=>k.timeMs<timeMs).at(-1),b=keys.find(k=>k.timeMs>timeMs);
   let easing={easing:'linear'};
   if(a&&b) {
-    const lo=a.easeFrom??0,hi=a.easeTo??1,mid=lo+(hi-lo)*(timeMs-a.timeMs)/(b.timeMs-a.timeMs);
-    easing={easing:a.easing||'linear',easeFrom:mid,easeTo:hi};
-    a.easeFrom=lo;a.easeTo=mid;
+    const p=(timeMs-a.timeMs)/(b.timeMs-a.timeMs),right=sliceInterpolation(a,p,1),left=sliceInterpolation(a,0,p);
+    const channels=a.channelEasings&&Object.fromEntries(Object.entries(a.channelEasings).map(([k,v])=>[k,sliceInterpolation(v,p,1)]));
+    if(a.channelEasings)a.channelEasings=Object.fromEntries(Object.entries(a.channelEasings).map(([k,v])=>[k,sliceInterpolation(v,0,p)]));
+    Object.assign(a,left);easing={...right,...(channels?{channelEasings:channels}:{})};
   }
   const rotation=keys.some(k=>k.rotation!=null)?{rotation:round(old.rotation)}:{};
   keys.push({timeMs,...clean(value),...rotation,...easing});return keys.sort((a,b)=>a.timeMs-b.timeMs);

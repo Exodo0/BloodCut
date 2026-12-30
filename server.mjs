@@ -19,7 +19,7 @@ import {planTransitionBatch} from './public/transition-batch.js';
 import {sampleTransform} from './public/visual-transform.js';
 import {validTypography,validTitleColor,titleFfmpegColor,typographyFontFile,typographyFilters,defaultTypography} from './public/typography.js';
 import {duckEnvelope} from './public/ducking.js';
-import {easings,interpolationFactor,interpolationExpression} from './public/interpolation.js';
+import {interpolationExpression,validTransformInterpolation,curveFor,sliceInterpolation} from './public/interpolation.js';
 import {stickers} from './public/stickers.js';
 import {blendFilter} from './public/blending.js';
 import {colorCurveFilter} from './public/color-curves.js';
@@ -136,7 +136,7 @@ function validFrames(frames,limit=Number.MAX_SAFE_INTEGER) {
   return Array.isArray(frames)&&frames.length<=100&&frames.every(k=>k&&Number.isSafeInteger(k.timeMs)&&k.timeMs>=0&&k.timeMs<=limit&&
     Number.isFinite(k.scale)&&k.scale>=0.1&&k.scale<=4&&Number.isFinite(k.x)&&Math.abs(k.x)<=2&&Number.isFinite(k.y)&&Math.abs(k.y)<=2&&
     (k.rotation==null||(Number.isFinite(k.rotation)&&Math.abs(k.rotation)<=3600))&&
-    (k.easing==null||easings.includes(k.easing))&&((k.easeFrom==null&&k.easeTo==null)||(Number.isFinite(k.easeFrom)&&Number.isFinite(k.easeTo)&&k.easeFrom>=0&&k.easeTo<=1&&k.easeFrom<k.easeTo)))&&
+    validTransformInterpolation(k))&&
     new Set(frames.map(k=>k.timeMs)).size===frames.length;
 }
 function sampleFrame(frames,time,rotation=0) {
@@ -148,16 +148,20 @@ function sampleFrame(frames,time,rotation=0) {
 function sliceFrames(frames,from,to,rotation=0) {
   if(!frames?.length)return undefined;
   const sorted=[...frames].sort((a,b)=>a.timeMs-b.timeMs);
-  const times=[from,...sorted.filter(k=>k.timeMs>from&&k.timeMs<to).map(k=>k.timeMs),to];
+  const first=sorted[0].timeMs,last=sorted.at(-1).timeMs;
+  const times=[...new Set([...sorted.filter(k=>k.timeMs>=from&&k.timeMs<=to).map(k=>k.timeMs),
+    ...(from>first&&from<last?[from]:[]),...(to>first&&to<last?[to]:[])])].sort((a,b)=>a-b);
+  if(!times.length)times.push(from);
   return times.map((t,i)=>{
     const value=sampleFrame(sorted,t,rotation),next=times[i+1],seg=sorted.filter(k=>k.timeMs<=t).at(-1);
     const following=seg&&sorted.find(k=>k.timeMs>seg.timeMs);
-    let easing='linear',easeFrom,easeTo;
+    let easing={easing:'linear'};
     if(next!=null&&seg&&following&&next<=following.timeMs) {
-      const lo=seg.easeFrom??0,hi=seg.easeTo??1,span=following.timeMs-seg.timeMs;
-      easing=seg.easing||'linear';easeFrom=lo+(hi-lo)*(t-seg.timeMs)/span;easeTo=lo+(hi-lo)*(next-seg.timeMs)/span;
+      const span=following.timeMs-seg.timeMs,a=(t-seg.timeMs)/span,b=(next-seg.timeMs)/span;
+      easing=sliceInterpolation(seg,a,b);
+      if(seg.channelEasings)easing.channelEasings=Object.fromEntries(Object.entries(seg.channelEasings).map(([k,v])=>[k,sliceInterpolation(v,a,b)]));
     }
-    return {...value,timeMs:t-from,easing,...(easeFrom!=null&&easeTo>easeFrom?{easeFrom,easeTo}:{})};
+    return {...value,timeMs:t-from,...easing};
   });
 }
 function validVolumeFrames(frames,limit) {
@@ -1126,6 +1130,15 @@ async function command(c) {
       if(!cues.length)throw Error('SRT vacío');
       return save({...project,revision:project.revision+1,captions:[...(project.captions||[]),...cues]});
     }
+    if(c.type==='setKeyframeGraph') {
+      const clip=project.clips.find(x=>x.id===c.clipId),track=project.tracks.find(t=>t.id===clip?.trackId);
+      if(!clip||track?.kind!=='video'||track.locked||clip.subjectLink||
+        (c.keyframes==null&&c.opacityKeyframes==null)||
+        (c.keyframes!=null&&!validFrames(c.keyframes,duration(clip)))||
+        (c.opacityKeyframes!=null&&!validOpacityKeys(c.opacityKeyframes,duration(clip))))throw Error('Curvas de fotogramas clave inválidas');
+      return save({...project,revision:project.revision+1,clips:project.clips.map(x=>x.id===clip.id?{...x,
+        ...(c.keyframes!=null?{keyframes:[...c.keyframes].sort((a,b)=>a.timeMs-b.timeMs)}:{}),...(c.opacityKeyframes!=null?{opacityKeyframes:c.opacityKeyframes}:{})}:x)});
+    }
     if(c.type==='setTransform') {
       const clip=project.clips.find(x=>x.id===c.clipId);
       if(!clip||(c.keyframes==null&&c.rotation==null)||(c.keyframes!=null&&!validFrames(c.keyframes,duration(clip)))||
@@ -1787,7 +1800,7 @@ function curve(frames,key,start,otherwise) {
   for(let i=f.length-2;i>=0;i--) {
     const a=f[i],b=f[i+1],ta=start+a.timeMs/1000,tb=start+b.timeMs/1000;
     if(tb<=ta)continue;
-    const p=interpolationExpression(a,'(t-'+ta+')/('+(tb-ta)+')');
+    const p=interpolationExpression(curveFor(a,key),'(t-'+ta+')/('+(tb-ta)+')');
     expr='if(lt(t,'+tb+'),('+a[key]+'+('+b[key]+'-('+a[key]+'))*('+p+')),'+expr+')';
   }
   return 'if(lt(t,'+(start+f[0].timeMs/1000)+'),'+f[0][key]+','+expr+')';

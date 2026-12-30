@@ -30,7 +30,7 @@ import {setupTypographyFields} from './typography-editor.js';
 import {sampleTransform,visualBounds,insideVisualBounds} from './visual-transform.js';
 import {setupVisualTransform} from './visual-transform-editor.js';
 import {wavFromAudio} from './voiceover.js';
-import {interpolationFactor} from './interpolation.js';
+import {setupKeyframeGraph} from './keyframe-graph-editor.js';
 import {stickers} from './stickers.js';
 import {setupPolygonEditor} from './polygon-editor.js';
 import {setupBezierEditor} from './bezier-editor.js';
@@ -676,6 +676,7 @@ function renderInspector() {
   if(editingOpacityClip!==c?.id){editingOpacityClip=c?.id||null;editingOpacityTime=null;}
   $('selection').hidden = !!c; $('trim-form').hidden = !c;
   $('transform-form').hidden = !c;
+  $('key-graph-open').disabled=$('opacity-graph-open').disabled=!c||trackIndex.get(c.trackId)?.kind!=='video'||!!trackIndex.get(c.trackId)?.locked||!!c.subjectLink;
   $('volume-key-form').hidden=!c||!media(c.mediaId)?.hasAudio;
   $('opacity-key-form').hidden=!c||trackIndex.get(c.trackId)?.kind!=='video';
   $('opacity-field').hidden=!c||trackIndex.get(c.trackId)?.kind!=='video';
@@ -859,10 +860,7 @@ function syncMedia() {
     const entry=videos.get(c.id),{layer,video}=entry;
     if(entry.url!==previewUrl){entry.mediaId=previewId;entry.url=previewUrl;video.src=previewUrl;}
     layer.style.zIndex=String(z.get(c.id));
-    const keys=(c.keyframes||[]).slice().sort((a,b)=>a.timeMs-b.timeMs);
     const elapsed=position-c.startMs;
-    const before=keys.filter(k=>k.timeMs<=elapsed).at(-1) || keys[0];
-    const after=keys.find(k=>k.timeMs>elapsed) || before;
     const motion=transitionMotion(c,elapsed),animation=clipMotionAt(c.clipMotion,elapsed,duration(c));
     const bg=c.canvasBackground||defaultCanvasBackground();
     if(bg.mode!=='none') {
@@ -891,11 +889,8 @@ function syncMedia() {
       if(entry.bgMedia?.tagName==='VIDEO')entry.bgMedia.pause();
       entry.bgLayer.remove();entry.bgLayer=null;entry.bgMedia=null;
     }
-    if(before && after) {
-      const ratio=after.timeMs===before.timeMs?0:interpolationFactor(before,(elapsed-before.timeMs)/(after.timeMs-before.timeMs));
-      const mix=(a,b)=>a+(b-a)*ratio;
-      layer.style.transform='translate('+((mix(before.x,after.x)+motion.x+animation.x)*100)+'%, '+((mix(before.y,after.y)+motion.y+animation.y)*100)+'%) rotate('+motion.rotation+'deg) scale('+(mix(before.scale,after.scale)*motion.scale*animation.scale)+')';
-    } else layer.style.transform='translate('+((motion.x+animation.x)*100)+'%, '+((motion.y+animation.y)*100)+'%) rotate('+motion.rotation+'deg) scale('+(motion.scale*animation.scale)+')';
+    const transform=sampleTransform(c.keyframes,elapsed,c.rotation||0);
+    layer.style.transform='translate('+((transform.x+motion.x+animation.x)*100)+'%, '+((transform.y+motion.y+animation.y)*100)+'%) rotate('+motion.rotation+'deg) scale('+(transform.scale*motion.scale*animation.scale)+')';
     layer.style.opacity=String(fadeLevel(c,elapsed)*motion.enter*animation.opacity*opacityAt(c,elapsed)/100);
     if(motion.dip) {
       if(!entry.dip){entry.dip=el('div','transition-dip');$('preview-layers').append(entry.dip);}
@@ -1282,6 +1277,11 @@ visualEditor=setupVisualTransform({
     return command('setTransform',{clipId:v.id,keyframes:v.keyframes||[],rotation:v.rotation||0});
   },stop
 });
+const keyframeGraph=setupKeyframeGraph({getClip:()=>project?.clips.find(c=>c.id===selected),getPosition:()=>position,
+  seekTo:ms=>{stop();seek(ms);},preview:value=>{visualDraft=value?{type:'clip',value}:null;syncMedia();},
+  save:(clipId,settings)=>command('setKeyframeGraph',{clipId,...settings})});
+$('key-graph-open').onclick=()=>{stop();keyframeGraph.open('x');};
+$('opacity-graph-open').onclick=()=>{stop();keyframeGraph.open('opacityPct');};
 setupAudioMixEditor({getClip:()=>project?.clips.find(c=>c.id===selected),getPosition:()=>position,seekTo:ms=>{stop();seek(ms);},
   preview:(id,settings)=>{audioMixPreview=id?{id,settings}:null;syncMedia();},
   play:()=>{if(playing){stop();return false;}const c=project?.clips.find(x=>x.id===selected);if(!c)return false;
@@ -1644,7 +1644,9 @@ $('transform-form').onsubmit = async e => {
   const keyframes=(c.keyframes||[]).filter(k=>k.timeMs!==timeMs&&k.timeMs!==editingKeyTime);
   const old=(c.keyframes||[]).find(k=>k.timeMs===editingKeyTime),easing=$('key-easing').value;
   keyframes.push({timeMs,scale:+$('key-scale').value,x:+$('key-x').value,y:+$('key-y').value,rotation:+$('key-rotation').value,easing,
-    ...(old?.easing===easing&&old.easeFrom!=null?{easeFrom:old.easeFrom,easeTo:old.easeTo}:{})});
+    ...(easing==='bezier'?{bezier:old?.bezier||[.25,.75]}:{}),
+    ...(old?.easing===easing&&old.easeFrom!=null?{easeFrom:old.easeFrom,easeTo:old.easeTo}:{}),
+    ...((old?.easing||'linear')===easing&&old?.channelEasings?{channelEasings:old.channelEasings}:{})});
   if(await command('setTransform',{clipId:c.id,keyframes:keyframes.sort((a,b)=>a.timeMs-b.timeMs)}))editingKeyTime=null;
 };
 $('key-playhead').onclick = () => {
@@ -1674,7 +1676,9 @@ $('opacity-key-form').onsubmit=async e=>{
   e.preventDefault();const c=project.clips.find(x=>x.id===selected);if(!c)return;
   const timeMs=Math.round(+$('opacity-key-time').value*1000),opacityPct=+$('opacity-key-pct').value,easing=$('opacity-key-easing').value;
   if(timeMs>duration(c))return status('El fotograma está fuera del clip.');
-  const opacityKeyframes=[...(c.opacityKeyframes||[]).filter(k=>k.timeMs!==timeMs&&k.timeMs!==editingOpacityTime),{timeMs,opacityPct,easing}].sort((a,b)=>a.timeMs-b.timeMs);
+  const old=(c.opacityKeyframes||[]).find(k=>k.timeMs===editingOpacityTime);
+  const opacityKeyframes=[...(c.opacityKeyframes||[]).filter(k=>k.timeMs!==timeMs&&k.timeMs!==editingOpacityTime),{timeMs,opacityPct,easing,
+    ...(easing==='bezier'?{bezier:old?.bezier||[.25,.75]}:{}),...(old?.easing===easing&&old.easeFrom!=null?{easeFrom:old.easeFrom,easeTo:old.easeTo}:{})}].sort((a,b)=>a.timeMs-b.timeMs);
   if(await command('setClipSettings',{clipId:c.id,settings:{opacityKeyframes}}))editingOpacityTime=null;
 };
 $('opacity-key-clear').onclick=()=>selected&&command('setClipSettings',{clipId:selected,settings:{opacityKeyframes:[]}});

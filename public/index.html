@@ -157,12 +157,13 @@
       </form>
       <form id="transform-form" class="inspector-fields" hidden style="margin-top:12px">
         <h3 class="panel-title">Fotograma clave</h3>
+        <button type="button" id="key-graph-open">Editar curvas de movimiento</button>
         <label>Tiempo en clip (s)<input id="key-time" type="number" min="0" step=".001" value="0" required></label>
         <label>Escala<input id="key-scale" type="number" min=".1" max="4" step="any" value="1" required></label>
         <label>Posición X<input id="key-x" type="number" step="any" value="0" required></label>
         <label>Posición Y<input id="key-y" type="number" step="any" value="0" required></label>
         <label>Giro (°)<input id="key-rotation" type="number" min="-3600" max="3600" step="any" value="0" required></label>
-        <label>Interpolación al siguiente<select id="key-easing"><option value="linear">Lineal</option><option value="easeIn">Acelerar</option><option value="easeOut">Desacelerar</option><option value="easeInOut">Suave</option></select></label>
+        <label>Interpolación al siguiente<select id="key-easing"><option value="linear">Lineal</option><option value="easeIn">Acelerar</option><option value="easeOut">Desacelerar</option><option value="easeInOut">Suave</option><option value="bezier">Personalizada</option></select></label>
         <button type="submit">Guardar fotograma</button>
         <button type="button" id="key-playhead">Usar cursor</button>
         <div id="keyframe-list"></div>
@@ -178,10 +179,11 @@
       </form>
       <form id="opacity-key-form" class="inspector-fields" hidden style="margin-top:12px">
         <h3 class="panel-title">Opacidad animada</h3>
+        <button type="button" id="opacity-graph-open">Editar curva de opacidad</button>
         <p class="muted">Los fotogramas clave sustituyen la opacidad fija del clip.</p>
         <label>Tiempo en clip (s)<input id="opacity-key-time" type="number" min="0" step=".001" value="0" required></label>
         <label>Opacidad (%)<input id="opacity-key-pct" type="number" min="0" max="100" value="100" required></label>
-        <label>Interpolación al siguiente<select id="opacity-key-easing"><option value="linear">Lineal</option><option value="easeIn">Acelerar</option><option value="easeOut">Desacelerar</option><option value="easeInOut">Suave</option></select></label>
+        <label>Interpolación al siguiente<select id="opacity-key-easing"><option value="linear">Lineal</option><option value="easeIn">Acelerar</option><option value="easeOut">Desacelerar</option><option value="easeInOut">Suave</option><option value="bezier">Personalizada</option></select></label>
         <button type="button" id="opacity-key-playhead">Usar cursor</button>
         <button type="submit">Guardar opacidad</button>
         <div id="opacity-key-list"></div>
@@ -996,6 +998,21 @@
   </details>
   <p id="title-templates-status" class="muted" role="status"></p>
   <div class="dialog-actions"><button id="title-templates-close" type="button">Cancelar</button><button id="title-templates-apply" type="button" class="primary">Añadir al proyecto</button></div>
+</dialog>
+<dialog id="key-graph-dialog" aria-labelledby="key-graph-heading">
+  <h2 id="key-graph-heading" class="panel-title">Curvas de movimiento</h2>
+  <p class="muted">Arrastra los puntos para cambiar sus valores y tiempos. Los tiradores ajustan la aceleración del canal seleccionado.</p>
+  <label>Canal<select id="key-graph-channel"></select></label>
+  <svg id="key-graph-svg" viewBox="0 0 640 260" tabindex="0" role="group" aria-label="Gráfica de fotogramas clave"></svg>
+  <div class="key-graph-fields">
+    <label>Clave<select id="key-graph-point"></select></label>
+    <label>Tiempo (s)<input id="key-graph-time" type="number" min="0" step=".001"></label>
+    <label>Valor<input id="key-graph-value" type="number" step="any"></label>
+    <label>Interpolación al siguiente<select id="key-graph-easing"><option value="linear">Lineal</option><option value="easeIn">Acelerar</option><option value="easeOut">Desacelerar</option><option value="easeInOut">Suave</option><option value="bezier">Personalizada</option></select></label>
+  </div>
+  <div class="dialog-actions"><button id="key-graph-add" type="button">Añadir en cursor</button><button id="key-graph-remove" type="button">Quitar clave</button></div>
+  <p id="key-graph-status" class="muted" role="status"></p>
+  <div class="dialog-actions"><button id="key-graph-close" type="button">Cancelar</button><button id="key-graph-save" type="button" class="primary">Aplicar curvas</button></div>
 </dialog>
 <dialog id="volume-graph-dialog" aria-labelledby="volume-graph-heading">
   <h2 id="volume-graph-heading" class="panel-title">Gráfica de volumen</h2>

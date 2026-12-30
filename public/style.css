@@ -428,6 +428,19 @@ button.polygon-handle[aria-pressed="true"] { background: #7656dc; outline: 2px s
 .video-fx-key { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; border-top: 1px solid var(--line); }
 .video-fx-key label { min-width: 0; }
 #adjustment-fx-add { margin-top: 12px; }
+#key-graph-dialog { width: min(760px, 94vw); max-height: 90vh; overflow: auto; }
+#key-graph-svg { display: block; width: 100%; margin: 16px 0; background: #15131a; border: 1px solid var(--line); border-radius: 6px; touch-action: none; }
+#key-graph-svg text { fill: #b7b3c2; font-size: 12px; }
+.key-graph-grid { stroke: #383542; stroke-width: 1; }
+.key-graph-line { fill: none; stroke: #ed6483; stroke-width: 2.5; }
+.key-graph-playhead { stroke: #e8d7aa; stroke-width: 1.5; stroke-dasharray: 4 4; }
+.key-graph-handle-line { stroke: #a995c7; stroke-width: 1.5; }
+.key-graph-handle { fill: #ad93d6; stroke: #211a2a; stroke-width: 2; cursor: ns-resize; }
+.key-graph-point { fill: #e5dce9; stroke: #352637; stroke-width: 2; cursor: move; }
+.key-graph-point.selected { fill: #ed6483; stroke: #fff0f4; }
+.key-graph-fields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
+.key-graph-fields label { min-width: 0; padding: 8px 0; }
+#key-graph-dialog .dialog-actions { margin-top: 12px; flex-wrap: wrap; }
 #export-queue-dialog { width: min(560px, calc(100% - 36px)); max-height: 85vh; overflow: auto; }
 .export-queue-items { display: grid; gap: 10px; margin: 12px 0; }
 .export-queue-item { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; }

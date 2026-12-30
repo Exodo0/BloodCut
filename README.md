@@ -4,9 +4,11 @@
   <img src="assets/blood-moon-hero.png" alt="Luna de sangre atravesada por un corte diagonal luminoso" width="900">
 </p>
 
-Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.73 incorpora efectos de video animables en capas.
+Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.74 incorpora un editor de curvas de movimiento y opacidad.
 
 ## Funciones
+
+- Editar gráficamente las curvas independientes de escala, posición, giro y opacidad con puntos y tiradores cúbicos.
 
 - Aplicar pixelado, separación RGB, VHS, destellos, pulsos de tono y desenfoque pulsante mediante capas con intensidad animable.
 
@@ -111,6 +113,8 @@ La transcripción automática local queda para una fase posterior. El reencuadre
 Con los videos seleccionados, pulsa **Multicámara**. Reproduce y pulsa una cámara, usa las teclas 1–4 o mueve el cursor para colocar cortes. Elige un audio maestro o silencio. Los cortes cubren el intervalo común y conservan los extremos originales. La primera pista seleccionada recibe los cortes. Los clips deben estar en pistas visibles y desbloqueadas, sin vínculos ni fundidos. No puede haber otros clips o ajustes entre las pistas seleccionadas durante el intervalo común. La operación se puede deshacer. MCP ofrece `clips_sync_audio` y `multicam_cut` con tiempos absolutos en milisegundos.
 
 **Efectos de video.** Pulsa **＋ Efecto de video** y elige un tipo. Ajusta el intervalo, la intensidad y, en los efectos pulsantes, la frecuencia. Usa el cursor de vista previa para añadir claves de intensidad y elegir su interpolación. Pulsa el bloque de la línea de tiempo para editarlo. La capa afecta a las pistas inferiores. Puedes crear varias capas y cambiar su orden con el de las pistas. MCP admite `videoEffect` en `adjustment_add` y `adjustment_update`. El visor y la exportación usan filtros distintos y pueden presentar pequeñas diferencias. Revisa los destellos rápidos antes de compartir el video.
+
+**Curvas de movimiento.** Selecciona un clip de video y pulsa **Editar curvas de movimiento** o **Editar curva de opacidad**. Elige el canal, arrastra puntos para cambiar tiempo y valor, y selecciona una clave para ajustar sus tiradores. Los tiempos de las claves de transformación son compartidos entre canales. Los tiradores cúbicos modifican la aceleración con posiciones temporales fijas a un tercio y dos tercios del segmento. Puedes usar los campos numéricos o los preajustes de interpolación. **Cancelar** descarta los cambios y **Aplicar curvas** los guarda juntos. MCP ofrece `clip_keyframe_graph`.
 
 ## Flujo de edición
 

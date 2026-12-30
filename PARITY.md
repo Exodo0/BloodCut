@@ -2,10 +2,11 @@
 
 BloodCut busca cubrir la edición cotidiana de video corto con una interfaz y gráficos propios. La versión 0.60 no ofrece paridad completa con CapCut. La revisión toma como referencia las funciones descritas en las guías oficiales de [CapCut para PC](https://www.capcut.com/resource/how-to-use-capcut-on-pc) y del [editor de escritorio](https://www.capcut.com/tools/desktop-video-editor). Las funciones de CapCut pueden variar por plataforma y región.
 
-## Disponible en 0.73
+## Disponible en 0.74
 
 | Área | Alcance |
 | --- | --- |
+| Curvas de movimiento | Gráfica de escala, posición X/Y, giro y opacidad con tiradores cúbicos, valores numéricos y preajustes. Aceleración independiente por canal de transformación y tiempos de clave compartidos. Vista previa, exportación, división, recorte y edición MCP. Los tiradores tienen posiciones temporales fijas a tercios del segmento. |
 | Efectos de video | Capas de pixelado, separación RGB, VHS, destello, pulso de tono y desenfoque pulsante. Intensidad con hasta 32 claves interpoladas, frecuencia para pulsos, vista previa y exportación local. La extracción de rangos conserva las curvas y la fase. MCP permite crear y editar las capas. Los filtros del visor y de exportación pueden diferir ligeramente. |
 | Multicámara | Montaje de dos a cuatro ángulos sincronizados, cortes desde el cursor o durante la reproducción, audio maestro continuo y conservación de los extremos. Sincronización local por correlación de audio, con rechazo de coincidencias ambiguas. Operaciones reversibles en interfaz y MCP. La sincronización analiza hasta 30 segundos y busca desfases de hasta 10 segundos. |
 | Color selectivo animado | Tono, saturación y luminancia de ocho gamas con hasta 16 fotogramas clave, interpolación y vista previa. Exportación con tablas Hald locales, conservación al recortar y retimar, copia de atributos y MCP. Las curvas RGB y LUT permanecen estáticas. |

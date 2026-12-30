@@ -1,10 +1,9 @@
-import {easings,interpolationFactor} from './interpolation.js';
+import {validInterpolation,interpolationFactor,sliceInterpolation} from './interpolation.js';
 
 export function validOpacityKeys(keys,limit) {
   return Array.isArray(keys)&&keys.length<=100&&keys.every((k,i)=>k&&Number.isSafeInteger(k.timeMs)&&k.timeMs>=0&&k.timeMs<=limit&&
     (!i||k.timeMs>keys[i-1].timeMs)&&Number.isFinite(k.opacityPct)&&k.opacityPct>=0&&k.opacityPct<=100&&
-    (k.easing==null||easings.includes(k.easing))&&((k.easeFrom==null&&k.easeTo==null)||
-    (Number.isFinite(k.easeFrom)&&Number.isFinite(k.easeTo)&&k.easeFrom>=0&&k.easeTo<=1&&k.easeFrom<k.easeTo)));
+    validInterpolation(k));
 }
 export function opacityAt(c,time) {
   const keys=c.opacityKeyframes;
@@ -23,8 +22,7 @@ export function sliceOpacity(c,from,to) {
     const timeMs=Math.max(0,Math.round(t-from)),next=times[i+1],a=keys.filter(k=>k.timeMs<=t).at(-1),b=a&&keys.find(k=>k.timeMs>a.timeMs);
     const k={timeMs,opacityPct:opacityAt(c,t)};
     if(next!=null&&a&&b&&next<=b.timeMs){
-      const lo=a.easeFrom??0,hi=a.easeTo??1,span=b.timeMs-a.timeMs;
-      k.easing=a.easing||'linear';k.easeFrom=lo+(hi-lo)*(t-a.timeMs)/span;k.easeTo=lo+(hi-lo)*(next-a.timeMs)/span;
+      const span=b.timeMs-a.timeMs;Object.assign(k,sliceInterpolation(a,(t-a.timeMs)/span,(next-a.timeMs)/span));
     }
     return [timeMs,k];
   })).values()];

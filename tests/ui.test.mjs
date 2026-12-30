@@ -732,6 +732,26 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:240000,skip:
       await sleep(700);
       const afterFx=await screenshot('after-fx');let diff=0;for(let i=0;i<beforeFx.length;i++)diff+=Math.abs(beforeFx[i]-afterFx[i]);
       assert.ok(diff/beforeFx.length>1,'El pixelado debe verse en el visor: '+diff/beforeFx.length);
+      await evaluate("document.querySelector('[data-clip-id=fx-ui]').click();document.getElementById('key-graph-open').click();true");
+      assert.equal(await evaluate("document.getElementById('key-graph-dialog').open"),true);
+      const graphPoint=async(x,y)=>{
+        const p=await evaluate(`(()=>{const s=document.getElementById('key-graph-svg'),p=new DOMPoint(${x},${y}).matrixTransform(s.getScreenCTM());return {x:p.x,y:p.y}})()`);
+        await send('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',clickCount:1,...p});
+        await send('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',clickCount:1,...p});
+      };
+      await graphPoint(338,100);await graphPoint(600,40);
+      await evaluate("document.getElementById('key-graph-point').value='1';document.getElementById('key-graph-point').dispatchEvent(new Event('change'));document.getElementById('key-graph-easing').value='bezier';document.getElementById('key-graph-easing').dispatchEvent(new Event('change'));true");
+      assert.equal(await evaluate("document.querySelectorAll('.key-graph-handle').length===2"),true);
+      const handle=await evaluate("(()=>{const r=document.querySelector('.key-graph-handle').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()");
+      await send('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',clickCount:1,...handle});
+      await send('Input.dispatchMouseEvent',{type:'mouseMoved',button:'left',buttons:1,x:handle.x,y:handle.y-12});
+      await send('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',clickCount:1,x:handle.x,y:handle.y-12});
+      await evaluate("document.getElementById('key-graph-channel').value='opacityPct';document.getElementById('key-graph-channel').dispatchEvent(new Event('change'));true");
+      await graphPoint(338,120);
+      await evaluate("document.getElementById('key-graph-save').click();true");
+      await waitFor(()=>evaluate("!document.getElementById('key-graph-dialog').open"));
+      const savedGraph=await evaluate("(async()=>{const {token}=await (await fetch('/api/session')).json();const p=await (await fetch('/api/state',{headers:{'x-bloodcut-token':token}})).json();const c=p.clips.find(c=>c.id==='fx-ui');return {keys:c.keyframes,opacity:c.opacityKeyframes}})()");
+      assert.equal(savedGraph.keys[1].channelEasings.x.easing,'bezier');assert.ok(savedGraph.opacity.length>=2);
     }
   }finally{
     ws?.close();browser?.kill();server.kill();

@@ -41,7 +41,13 @@ const schema=(properties={},required=[])=>({type:'object',properties,required,ad
 const str={type:'string'},num={type:'integer',minimum:0};
 const timeRange=schema({startMs:num,endMs:num},['startMs','endMs']);
 const style={type:'string',enum:['classic','bold','highlight']};
-const frame={type:'object',properties:{timeMs:num,scale:{type:'number',minimum:0.1,maximum:4},x:{type:'number',minimum:-2,maximum:2},y:{type:'number',minimum:-2,maximum:2},rotation:{type:'number',minimum:-3600,maximum:3600},easing:{type:'string',enum:['linear','easeIn','easeOut','easeInOut']},easeFrom:{type:'number',minimum:0,maximum:1},easeTo:{type:'number',minimum:0,maximum:1}},required:['timeMs','scale','x','y'],additionalProperties:false};
+const interpolationFields={easing:{type:'string',enum:['linear','easeIn','easeOut','easeInOut','bezier']},
+  bezier:{type:'array',minItems:2,maxItems:2,items:{type:'number',minimum:0,maximum:1}},
+  easeFrom:{type:'number',minimum:0,maximum:1},easeTo:{type:'number',minimum:0,maximum:1}};
+const channelCurve=schema(interpolationFields);
+const frame={type:'object',properties:{timeMs:num,scale:{type:'number',minimum:0.1,maximum:4},x:{type:'number',minimum:-2,maximum:2},y:{type:'number',minimum:-2,maximum:2},rotation:{type:'number',minimum:-3600,maximum:3600},...interpolationFields,
+  channelEasings:schema({scale:channelCurve,x:channelCurve,y:channelCurve,rotation:channelCurve})},required:['timeMs','scale','x','y'],additionalProperties:false};
+const opacityFrame=schema({timeMs:num,opacityPct:{type:'number',minimum:0,maximum:100},...interpolationFields},['timeMs','opacityPct']);
 const rev={expectedRevision:num};
 const titleTemplateSettings=schema({headline:str,subtitle:str,accent:str,durationMs:{type:'integer',minimum:1000,maximum:30000}},
   ['headline','subtitle','accent','durationMs']);
@@ -186,6 +192,8 @@ const tools=[
   ['caption_delete','Eliminar un subtítulo',schema({id:str,...rev},['id'])],
   ['track_add','Añadir una pista de video o audio',schema({kind:str,name:str,...rev},['kind'])],
   ['clip_transform','Definir posición, escala y rotación',schema({clipId:str,keyframes:{type:'array',items:frame,maxItems:100},rotation:{type:'integer',minimum:0,maximum:359},...rev},['clipId'])],
+  ['clip_keyframe_graph','Guardar curvas independientes de transformación y opacidad en una operación',schema({clipId:str,
+    keyframes:{type:'array',items:frame,maxItems:100},opacityKeyframes:{type:'array',items:opacityFrame,maxItems:100},...rev},['clipId'])],
   ['clip_volume_keyframes','Animar el volumen de un clip',schema({clipId:str,keyframes:{type:'array',maxItems:100,items:{
     type:'object',properties:{timeMs:num,volumePct:{type:'integer',minimum:0,maximum:200}},required:['timeMs','volumePct'],additionalProperties:false
   }},...rev},['clipId','keyframes'])],
@@ -209,8 +217,7 @@ const tools=[
         easing:{type:'string',enum:['linear','easeIn','easeOut','easeInOut']}},required:['type','durationMs','easing'],additionalProperties:false},
       window:{type:'object',properties:{offsetMs:num,totalMs:num},required:['offsetMs','totalMs'],additionalProperties:false}
     },['enter','exit'])]},
-    opacityKeyframes:{type:'array',maxItems:100,items:schema({timeMs:num,opacityPct:{type:'number',minimum:0,maximum:100},
-      easing:{type:'string',enum:['linear','easeIn','easeOut','easeInOut']},easeFrom:{type:'number',minimum:0,maximum:1},easeTo:{type:'number',minimum:0,maximum:1}},['timeMs','opacityPct'])},
+    opacityKeyframes:{type:'array',maxItems:100,items:opacityFrame},
     colorCurves:{anyOf:[{type:'null'},schema({master:colorCurvePoints,r:colorCurvePoints,g:colorCurvePoints,b:colorCurvePoints},['master','r','g','b'])]},
     layerEffects:{anyOf:[{type:'null'},schema(effectFields,['blur','sharpen'])]},
     layerEffectKeys:{type:'array',maxItems:32,items:effectKey},
@@ -436,6 +443,7 @@ async function call(name,a={}) {
   if(name==='compound_create')return api('/api/compound','POST',{...a,expectedRevision:a.expectedRevision??(await api('/api/state')).revision});
   if(name==='compound_edit')return api('/api/compound','POST',{...a,expectedRevision:a.expectedRevision??(await api('/api/state')).revision});
   if(name==='compound_unpack')return api('/api/command','POST',{type:'unpackCompound',...a});
+  if(name==='clip_keyframe_graph')return api('/api/command','POST',{type:'setKeyframeGraph',...a});
   if(name==='multicam_cut')return api('/api/command','POST',{type:'multicamCut',...a});
   if(name==='clips_sync_audio')return api('/api/command','POST',{type:'syncAudio',...a});
   if(name==='track_audio_set')return api('/api/command','POST',{type:'setTrackAudio',...a});
