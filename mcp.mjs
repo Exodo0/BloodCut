@@ -42,7 +42,8 @@ const str={type:'string'},num={type:'integer',minimum:0};
 const timeRange=schema({startMs:num,endMs:num},['startMs','endMs']);
 const style={type:'string',enum:['classic','bold','highlight']};
 const interpolationFields={easing:{type:'string',enum:['linear','easeIn','easeOut','easeInOut','bezier']},
-  bezier:{type:'array',minItems:2,maxItems:2,items:{type:'number',minimum:0,maximum:1}},
+  bezier:{anyOf:[{type:'array',minItems:2,maxItems:2,items:{type:'number',minimum:0,maximum:1}},
+    {type:'array',minItems:4,maxItems:4,items:{type:'number',minimum:-2,maximum:2}}]},
   easeFrom:{type:'number',minimum:0,maximum:1},easeTo:{type:'number',minimum:0,maximum:1}};
 const channelCurve=schema(interpolationFields);
 const frame={type:'object',properties:{timeMs:num,scale:{type:'number',minimum:0.1,maximum:4},x:{type:'number',minimum:-2,maximum:2},y:{type:'number',minimum:-2,maximum:2},rotation:{type:'number',minimum:-3600,maximum:3600},...interpolationFields,

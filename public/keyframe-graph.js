@@ -1,4 +1,4 @@
-import {curveFor,interpolationFactor,sliceInterpolation,transformChannels} from './interpolation.js';
+import {curveFor,interpolationFactor,sliceInterpolation,effectiveBezier} from './interpolation.js';
 import {sampleTransform,editTransformFrames} from './visual-transform.js';
 import {opacityAt} from './opacity.js';
 import {duration} from './editing.js';
@@ -14,11 +14,7 @@ export function setGraphCurve(keys,index,channel,curve) {
     const {easing,bezier,easeFrom,easeTo,...rest}=k;return {...rest,...curve};
   });
 }
-export function graphBezier(curve) {
-  // A sliced easing is still cubic. Its endpoint derivatives determine its handles.
-  const e=1e-5,a=interpolationFactor(curve,e)/e,b=(1-interpolationFactor(curve,1-e))/e;
-  return [clamp(a/3,0,1),clamp(1-b/3,0,1)];
-}
+export const graphBezier=effectiveBezier;
 export function insertGraphKey(clip,channel,timeMs) {
   const len=duration(clip);timeMs=clamp(Math.round(timeMs),0,len);
   if(channel==='opacityPct') {

@@ -1,5 +1,6 @@
 import {graphChannels,graphRanges,graphCurve,graphBezier,graphValue,graphSegmentValue,setGraphCurve,insertGraphKey,moveGraphKey} from './keyframe-graph.js';
 import {duration} from './editing.js';
+import {validInterpolation} from './interpolation.js';
 
 export function setupKeyframeGraph({getClip,getPosition,seekTo,preview,save}) {
   const $=id=>document.getElementById('key-graph-'+id),dialog=$('dialog'),svg=$('svg');
@@ -50,7 +51,7 @@ export function setupKeyframeGraph({getClip,getPosition,seekTo,preview,save}) {
       const a=list[index],b=list[index+1],v=graphValue(a,channel,clip.rotation||0),w=graphValue(b,channel,clip.rotation||0);
       const handles=graphBezier(graphCurve(list,index,channel));
       for(let j=0;j<2;j++) {
-        const x=px(a.timeMs+(b.timeMs-a.timeMs)*(j+1)/3),y=py(v+(w-v)*handles[j]);
+        const x=px(a.timeMs+(b.timeMs-a.timeMs)*handles[j*2]),y=py(v+(w-v)*handles[j*2+1]);
         const from=j?b:a;parts.push(node('line',{x1:px(from.timeMs),y1:py(graphValue(from,channel,clip.rotation||0)),x2:x,y2:y,class:'key-graph-handle-line'}),
           node('circle',{cx:x,cy:y,r:7,class:'key-graph-handle','data-handle':j}));
       }
@@ -95,7 +96,16 @@ export function setupKeyframeGraph({getClip,getPosition,seekTo,preview,save}) {
     else if(index<keys().length-1) {
       const a=graphValue(keys()[index],channel,clip.rotation||0),b=graphValue(keys()[index+1],channel,clip.rotation||0);
       if(a===b)return;
-      const bezier=graphBezier(graphCurve(keys(),index,channel));bezier[drag.handle]=clamp((v.value-a)/(b-a),0,1);
+      const bezier=graphBezier(graphCurve(keys(),index,channel)),start=keys()[index].timeMs,end=keys()[index+1].timeMs;
+      const j=drag.handle*2,old=[...bezier],target=[(v.time-start)/(end-start),(v.value-a)/(b-a)];
+      bezier[j]=target[0];bezier[j+1]=target[1];
+      // Keep time and value monotone, including after editing a sliced curve.
+      if(!validInterpolation({easing:'bezier',bezier})) {
+        let lo=0,hi=1;
+        for(let n=0;n<32;n++){const t=(lo+hi)/2;bezier[j]=old[j]+(target[0]-old[j])*t;bezier[j+1]=old[j+1]+(target[1]-old[j+1])*t;
+          if(validInterpolation({easing:'bezier',bezier}))lo=t;else hi=t;}
+        bezier[j]=old[j]+(target[0]-old[j])*lo;bezier[j+1]=old[j+1]+(target[1]-old[j+1])*lo;
+      }
       setCurve({easing:'bezier',bezier});
     }
   });

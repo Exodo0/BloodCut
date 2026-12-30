@@ -70,9 +70,9 @@ test('Curvas independientes de movimiento y opacidad coinciden en exportación y
     const imp=await fetch(s.url+'/api/import?name=white.png',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(file)});
     assert.equal(imp.status,200);const m=await imp.json();
     await cmd({type:'addClip',clip:{id:'white',mediaId:m.id,trackId:'video-1',startMs:0,inMs:0,outMs:1000}});
-    const keyframes=[{timeMs:0,scale:.2,x:-.3,y:-.3,channelEasings:{x:{easing:'bezier',bezier:[0,0]},y:{easing:'bezier',bezier:[1,1]}}},
+    const keyframes=[{timeMs:0,scale:.2,x:-.3,y:-.3,channelEasings:{x:{easing:'bezier',bezier:[.8,0,.9,0]},y:{easing:'bezier',bezier:[.1,1,.2,1]}}},
       {timeMs:1000,scale:.2,x:.3,y:.3}];
-    const opacityKeyframes=[{timeMs:0,opacityPct:0,easing:'bezier',bezier:[0,1]},{timeMs:1000,opacityPct:100}];
+    const opacityKeyframes=[{timeMs:0,opacityPct:0,easing:'bezier',bezier:[.7,0,.3,1]},{timeMs:1000,opacityPct:100}];
     await cmd({type:'setKeyframeGraph',clipId:'white',keyframes,opacityKeyframes});
     const job=await request(s,'/api/export',{format:'png',resolution:'canvas',frameMs:500});assert.equal(job.status,200);
     let j;for(let i=0;i<600;i++){j=(await request(s,'/api/jobs/'+job.value.id)).value;if(j.status!=='running')break;await delay(100);}
@@ -84,7 +84,7 @@ test('Curvas independientes de movimiento y opacidad coinciden en exportación y
     assert.ok(light/n>90&&light/n<170,`La opacidad debe ser cercana al 50 %: ${light/n}`);
     const expected=sampleTransform(keyframes,500);assert.ok(Math.abs(x/n-320*(.5+expected.x))<4,`X ${x/n}`);
     assert.ok(Math.abs(y/n-180*(.5+expected.y))<4,`Y ${y/n}`);
-    assert.equal(opacityAt({opacityKeyframes},500),50);
+    assert.ok(Math.abs(opacityAt({opacityKeyframes},500)-50)<1e-6);
     const split=await cmd({type:'split',clipId:'white',atMs:400,newId:'right'});
     const right=split.clips.find(c=>c.id==='right'),at=sampleTransform(right.keyframes,100);
     assert.ok(Math.abs(at.x-expected.x)<1e-6&&Math.abs(at.y-expected.y)<1e-6);

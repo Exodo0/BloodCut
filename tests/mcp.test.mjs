@@ -385,7 +385,7 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     assert.ok(list.result.tools.some(t=>t.name==='clip_keyframe_graph'));
     await local({type:'addClip',clip:{id:'graph-mcp',mediaId:medium.id,trackId:extraTrack,startMs:3000,inMs:0,outMs:500}});
     const graph=await rpc('tools/call',{name:'clip_keyframe_graph',arguments:{clipId:'graph-mcp',keyframes:[
-      {timeMs:0,scale:1,x:0,y:0,channelEasings:{x:{easing:'bezier',bezier:[0,1]}}},
+      {timeMs:0,scale:1,x:0,y:0,channelEasings:{x:{easing:'bezier',bezier:[.7,0,.9,1]}}},
       {timeMs:500,scale:1,x:.5,y:0}]}});
     assert.ok(!graph.result.isError,JSON.stringify(graph));
   } finally {
