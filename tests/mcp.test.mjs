@@ -70,6 +70,7 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     assert.ok(list.result.tools.find(t=>t.name==='transition_dissolve').inputSchema.properties.transitionType.enum.includes('iris'));
     assert.ok(list.result.tools.find(t=>t.name==='transition_dissolve').inputSchema.properties.transitionEasing.enum.includes('easeInOut'));
     assert.ok(list.result.tools.find(t=>t.name==='clip_settings').inputSchema.properties.settings.properties.layerEffectKeys);
+    assert.ok(list.result.tools.find(t=>t.name==='clip_settings').inputSchema.properties.settings.properties.surface);
     assert.ok(list.result.tools.find(t=>t.name==='clip_settings').inputSchema.properties.settings.properties.audioMix);
     assert.ok(list.result.tools.find(t=>t.name==='clip_settings').inputSchema.properties.settings.properties.canvasBackground);
     assert.ok(list.result.tools.find(t=>t.name==='clip_settings').inputSchema.properties.settings.properties.opacityKeyframes);

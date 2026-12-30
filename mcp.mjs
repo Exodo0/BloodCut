@@ -10,6 +10,7 @@ import {clipMotionTypes} from './public/clip-motion.js';
 import {canvases} from './public/canvas-formats.js';
 import {attributeGroups} from './public/clip-attributes.js';
 import {compoundAttributes} from './public/compound-clips.js';
+import {surfaceLimits} from './public/clip-surface.js';
 import {videoRates,gifRates,videoCodecs,encoderModes,audioBitrates} from './public/export-settings.js';
 import {rampPresets,presetRamp,setRampEasing} from './public/speed-ramp.js';
 import {envelopePreset} from './public/volume-envelope.js';
@@ -247,6 +248,9 @@ const tools=[
       easing:{type:'string',enum:['linear','easeIn','easeOut','easeInOut']},easeFrom:{type:'number',minimum:0,maximum:1},
       easeTo:{type:'number',minimum:0,maximum:1}},['timeMs','strength'])},
     layerEffects:{anyOf:[{type:'null'},schema(effectFields,['blur','sharpen'])]},
+    surface:schema({...Object.fromEntries(Object.entries(surfaceLimits).map(([k,[minimum,maximum]])=>[k,{type:'number',minimum,maximum}])),
+      strokeColor:{type:'string',pattern:'^#[0-9a-fA-F]{6}$'},shadowColor:{type:'string',pattern:'^#[0-9a-fA-F]{6}$'}},
+      [...Object.keys(surfaceLimits),'strokeColor','shadowColor']),
     layerEffectKeys:{type:'array',maxItems:32,items:effectKey},
     colorKeys:{type:'array',maxItems:32,items:gradeKey},
     audioMix,audioMixKeys:{type:'array',maxItems:100,items:schema({timeMs:num,pan:{type:'number',minimum:-100,maximum:100},

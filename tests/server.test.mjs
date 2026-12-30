@@ -17,6 +17,35 @@ import {opacityAt} from '../public/opacity.js';
 import {sourceToTime} from '../public/retiming.js';
 import fsSync from 'node:fs';
 import {ZipFile} from 'yazl';
+import {defaultClipSurface} from '../public/clip-surface.js';
+
+test('Contorno y sombra se exportan sobre la transparencia transformada',{timeout:60000},async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-surface-'));let s;
+  try {
+    const ff=process.env.FFMPEG||'ffmpeg',source=path.join(dir,'red.mp4');
+    await exec(ff,['-v','error','-f','lavfi','-i','color=red:s=320x180:r=30:d=0.5','-c:v','libx264','-pix_fmt','yuv420p',source]);
+    s=await startServer(dir);
+    const cmd=async c=>{const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
+    await cmd({type:'setCanvas',canvas:'custom',canvasSize:{width:320,height:180}});
+    const imported=await fetch(s.url+'/api/import?name=red.mp4',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(source)});
+    assert.equal(imported.status,200);const m=await imported.json();
+    await cmd({type:'addClip',clip:{id:'surface-clip',mediaId:m.id,trackId:'video-1',startMs:0,inMs:0,outMs:500}});
+    await cmd({type:'setTransform',clipId:'surface-clip',keyframes:[{timeMs:0,scale:.5,x:0,y:0}]});
+    const surface={...defaultClipSurface(),strokeWidth:2,strokeColor:'#00ff00',shadowOpacity:100,shadowColor:'#0000ff',shadowBlur:1,shadowX:5,shadowY:5};
+    await cmd({type:'setClipSettings',clipId:'surface-clip',settings:{surface}});
+    const r=await request(s,'/api/export',{format:'png',resolution:'canvas',frameMs:100});assert.equal(r.status,200,JSON.stringify(r.value));
+    let job;for(let i=0;i<400;i++){job=(await request(s,'/api/jobs/'+r.value.id)).value;if(job.status!=='running')break;await delay(100);}
+    assert.equal(job.status,'complete',job.error);
+    const file=path.join(dir,'surface.png');await fs.writeFile(file,Buffer.from(await (await fetch(s.url+job.download)).arrayBuffer()));
+    const rgb=(await exec(ff,['-v','error','-i',file,'-vf','format=rgb24','-frames:v','1','-f','rawvideo','pipe:1'],{encoding:'buffer'})).stdout;
+    let green=0,blue=0;for(let i=0;i<rgb.length;i+=3){if(rgb[i+1]>130&&rgb[i]<80&&rgb[i+2]<80)green++;if(rgb[i+2]>100&&rgb[i]<80&&rgb[i+1]<80)blue++;}
+    assert.ok(green>50,'Debe verse el contorno verde: '+green);assert.ok(blue>50,'Debe verse la sombra azul: '+blue);
+    await cmd({type:'setClipSettings',clipId:'surface-clip',settings:{blendMode:'screen'}});
+    const blended=await request(s,'/api/export',{format:'png',resolution:'canvas',frameMs:100});assert.equal(blended.status,200);
+    let b;for(let i=0;i<400;i++){b=(await request(s,'/api/jobs/'+blended.value.id)).value;if(b.status!=='running')break;await delay(100);}
+    assert.equal(b.status,'complete',b.error);
+  }finally{await cleanup(s,dir);}
+});
 
 const exec = promisify(execFile);
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');

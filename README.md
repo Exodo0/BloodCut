@@ -4,7 +4,7 @@
   <img src="assets/blood-moon-hero.png" alt="Luna de sangre atravesada por un corte diagonal luminoso" width="900">
 </p>
 
-Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.86 incorpora codificación por hardware.
+Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.87 incorpora contornos y sombras para clips.
 
 ## Funciones
 
@@ -37,6 +37,7 @@ Editor de video local para Windows x64, con interfaz de escritorio WebView2, mot
 - Elegir cualquier color de clave con el cuentagotas del visor de origen y reducir su contaminación en los bordes del sujeto.
 - Usar interpolación lineal o suave, rotar, reflejar y posicionar el recorte. Crear máscaras rectangulares, elípticas o poligonales con suavizado. Ajustar brillo, contraste, saturación y curvas RGB editables.
 - Combinar capas con modos de mezcla normal, multiplicar, trama, superponer, oscurecer, aclarar y diferencia.
+- Añadir contorno y sombra de color a los bordes visibles de clips recortados o transparentes. Ajustar grosor, opacidad, desenfoque y desplazamiento desde la interfaz o MCP.
 - Ajustar y animar la opacidad del video con interpolación lineal o suave. Las claves se conservan al dividir, recortar y cambiar velocidad.
 - Estabilizar video localmente con tres intensidades. El análisis crea una copia procesada reutilizable y permite cancelar o quitar el efecto.
 - Quitar el fondo de imágenes y videos con un modelo local. El resultado conserva transparencia y audio, y se puede restaurar el origen.

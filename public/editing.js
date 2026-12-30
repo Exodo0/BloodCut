@@ -22,6 +22,7 @@ import {validLutKeys} from './lut-automation.js';
 import {validExtraMasks} from './multi-mask.js';
 import {validGradeKeys} from './color-automation.js';
 import {validHslKeys} from './hsl-automation.js';
+import {defaultClipSurface,validClipSurface} from './clip-surface.js';
 export {canvases} from './canvas-formats.js';
 // Shared timeline calculations for the editor and local service.
 export const looks = {
@@ -52,9 +53,11 @@ export const clipDefaults = c => ({
   curveKeys:c.curveKeys??[],
   hslKeys:c.hslKeys??[],
   flipX:c.flipX ?? false,flipY:c.flipY ?? false,rotation:c.rotation ?? 0,gainDb:c.gainDb ?? 0,cropX:c.cropX ?? 50,cropY:c.cropY ?? 50,blendMode:c.blendMode??'normal',colorCurves:c.colorCurves??null,hsl:c.hsl??null,
-  layerEffects:c.layerEffects??defaultLayerEffects(),layerEffectKeys:c.layerEffectKeys??[],audioMix:c.audioMix??defaultAudioMix(),audioMixKeys:c.audioMixKeys??[]
+  layerEffects:c.layerEffects??defaultLayerEffects(),layerEffectKeys:c.layerEffectKeys??[],audioMix:c.audioMix??defaultAudioMix(),audioMixKeys:c.audioMixKeys??[],
+  surface:c.surface??defaultClipSurface()
 });
 export function validSettings(s, len) {
+  if(!validClipSurface(s.surface))return false;
   if(!validGradeKeys(s.colorKeys,len)||!validHslKeys(s.hslKeys,len)||!validCurveKeys(s.curveKeys,len))return false;
   if(!validExtraMasks(s.extraMasks,len)||s.extraMasks?.length&&s.maskType==='none')return false;
   if(!validLutSettings(s.lutId,s.lutStrength)||!validLutKeys(s.lutStrengthKeys,len)||s.lutStrengthKeys?.length&&!s.lutId)return false;

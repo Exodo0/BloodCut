@@ -724,7 +724,13 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:240000,skip:
       ].join(''));
       const origin=await evaluate("performance.timeOrigin");await send('Page.reload');
       await waitFor(()=>evaluate("performance.timeOrigin>"+origin+" && document.getElementById('status')?.textContent==='BloodCut listo'"));
-      await evaluate("document.querySelector('[data-clip-id=\"compound-ui-clip\"]').click();document.getElementById('compound-open').click();true");
+      await evaluate("document.querySelector('[data-clip-id=\"compound-ui-clip\"]').click();document.getElementById('surface-open').click();true");
+      assert.equal(await evaluate("document.getElementById('surface-dialog').open"),true);
+      await evaluate("document.getElementById('surface-strokeWidth').value='2';document.getElementById('surface-strokeWidth').dispatchEvent(new Event('input'));document.getElementById('surface-save').click();true");
+      await waitFor(()=>evaluate("!document.getElementById('surface-dialog').open"));
+      await evaluate("document.getElementById('surface-open').click();document.getElementById('surface-reset').click();document.getElementById('surface-save').click();true");
+      await waitFor(()=>evaluate("!document.getElementById('surface-dialog').open"));
+      await evaluate("document.getElementById('compound-open').click();true");
       assert.equal(await evaluate("document.getElementById('compound-dialog').open"),true);
       await evaluate("document.getElementById('compound-name').value='Grupo UI';document.getElementById('compound-form').requestSubmit();true");
       await waitFor(()=>evaluate("!document.getElementById('compound-dialog').open && document.getElementById('status').textContent==='Compuesto creado'"));

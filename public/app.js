@@ -43,6 +43,8 @@ import {colorCurveCss,colorLutCss} from './color-curves.js';
 import {curveOutputLuts} from './curve-automation.js';
 import {setupColorCurves} from './color-curve-editor.js';
 import {layerEffectsAt,createLayerEffectFilter} from './layer-effects.js';
+import {hasClipSurface,createSurfaceFilter} from './clip-surface.js';
+import {setupClipSurfaceEditor} from './clip-surface-editor.js';
 import {setupLayerEffectEditor} from './layer-effect-editor.js';
 import {gradeAt} from './color-automation.js';
 import {setupColorAutomationEditor} from './color-automation-editor.js';
@@ -113,7 +115,7 @@ const el = (tag, cls, text) => {
 let token = '', project = null, selected = null, position = 0, playing = false;
 let hslPreview=null;
 let curvesPreview=null;
-let layerPreview=null;
+let layerPreview=null,surfacePreview=null;
 let adjustmentDraft=null,openAdjustment=null,censorEditor=null;
 const adjustmentOverlays=new Map();
 let audioMixPreview=null;
@@ -801,6 +803,7 @@ function renderInspector() {
   $('attributes-paste').disabled=!attributeClipboard||!selection.size;
   $('ripple-delete').disabled = !c;
   $('layer-effects-open').hidden=!c||trackIndex.get(c.trackId)?.kind!=='video';
+  $('surface-open').hidden=!c||trackIndex.get(c.trackId)?.kind!=='video';
   if (c) {
     $('in-ms').value = seconds(c.inMs); $('out-ms').value = seconds(c.outMs); $('start-ms').value = seconds(c.startMs);
     const s=clipDefaults(c);
@@ -917,14 +920,15 @@ function syncMedia() {
       const layer=el('div','preview-layer'),video=media(c.mediaId)?.hasImage?el('img'):(previewCache.take(c.id,previewUrl)||el('video'));
       if(video.tagName==='VIDEO'){video.playsInline=true;video.muted=true;video.preload='auto';}
       if(!video.getAttribute('src'))video.src=previewUrl;
-      const entry={layer,video,mediaId:previewId,url:previewUrl,canvas:null};
+      const root=el('div','preview-surface');
+      const entry={root,layer,video,mediaId:previewId,url:previewUrl,canvas:null};
       const repaint=()=>{entry.keyedSignature='';const clip=project?.clips.find(x=>x.id===c.id);if(entry.canvas&&clip)drawProcessed(entry.canvas,video,clip.keyColor,clip.keySimilarity??20,clip.keyBlend??10,clip.fit,cropAt(clip,position-clip.startMs),clipHsl(clip),processedFrames,{custom:clip.keyCustomColor,spill:clip.keySpill,sourceCrop:clip.sourceCrop,...lutOptions(clip)});};
       video.addEventListener('loadeddata',repaint);video.addEventListener('seeked',repaint);video.addEventListener('load',repaint);
-      layer.append(video);$('preview-layers').append(layer);videos.set(c.id,entry);
+      layer.append(video);root.append(layer);$('preview-layers').append(root);videos.set(c.id,entry);
     }
     const entry=videos.get(c.id),{layer,video}=entry;
     if(entry.url!==previewUrl){entry.mediaId=previewId;entry.url=previewUrl;video.src=previewUrl;}
-    layer.style.zIndex=String(z.get(c.id));
+    entry.root.style.zIndex=String(z.get(c.id));
     const elapsed=position-c.startMs;
     const motion=transitionMotion(c,elapsed),animation=clipMotionAt(c.clipMotion,elapsed,duration(c));
     const bg=c.canvasBackground||defaultCanvasBackground();
@@ -961,7 +965,12 @@ function syncMedia() {
       if(!entry.dip){entry.dip=el('div','transition-dip');$('preview-layers').append(entry.dip);}
       entry.dip.style.zIndex=String(z.get(c.id)-2);entry.dip.style.background=motion.dip.color;entry.dip.style.opacity=String(motion.dip.opacity);
     } else if(entry.dip){entry.dip.remove();entry.dip=null;}
-    layer.style.mixBlendMode=c.blendMode||'normal';
+    entry.root.style.mixBlendMode=c.blendMode||'normal';
+    const surface=surfacePreview?.id===c.id?surfacePreview.surface:c.surface;
+    if(hasClipSurface(surface)) {
+      if(!entry.surfaceFilter)entry.surfaceFilter=createSurfaceFilter();
+      entry.root.style.filter=entry.surfaceFilter.update(surface,entry.root.clientWidth,entry.root.clientHeight);
+    } else {entry.root.style.filter='';entry.surfaceFilter?.destroy();entry.surfaceFilter=null;}
     const effects=layerEffectsAt(layerPreview?.id===c.id?{...c,...layerPreview.settings}:c,elapsed);
     let effectCss='';
     if(effects.blur||effects.sharpen||effects.vignette||effects.grain) {
@@ -1013,7 +1022,7 @@ function syncMedia() {
   }
   for(const [id,{layer,video,dip,effectFilter,bgLayer,bgMedia}] of videos)if(!wantedVideos.has(id)){
     if(video.tagName==='VIDEO')previewCache.release(video);if(bgMedia?.tagName==='VIDEO')bgMedia.pause();
-    layer.remove();dip?.remove();bgLayer?.remove();effectFilter?.destroy();videos.delete(id);
+    videos.get(id)?.surfaceFilter?.destroy();videos.get(id)?.root.remove();dip?.remove();bgLayer?.remove();effectFilter?.destroy();videos.delete(id);
   }
   const wantedAdjustments=new Set();
   for(const a of activeAdjustments) {
@@ -1309,6 +1318,9 @@ $('add-video-effect').addEventListener('click',()=>censorEditor.close(),{capture
 setupLayerEffectEditor({getClip:()=>{const c=project?.clips.find(c=>c.id===selected);return c&&{...c,timelineDuration:duration(c)};},
   getPosition:()=>position,seekTo:ms=>{stop();seek(ms);},preview:(id,settings)=>{layerPreview=id?{id,settings}:null;syncMedia();},
   save:(id,settings)=>command('setClipSettings',{clipId:id,settings})});
+setupClipSurfaceEditor({getClip:()=>{const c=project?.clips.find(c=>c.id===selected);return c&&{...c,timelineDuration:duration(c)};},
+  getPosition:()=>position,seekTo:ms=>{stop();seek(ms);},preview:(id,settings)=>{surfacePreview=id?{id,...settings}:null;if(project)syncMedia();},
+  save:(clipId,settings)=>command('setClipSettings',{clipId,settings})});
 setupColorAutomationEditor({getClip:()=>{const c=project?.clips.find(c=>c.id===selected);return c&&{...c,timelineDuration:duration(c)};},
   getPosition:()=>position,seekTo:ms=>{stop();seek(ms);},preview:(id,settings)=>{layerPreview=id?{id,settings}:null;syncMedia();},
   save:(id,settings)=>command('setClipSettings',{clipId:id,settings})});
