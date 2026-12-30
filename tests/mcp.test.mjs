@@ -72,6 +72,7 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     assert.ok(list.result.tools.find(t=>t.name==='clip_settings').inputSchema.properties.settings.properties.layerEffectKeys);
     assert.ok(list.result.tools.find(t=>t.name==='clip_settings').inputSchema.properties.settings.properties.surface);
     assert.ok(list.result.tools.find(t=>t.name==='clip_settings').inputSchema.properties.settings.properties.audioMix);
+    assert.deepEqual(list.result.tools.find(t=>t.name==='clip_settings').inputSchema.properties.settings.properties.pitchSemitones,{type:'integer',minimum:-12,maximum:12});
     assert.ok(list.result.tools.find(t=>t.name==='clip_settings').inputSchema.properties.settings.properties.canvasBackground);
     assert.ok(list.result.tools.find(t=>t.name==='clip_settings').inputSchema.properties.settings.properties.opacityKeyframes);
     assert.ok(list.result.tools.find(t=>t.name==='clip_settings').inputSchema.properties.settings.properties.extraMasks);
@@ -205,6 +206,9 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     const mixed=await rpc('tools/call',{name:'clip_settings',arguments:{clipId:clip.id,settings:{audioMix:{eq:[0,0,3,0,0],pan:-25,compressor:{thresholdDb:-20,ratio:3,attackMs:10,releaseMs:200}}}}});
     assert.ok(!mixed.result.isError,JSON.stringify(mixed));
     assert.equal(JSON.parse(mixed.result.content[0].text).clips.find(c=>c.id===clip.id).audioMix.pan,-25);
+    const pitched=await rpc('tools/call',{name:'clip_settings',arguments:{clipId:clip.id,settings:{pitchSemitones:-5}}});
+    assert.ok(!pitched.result.isError,JSON.stringify(pitched));
+    assert.equal(JSON.parse(pitched.result.content[0].text).clips.find(c=>c.id===clip.id).pitchSemitones,-5);
     const hsl=await rpc('tools/call',{name:'clip_settings',arguments:{clipId:clip.id,settings:{hsl:{red:{hue:45},blue:{saturation:-20}}}}});
     assert.ok(!hsl.result.isError,JSON.stringify(hsl));
     const {defaultHsl}=await import('../public/hsl.js');const hslEnd=defaultHsl();hslEnd.red.hue=90;

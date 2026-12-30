@@ -82,6 +82,7 @@ import {videoRates,gifRates,frameRateExpression,validEncoding,availableVideoEnco
 import {createHardwareProbe} from './hardware-encoders.mjs';
 import {hasClipSurface,surfaceGraph} from './public/clip-surface.js';
 import {validLoopMotion,shiftLoopMotion,loopExpression} from './public/loop-motion.js';
+import {validPitch,pitchFilters} from './public/audio-pitch.js';
 const exec = promisify(execFile);
 let encoderCache,listingCache;
 function encoderListing() {
@@ -111,6 +112,28 @@ const root = path.dirname(fileURLToPath(import.meta.url));
 const data = path.resolve(process.env.BLOODCUT_DATA || path.join(root,'.bloodcut'));
 const filmFrame=createFilmFrameCache(path.join(data,'film-frames'));
 const mediaDir = path.join(data,'media');
+const pitchDir=path.join(data,'pitch-cache'),pitchJobs=new Map();
+async function preparePitch(m,semitones) {
+  if(!m?.hasAudio||m.offline||!fs.existsSync(m.path)||!validPitch(semitones)||!semitones)throw Error('Medio o tono inválido');
+  const key=createHash('sha256').update('pitch-v1:'+(m.sha256||m.id+':'+m.path)+':'+semitones).digest('hex');
+  const file=path.join(pitchDir,key+'.flac');
+  if(fs.existsSync(file))return '/api/pitch-media/'+key;
+  if(!pitchJobs.has(key)) {
+    const job=(async()=>{
+      await fsp.mkdir(pitchDir,{recursive:true});
+      const temp=path.join(pitchDir,key+'-'+randomUUID()+'.flac');
+      try {
+        await exec(process.env.FFMPEG||'ffmpeg',['-v','error','-i',m.path,'-vn','-af',
+          'aresample=48000'+pitchFilters(semitones)+',apad,atrim=duration='+m.durationMs/1000,
+          '-c:a','flac',temp],{windowsHide:true,maxBuffer:1024*1024});
+        await fsp.rename(temp,file);
+      } finally {await fsp.rm(temp,{force:true}).catch(()=>{});}
+    })().finally(()=>pitchJobs.delete(key));
+    pitchJobs.set(key,job);
+  }
+  await pitchJobs.get(key);
+  return '/api/pitch-media/'+key;
+}
 const projectFile = path.join(data,'project.json');
 const recovery=createProjectRecovery(path.join(data,'recovery'));
 const port = Number(process.env.BLOODCUT_PORT || 4317);
@@ -1492,6 +1515,7 @@ function json(res,status,obj) {res.writeHead(status,{'Content-Type':'application
 async function body(req,limit=1024*1024) {let s='';for await(const chunk of req){s+=chunk;if(s.length>limit) throw Error('Solicitud demasiado grande');}return JSON.parse(s||'{}');}
 const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.webp':'image/webp','.ico':'image/x-icon','.ttf':'font/ttf','.mp4':'video/mp4','.webm':'video/webm','.mp3':'audio/mpeg','.wav':'audio/wav','.mov':'video/quicktime'};
 mime['.gif']='image/gif';
+mime['.flac']='audio/flac';
 function serveFile(req,res,file) {
   const st=fs.statSync(file);const headers={'Content-Type':mime[path.extname(file).toLowerCase()]||'application/octet-stream','Accept-Ranges':'bytes','X-Content-Type-Options':'nosniff'};
   const range=req.headers.range;
@@ -1907,7 +1931,9 @@ function rampAudio(filters,n,clip) {
     return a;
   },[]):candidates;
   const parts=cuts.length-1,base='ramp'+n;
-  filters.push('['+n+':a]aresample=48000,asetpts=PTS-STARTPTS,asplit='+parts+
+  const pitch=clip.pitchSemitones??0;
+  const pitchChain=pitch?pitchFilters(pitch)+',apad,atrim=duration='+len/1000+',asetpts=PTS-STARTPTS':'';
+  filters.push('['+n+':a]aresample=48000,asetpts=PTS-STARTPTS'+pitchChain+',asplit='+parts+
     Array.from({length:parts},(_,i)=>'['+base+'in'+i+']').join(''));
   for(let i=0;i<parts;i++) {
     const a=cuts[i],b=cuts[i+1],dt=(sourceToTime(clip,b)-sourceToTime(clip,a))/1000;
@@ -2113,7 +2139,8 @@ async function exportVideo(options={},source=project,internal={}) {
       filters.push(vf+'[v'+n+']');videos.push({n,id:clip.id,label:'v'+n,trackId:clip.trackId,startMs:clip.startMs,start,end,len,keyframes:clip.keyframes,blendMode:settings.blendMode,settings});
     }
     if(!videoOnly&&m.hasAudio&&!settings.muted&&trackAudible(track,solo)&&(settings.volumePct>0||clip.volumeKeyframes?.some(k=>k.volumePct>0))) {
-      let af=clip.speedCurve?rampAudio(filters,n,clip)+'anull':'['+n+':a]aresample=48000,asetpts=PTS-STARTPTS'+tempoFilters(speed(clip));
+      const pitch=settings.pitchSemitones?pitchFilters(settings.pitchSemitones)+',apad,atrim=duration='+(clip.outMs-clip.inMs)/1000+',asetpts=PTS-STARTPTS':'';
+      let af=clip.speedCurve?rampAudio(filters,n,clip)+'anull':'['+n+':a]aresample=48000,asetpts=PTS-STARTPTS'+pitch+tempoFilters(speed(clip));
       let automationFile='';
       if(settings.audioMixKeys.length>1) {
         automationFile='audio-'+id+'-'+n+'.txt';audioFiles.push(automationFile);
@@ -2490,9 +2517,19 @@ const server=http.createServer(async(req,res)=>{
     const origin=req.headers.origin;if(origin&&!['http://127.0.0.1:'+port,'http://localhost:'+port].includes(origin)) return json(res,403,{error:'Origen inválido'});
     const u=new URL(req.url,'http://127.0.0.1:'+port), p=u.pathname;
     if(p==='/api/session'&&req.method==='GET') return json(res,200,{token});
+    if(p.startsWith('/api/pitch-media/')&&req.method==='GET') {
+      const key=p.slice('/api/pitch-media/'.length);
+      if(!/^[a-f0-9]{64}$/.test(key))return json(res,404,{error:'Audio no disponible'});
+      const file=path.join(pitchDir,key+'.flac');
+      return fs.existsSync(file)?serveFile(req,res,file):json(res,404,{error:'Audio no disponible'});
+    }
     const bundleDownload=p==='/api/project/bundle'&&req.method==='GET'&&u.searchParams.get('key')===token;
     if(p.startsWith('/api/') && req.headers['x-bloodcut-token']!==token && !bundleDownload && !p.startsWith('/api/media/') && !p.startsWith('/api/proxy-media/') && !p.startsWith('/api/thumbnail/') && !p.startsWith('/api/film-frame/') && !p.startsWith('/api/export/')) return json(res,403,{error:'Acceso denegado'});
     if(p==='/api/state'&&req.method==='GET') return json(res,200,project);
+    if(p==='/api/pitch-preview'&&req.method==='POST') {
+      const b=await body(req),m=project.media.find(x=>x.id===b.mediaId);
+      return json(res,200,{url:await preparePitch(m,b.semitones)});
+    }
     if(p==='/api/recovery'&&req.method==='GET') return json(res,200,{snapshots:await recovery.list(),startupRecovered});
     if(p==='/api/clipboard'&&req.method==='POST') {const b=await body(req);return json(res,200,await serial(()=>captureClips(b)));}
     if(p==='/api/stickers'&&req.method==='GET') return json(res,200,stickers);

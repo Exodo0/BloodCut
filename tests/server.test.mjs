@@ -19,6 +19,48 @@ import fsSync from 'node:fs';
 import {ZipFile} from 'yazl';
 import {defaultClipSurface} from '../public/clip-surface.js';
 import {loopTypes,defaultLoopMotion} from '../public/loop-motion.js';
+import {validPitch,pitchFilters} from '../public/audio-pitch.js';
+
+test('Tono de audio conserva la duración en vista previa y exportación',{timeout:90000},async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-pitch-'));let s;
+  try {
+    assert.equal(validPitch(13),false);assert.equal(validPitch(1.5),false);assert.equal(pitchFilters(0),'');
+    const ff=process.env.FFMPEG||'ffmpeg',source=path.join(dir,'tone.wav');
+    await exec(ff,['-v','error','-f','lavfi','-i','sine=frequency=440:sample_rate=48000:duration=1.2',source]);
+    s=await startServer(dir);
+    const imported=await fetch(s.url+'/api/import?name=tone.wav',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(source)});
+    assert.equal(imported.status,200);const m=await imported.json();
+    const cmd=async c=>{const r=await request(s,'/api/command',c);assert.equal(r.status,200,JSON.stringify(r.value));return r.value;};
+    await cmd({type:'addClip',clip:{id:'tone',mediaId:m.id,trackId:'audio-1',startMs:0,inMs:0,outMs:1200}});
+    const measure=async file=>{
+      const pcm=(await exec(ff,['-v','error','-i',file,'-ac','1','-ar','48000','-f','s16le','pipe:1'],{encoding:'buffer'})).stdout;
+      const samples=pcm.length/2,start=12000,end=Math.min(samples-1000,start+12000);let crossings=0;
+      for(let i=start+1;i<end;i++)if(pcm.readInt16LE((i-1)*2)<=0&&pcm.readInt16LE(i*2)>0)crossings++;
+      return {duration:samples/48000,hz:crossings*48000/(end-start)};
+    };
+    for(const [pitch,hz] of [[12,880],[-12,220]]) {
+      const preview=await request(s,'/api/pitch-preview',{mediaId:m.id,semitones:pitch});
+      assert.equal(preview.status,200,JSON.stringify(preview.value));
+      const previewFile=path.join(dir,'preview'+pitch+'.flac');
+      await fs.writeFile(previewFile,Buffer.from(await (await fetch(s.url+preview.value.url)).arrayBuffer()));
+      const p=await measure(previewFile);assert.ok(Math.abs(p.duration-1.2)<.03,JSON.stringify(p));assert.ok(Math.abs(p.hz-hz)<12,JSON.stringify(p));
+      assert.equal((await request(s,'/api/pitch-preview',{mediaId:m.id,semitones:pitch})).value.url,preview.value.url);
+      await cmd({type:'setClipSettings',clipId:'tone',settings:{pitchSemitones:pitch,speedPct:150}});
+      const start=await request(s,'/api/export',{format:'wav'});assert.equal(start.status,200,JSON.stringify(start.value));
+      let job;for(let i=0;i<400;i++){job=(await request(s,'/api/jobs/'+start.value.id)).value;if(job.status!=='running')break;await delay(100);}
+      assert.equal(job.status,'complete',job.error);
+      const file=path.join(dir,'out'+pitch+'.wav');await fs.writeFile(file,Buffer.from(await (await fetch(s.url+job.download)).arrayBuffer()));
+      const out=await measure(file);assert.ok(Math.abs(out.duration-.8)<.08,JSON.stringify(out));assert.ok(Math.abs(out.hz-hz)<15,JSON.stringify(out));
+    }
+    await cmd({type:'setClipSettings',clipId:'tone',settings:{pitchSemitones:7,speedCurve:[{at:0,rate:100},{at:1000,rate:150}]}});
+    const ramp=await request(s,'/api/export',{format:'wav'});assert.equal(ramp.status,200);
+    let job;for(let i=0;i<400;i++){job=(await request(s,'/api/jobs/'+ramp.value.id)).value;if(job.status!=='running')break;await delay(100);}
+    assert.equal(job.status,'complete',job.error);
+    assert.equal((await request(s,'/api/command',{type:'setClipSettings',clipId:'tone',settings:{pitchSemitones:13}})).status,400);
+    assert.equal((await request(s,'/api/pitch-preview',{mediaId:m.id,semitones:0})).status,400);
+    assert.equal((await fetch(s.url+'/api/pitch-media/invalid')).status,404);
+  }finally{await cleanup(s,dir);}
+});
 
 test('Gráficos en bucle exportan movimiento y conservan la fase al dividir',{timeout:90000},async()=>{
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-loop-'));let s;
