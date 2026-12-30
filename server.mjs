@@ -26,6 +26,7 @@ import {blendFilter} from './public/blending.js';
 import {colorCurveFilter} from './public/color-curves.js';
 import {colorMatchCurves,matchColorSamples} from './public/color-match.js';
 import {analyzeScopes,scopeKinds} from './public/video-scopes.js';
+import {validTimebase,frameAtMs,frameToMs,frameSeconds} from './public/project-timebase.js';
 import {sliceCurveKeys,validCurveKeys} from './public/curve-automation.js';
 import {hasHsl,hslCube,mergeHsl} from './public/hsl.js';
 import {hslAt,sliceHslKeys,validHslKeys,HSL_HALD_SIDE} from './public/hsl-automation.js';
@@ -178,7 +179,8 @@ async function analyzeVideoScopes({frameMs,kind='all',includeBins=false}={}) {
   if(scopeAnalysisRunning)throw Error('Ya hay un análisis de imagen en curso');
   scopeAnalysisRunning=true;let id,job;
   try {
-    const render=await exportVideo({format:'png',resolution:480,fps:30,frameMs},snapshot);
+    const fps=snapshot.frameRate??30;
+    const render=await exportVideo({format:'png',resolution:480,fps,frameMs},snapshot);
     id=render.id;job=jobs.get(id);
     while(job.status==='running')await new Promise(resolve=>setTimeout(resolve,100));
     if(job.status!=='complete')throw Error(job.error||'No se pudo componer el fotograma');
@@ -186,7 +188,7 @@ async function analyzeVideoScopes({frameMs,kind='all',includeBins=false}={}) {
       '-filter_threads','1','-vf','scale=192:108:flags=area,format=rgb24','-frames:v','1','-threads','1','-f','rawvideo','pipe:1'],
       {encoding:'buffer',windowsHide:true,timeout:30000,maxBuffer:1024*1024});
     const {bins,...summary}=analyzeScopes(stdout,192,108,kind==='all'?scopeKinds:[kind]);
-    return {...summary,frameMs:Math.floor(frameMs*30/1000)*1000/30,revision:snapshot.revision,...(includeBins?{bins}:{})};
+    return {...summary,frameMs:frameToMs(frameAtMs(frameMs,fps),fps),revision:snapshot.revision,...(includeBins?{bins}:{})};
   } finally {
     if(job?.output)await fsp.rm(job.output,{force:true}).catch(()=>{});
     if(id)jobs.delete(id);
@@ -198,7 +200,7 @@ const recovery=createProjectRecovery(path.join(data,'recovery'));
 const projectLibrary=createProjectLibrary(path.join(data,'projects'));
 const port = Number(process.env.BLOODCUT_PORT || 4317);
 const token = randomBytes(32).toString('hex');
-const initial = () => ({version:1,projectId:randomUUID(),projectName:'Proyecto sin título',revision:0,media:[],tracks:[{id:'video-1',kind:'video',name:'Video 1'},{id:'audio-1',kind:'audio',name:'Audio 1'}],clips:[],captions:[],titles:[],markers:[],adjustments:[]});
+const initial = () => ({version:1,projectId:randomUUID(),projectName:'Proyecto sin título',frameRate:30,timecodeMode:'nonDrop',revision:0,media:[],tracks:[{id:'video-1',kind:'video',name:'Video 1'},{id:'audio-1',kind:'audio',name:'Audio 1'}],clips:[],captions:[],titles:[],markers:[],adjustments:[]});
 function validTitle(t) {
   return t&&typeof t.text==='string'&&t.text.trim().length>0&&t.text.length<=500&&
     Number.isSafeInteger(t.startMs)&&Number.isSafeInteger(t.endMs)&&t.startMs>=0&&t.endMs>t.startMs&&
@@ -313,6 +315,7 @@ function refreshSubjectLinks(next,previous) {
 }
 async function save(next, remember=true, replaceProject=false) {
   if(next.projectName!=null&&!validProjectName(next.projectName))throw Error('Nombre de proyecto inválido');
+  if(!validTimebase(next.frameRate??30,next.timecodeMode??'nonDrop'))throw Error('Frecuencia o código de tiempo inválidos');
   if(!validCanvasGuides(next.canvasGuides))throw Error('Guías del lienzo inválidas');
   if(!validCompoundLibrary(next))throw Error('Biblioteca de compuestos inválida');
   if(!validTitleTemplates(next.titleTemplates))throw Error('Biblioteca de títulos inválida');
@@ -872,6 +875,10 @@ async function command(c) {
       const guides={...defaultCanvasGuides(),...project.canvasGuides,...c.guides};
       if(!validCanvasGuides(guides))throw Error('Guías del lienzo inválidas');
       return save({...project,canvasGuides:guides,revision:project.revision+1});
+    }
+    if(c.type==='setTimebase') {
+      if(!validTimebase(c.frameRate,c.timecodeMode))throw Error('Frecuencia o código de tiempo inválidos');
+      return save({...project,frameRate:c.frameRate,timecodeMode:c.timecodeMode??'nonDrop',revision:project.revision+1});
     }
     if(c.type==='setCanvas') {
       const size=c.canvasSize??project.canvasSize;
@@ -2134,7 +2141,7 @@ function rampAudio(filters,n,clip) {
 async function validateExport(options={},source=project) {
   if(!options||typeof options!=='object'||Array.isArray(options))throw Error('Ajustes de exportación inválidos');
   if(!source.clips.length&&!source.titles?.length&&!source.captions?.length) throw Error('No hay contenido para exportar');
-  const {resolution=1080,fps=30,quality='balanced',format='mp4',range,frameMs=0,gifLoop=true,codec='h264',videoKbps=0,audioKbps=0,encoderMode='software',alpha=false}=options;
+  const {resolution=1080,fps=options.format==='gif'?15:(source.frameRate??30),quality='balanced',format='mp4',range,frameMs=0,gifLoop=true,codec='h264',videoKbps=0,audioKbps=0,encoderMode='software',alpha=false}=options;
   if(![480,720,1080,2160,'canvas'].includes(resolution)||!(format==='gif'?gifRates:videoRates).includes(fps)||
     !['small','balanced','high'].includes(quality)||!['mp4','mov','webm','wav','mp3','gif','png'].includes(format)||typeof gifLoop!=='boolean'||
     !validEncoding({format,codec,videoKbps,audioKbps,encoderMode,alpha}))throw Error('Ajustes de exportación inválidos');
@@ -2155,7 +2162,7 @@ async function validateExport(options={},source=project) {
 async function exportVideo(options={},source=project,internal={}) {
   const snapshot=structuredClone(source);
   const {rate,encoder}=await validateExport(options,snapshot);
-  const {resolution=1080,fps=30,quality='balanced',format='mp4',range,frameMs=0,gifLoop=true,codec='h264',videoKbps=0,audioKbps=0,encoderMode='software',alpha=false}=options;
+  const {resolution=1080,fps=options.format==='gif'?15:(snapshot.frameRate??30),quality='balanced',format='mp4',range,frameMs=0,gifLoop=true,codec='h264',videoKbps=0,audioKbps=0,encoderMode='software',alpha=false}=options;
   const transparent=!!internal.compound||alpha;
   const audioOnly=['wav','mp3'].includes(format);
   const videoOnly=['gif','png'].includes(format);
@@ -2321,7 +2328,7 @@ async function exportVideo(options={},source=project,internal={}) {
           const scale=canvasBlurScale(bg),bw=Math.ceil(width*scale/2)*2,bh=Math.ceil(height*scale/2)*2;
           bf='[backgroundsrc'+n+']setpts='+pts+',scale='+bw+':'+bh+':force_original_aspect_ratio=increase,crop='+bw+':'+bh+',crop='+width+':'+height+',setsar=1';
           if(bg.blur)bf+=',gblur=sigma='+canvasBlurSigma(bg,width,height)+':steps=3';
-        } else bf='color=c=0x'+bg.color.slice(1)+':s='+width+'x'+height+':r='+fps+':d='+len/1000;
+        } else bf='color=c=0x'+bg.color.slice(1)+':s='+width+'x'+height+':r='+rate+':d='+len/1000;
         bf+=',format=yuva420p';
         if(fadeIn)bf+=',fade=t=in:st=0:d='+fadeIn+':alpha=1';
         if(fadeOut)bf+=',fade=t=out:st='+Math.max(0,len/1000-fadeOut)+':d='+fadeOut+':alpha=1';
@@ -2546,7 +2553,7 @@ async function exportVideo(options={},source=project,internal={}) {
     filters.push('['+last+']trim=start='+exportRange.startMs/1000+':end='+exportRange.endMs/1000+',setpts=PTS-STARTPTS[rangevideo]');last='rangevideo';
   }
   if(format==='png') {
-    filters.push('['+last+']trim=start='+(Math.floor(frameMs*fps/1000)/fps)+',setpts=PTS-STARTPTS[stillframe]');last='stillframe';
+    filters.push('['+last+']trim=start='+frameSeconds(frameAtMs(frameMs,fps),fps)+',setpts=PTS-STARTPTS[stillframe]');last='stillframe';
   }
   args.push('-filter_complex',filters.join(';'),'-map','['+last+']');
   }

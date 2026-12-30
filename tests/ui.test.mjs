@@ -960,6 +960,16 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:240000,skip:
       const restored=await evaluate("(async()=>{const {token}=await (await fetch('/api/session')).json();return (await (await fetch('/api/state',{headers:{'x-bloodcut-token':token}})).json()).projectId})()");
       assert.equal(restored,original);
       }
+      {
+      await evaluate("document.getElementById('timebase-rate').value='25';document.getElementById('timebase-rate').dispatchEvent(new Event('change'));document.getElementById('timebase-save').click();true");
+      await waitFor(()=>evaluate("document.getElementById('timebase-status').textContent.includes('guardada')"));
+      await evaluate("document.getElementById('timebase-code').value='00:00:00:05';document.getElementById('timebase-jump').click();document.activeElement.blur();document.body.dispatchEvent(new KeyboardEvent('keydown',{code:'ArrowRight',bubbles:true}));true");
+      assert.equal(await evaluate("document.getElementById('timecode-display').textContent"),'00:00:00:06');
+      assert.equal(await evaluate("Number(document.getElementById('seek').value)"),240);
+      await evaluate("document.getElementById('export').click();true");
+      assert.equal(await evaluate("document.getElementById('export-fps').value"),'25');
+      await evaluate("document.getElementById('export-close').click();true");
+      }
     }
   }finally{
     ws?.close();browser?.kill();server.kill();

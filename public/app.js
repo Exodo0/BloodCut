@@ -36,6 +36,8 @@ import {setupVisualTransform} from './visual-transform-editor.js';
 import {setupCanvasGuides} from './canvas-guides-editor.js';
 import {setupVideoScopes} from './video-scopes-editor.js';
 import {setupProjectLibrary} from './project-library-editor.js';
+import {setupTimebaseEditor} from './project-timebase-editor.js';
+import {snapFrame,stepFrame,formatTimecode,frameAtMs,frameToMs} from './project-timebase.js';
 import {wavFromAudio} from './voiceover.js';
 import {setupKeyframeGraph} from './keyframe-graph-editor.js';
 import {stickers} from './stickers.js';
@@ -276,7 +278,7 @@ function snapTime(at,ignore,disabled=false) {
     ...(project.workRange&&ignore!=='work-range'?[project.workRange.startMs,project.workRange.endMs]:[])];
   const nearest=points.reduce((a,b)=>Math.abs(b-at)<Math.abs(a-at)?b:a);
   const ruler=$('ruler'),tolerance=Math.max(1,Math.min(100,Math.max(10000,total()*1.08)*8/Math.max(1,ruler.clientWidth)));
-  return Math.max(0,Math.round(Math.abs(nearest-at)<=tolerance?nearest:at));
+  return Math.max(0,Math.abs(nearest-at)<=tolerance?Math.round(nearest):snapFrame(at,project.frameRate??30));
 }
 function trimHandle(clip,c,lane,scale,side) {
   const handle=el('span','trim-handle trim-'+side);
@@ -1176,6 +1178,7 @@ function syncMedia() {
   });
   captionNode.hidden=!caps.length;
   $('seek').max = Math.max(1,total()); $('seek').value = position; $('time').textContent = clock(position);
+  $('timecode-display').textContent=formatTimecode(position,project?.frameRate??30,project?.timecodeMode??'nonDrop');
   const scale = Math.max(10000,total()*1.08);
   document.querySelectorAll('.playhead').forEach(h => h.style.setProperty('--playhead',position/scale*100+'%'));
   visualEditor?.update();
@@ -1223,6 +1226,7 @@ function render() {
   const canvas=resolveCanvas(project);
   canvasGuidesEditor.update();
   videoScopes.update();
+  timebaseEditor.update();
   $('canvas-select').value=project.canvas||'vertical';
   $('canvas-custom-open').hidden=project.canvas!=='custom';
   $('export-canvas-size').textContent='Dimensiones del lienzo · '+canvas.width+' × '+canvas.height;
@@ -1468,6 +1472,7 @@ function afterProjectSwitch() {
   timelineClipboard=null;attributeClipboard=null;mediaLibrary?.reset();selectOnly(null);position=0;render();status('Proyecto abierto');
 }
 const localProjects=setupProjectLibrary({api,command,getProject:()=>project,prepare:stop,afterSwitch:afterProjectSwitch});
+const timebaseEditor=setupTimebaseEditor({getProject:()=>project,getDuration:total,save:settings=>command('setTimebase',settings),seek:ms=>{stop();seek(ms);}});
 $('new-project').onclick = async () => {if(confirm('¿Crear un proyecto vacío? El actual se conservará en Proyectos.')&&await command('newProject')){stop();afterProjectSwitch();}};
 $('open-project').onclick = () => $('project-file').click();
 $('project-file').onchange = async e => {
@@ -1492,14 +1497,15 @@ $('save-project').onclick = () => {
   a.download='BloodCut.bloodcut';a.click();status('Preparando descarga del proyecto con sus medios…');
 };
 $('split').onclick = async () => {
+  const fps=project.frameRate??30,at=$('snap').checked?frameToMs(frameAtMs(position,fps),fps):Math.round(position);
   if(selectedText){
     const {kind,id}=selectedText,item=project[kind==='title'?'titles':'captions'].find(t=>t.id===id),newId=uid();
-    if(!item||position<=item.startMs||position>=item.endMs)return status('Coloca el cursor dentro del texto seleccionado.');
-    if(await command('splitText',{kind,id,atMs:Math.round(position),newId}))selectText(kind,newId);return;
+    if(!item||at<=item.startMs||at>=item.endMs)return status('Coloca el cursor dentro del texto seleccionado.');
+    if(await command('splitText',{kind,id,atMs:at,newId}))selectText(kind,newId);return;
   }
   const c=project.clips.find(c => c.id===selected); if (!c) return;
-  if (position<=c.startMs || position>=c.startMs+duration(c)) return status('Coloca el cursor dentro del clip seleccionado.');
-  command('split',{clipId:c.id,atMs:Math.round(position),newId:uid()});
+  if (at<=c.startMs || at>=c.startMs+duration(c)) return status('Coloca el cursor dentro del clip seleccionado.');
+  command('split',{clipId:c.id,atMs:at,newId:uid()});
 };
 $('delete').onclick = async () => {
   if(selectedText){const {kind,id}=selectedText;if(await command(kind==='title'?'deleteTitle':'deleteCaption',{id}))$(kind==='title'?'title-reset':'caption-reset').click();return;}
@@ -1867,6 +1873,7 @@ $('export').onclick = () => {
   if(project.workRange)option.textContent='Rango de trabajo · '+clock(project.workRange.startMs)+' – '+clock(project.workRange.endMs);
   $('export-frame-time').max=seconds(Math.max(0,total()-1));
   $('export-frame-time').value=seconds(Math.max(0,Math.min(total()-1,Math.round(position))));
+  if($('export-format').value!=='gif')$('export-fps').value=String(project.frameRate??30);
   updateExportControls();
   $('export-dialog').showModal();
   api('/api/encoders').then(encoders=>{exportEncoders=encoders;updateExportControls();}).catch(()=>{
@@ -1940,6 +1947,7 @@ $('export-video-rate').oninput=()=>{
 };
 $('export-format').onchange=()=>{
   if($('export-format').value==='gif')$('export-fps').value='15';
+  else if([10,15].includes(+$('export-fps').value))$('export-fps').value=String(project.frameRate??30);
   updateExportControls();
 };
  $('export-alpha').onchange=updateExportControls;
@@ -1998,8 +2006,7 @@ setupShortcuts({run:action=>{
   if(action==='range-mark-in'||action==='range-mark-out'){markWorkRange(action==='range-mark-in'?'in':'out');return;}
   if(action==='deselect'){selectOnly(null);render();return;}
   if(action==='previous-frame'||action==='next-frame'){
-    const fps=media(project.clips.find(c=>c.id===selected)?.mediaId)?.fps||30;
-    seek(Math.round((Math.round(position*fps/1000)+(action==='next-frame'?1:-1))*1000/fps));return;
+    seek(stepFrame(position,action==='next-frame'?1:-1,project.frameRate??30));return;
   }
   if(action==='start'||action==='end'){seek(action==='start'?0:total());return;}
   $(action==='redo-alt'?'redo':action)?.click();

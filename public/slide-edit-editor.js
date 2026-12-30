@@ -26,7 +26,7 @@ export function setupSlideEditor({getProject,getSelected,save}) {
   f('open').onclick=()=>{
     const p=getProject();if(!p)return;
     choices=slideCandidates(p,getSelected());if(!choices.length)return;
-    revision=p.revision;f('pair').replaceChildren();
+    revision=p.revision;f('fps').value=p.frameRate??30;f('pair').replaceChildren();
     choices.forEach((v,i)=>{
       const option=document.createElement('option');option.value=i;
       option.textContent=[v.left.find(c=>c.id===v.leftId),v.middle.find(c=>c.id===v.middleId),

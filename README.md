@@ -4,15 +4,17 @@
   <img src="assets/blood-moon-hero.png" alt="Luna de sangre atravesada por un corte diagonal luminoso" width="900">
 </p>
 
-Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.100 incorpora una biblioteca de proyectos locales.
+Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.101 incorpora bases de tiempo por proyecto.
 
 ## Funciones
+
+- Configurar la base de tiempo del proyecto entre 23.976 y 60 fps. El código de tiempo permite saltar a un fotograma y admite drop-frame a 29.97 y 59.94 fps. Las flechas avanzan según la frecuencia del proyecto. **Ajustar** alinea arrastres a fotogramas y puntos cercanos. La exportación propone la frecuencia del proyecto y permite elegir otra. Codex dispone de `timebase_set` y `timecode_convert`.
 
 - Abrir **Proyectos** para crear, renombrar, duplicar, abrir y eliminar proyectos locales. Los cambios se guardan automáticamente y los duplicados comparten los archivos de medios. El proyecto activo debe cerrarse antes de eliminarlo de la biblioteca. **Guardar** sigue descargando un paquete portátil con sus medios. Codex puede administrar la biblioteca con las herramientas `project_library_*`.
 
 - Aplicar eco corto, reflexiones o eco rítmico al audio. Ajusta intervalo, repeticiones, decaimiento y mezcla desde **Eco de audio** y pulsa **Aplicar efectos**. También está disponible en `clip_settings` mediante `audioEcho`. Las repeticiones se recortan al final del clip.
 
-- Medir el fotograma del cursor con histograma RGB y luma, forma de onda, desfile RGB o vectorscopio. Abre **Monitores de color** y pulsa **Medir fotograma del cursor**. La muestra se genera desde la composición de exportación a 480p y 30 fps. Actualízala después de editar o mover el cursor. Desde Codex, `video_scopes_analyze` acepta `frameMs`, `kind` e `includeBins`.
+- Medir el fotograma del cursor con histograma RGB y luma, forma de onda, desfile RGB o vectorscopio. Abre **Monitores de color** y pulsa **Medir fotograma del cursor**. La muestra se genera desde la composición de exportación a 480p y la frecuencia del proyecto. Actualízala después de editar o mover el cursor. Desde Codex, `video_scopes_analyze` acepta `frameMs`, `kind` e `includeBins`.
 
 - Mostrar guías de tercios, centro o cuadrícula y áreas seguras de acción y texto. Activar el ajuste de bordes y centros al arrastrar capas en el visor. Las guías se guardan en el proyecto y no aparecen en la exportación. Codex puede configurarlas con `canvas_guides_set`.
 

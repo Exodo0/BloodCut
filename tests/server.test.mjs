@@ -21,6 +21,34 @@ import {defaultClipSurface} from '../public/clip-surface.js';
 import {loopTypes,defaultLoopMotion} from '../public/loop-motion.js';
 import {validPitch,pitchFilters} from '../public/audio-pitch.js';
 
+test('Base de tiempo gobierna exportación y captura de fotogramas fraccionarios',{timeout:120000},async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-timebase-'));let s;
+  try {
+    const ff=process.env.FFMPEG||'ffmpeg',file=path.join(dir,'frames.mp4');
+    await exec(ff,['-v','error','-f','lavfi','-i',"color=red:s=160x90:r=30:d=0.5,drawbox=color=blue:t=fill:enable='gte(n,1)'",'-c:v','libx264',file]);
+    s=await startServer(dir);
+    const imp=await fetch(s.url+'/api/import?name=frames.mp4',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(file)});
+    assert.equal(imp.status,200);const m=await imp.json();
+    const cmd=async c=>request(s,'/api/command',c);
+    assert.equal((await cmd({type:'setTimebase',frameRate:25,timecodeMode:'drop'})).status,400);
+    assert.equal((await cmd({type:'setTimebase',frameRate:29.97,timecodeMode:'drop'})).status,200);
+    await cmd({type:'setCanvas',canvas:'landscape'});
+    assert.equal((await cmd({type:'addClip',clip:{id:'c',mediaId:m.id,trackId:'video-1',startMs:0,inMs:0,outMs:400}})).status,200);
+    const render=async options=>{
+      const start=await request(s,'/api/export',options);assert.equal(start.status,200,JSON.stringify(start.value));let job;
+      for(let i=0;i<600;i++){job=(await request(s,'/api/jobs/'+start.value.id)).value;if(job.status!=='running')break;await delay(100);}
+      assert.equal(job.status,'complete',job.error);const out=path.join(dir,'out-'+start.value.id+'.'+options.format);
+      await fs.writeFile(out,Buffer.from(await (await fetch(s.url+job.download)).arrayBuffer()));return out;
+    };
+    const video=await render({format:'mp4',resolution:480});
+    const probe=JSON.parse((await exec(process.env.FFPROBE||'ffprobe',['-v','error','-select_streams','v:0','-show_entries','stream=avg_frame_rate','-of','json',video])).stdout);
+    assert.equal(probe.streams[0].avg_frame_rate,'30000/1001');
+    const pixel=async ms=>{const out=await render({format:'png',resolution:480,frameMs:ms});
+      return [...(await exec(ff,['-v','error','-i',out,'-vf','scale=2:2,format=rgb24','-frames:v','1','-f','rawvideo','pipe:1'],{encoding:'buffer'})).stdout.subarray(0,3)];};
+    const red=await pixel(0),blue=await pixel(33);assert.ok(red[0]>red[2]+100,JSON.stringify(red));assert.ok(blue[2]>blue[0]+100,JSON.stringify(blue));
+  } finally {await cleanup(s,dir);}
+});
+
 test('Proyectos locales conservan edición, duplican y sobreviven al reinicio',{timeout:120000},async()=>{
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-projects-'));let s;
   try {

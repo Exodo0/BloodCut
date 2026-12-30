@@ -464,6 +464,10 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     const library=await rpc('tools/call',{name:'project_library_duplicate',arguments:{id:active.projectId,name:'Copia MCP',expectedRevision:active.revision}});
     assert.ok(!library.result.isError,JSON.stringify(library));
     assert.ok(JSON.parse(library.result.content[0].text).projects.some(p=>p.name==='Copia MCP'));
+    const tb=await rpc('tools/call',{name:'timebase_set',arguments:{frameRate:29.97,timecodeMode:'drop',expectedRevision:active.revision}});
+    assert.ok(!tb.result.isError,JSON.stringify(tb));
+    const tc=await rpc('tools/call',{name:'timecode_convert',arguments:{timecode:'00:01:00;02'}});
+    assert.equal(JSON.parse(tc.result.content[0].text).frame,1800);
   } finally {
     reader?.close();mcp?.kill();server.kill();
     await new Promise(r=>server.exitCode!==null?r():server.once('close',r));

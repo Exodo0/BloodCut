@@ -26,7 +26,7 @@ export function setupRollEditor({getProject,getSelected,save}) {
   f('open').onclick=()=>{
     const p=getProject();if(!p)return;
     pairs=rollCandidates(p,getSelected());if(!pairs.length)return;
-    revision=p.revision;f('pair').replaceChildren();
+    revision=p.revision;f('fps').value=p.frameRate??30;f('pair').replaceChildren();
     pairs.forEach((v,i)=>{
       const option=document.createElement('option');option.value=i;
       option.textContent=label(v.left.find(c=>c.id===v.leftId))+' → '+label(v.right.find(c=>c.id===v.rightId));f('pair').append(option);

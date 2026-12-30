@@ -25,7 +25,7 @@ export function setupRippleTrimEditor({getProject,getSelected,save}) {
   }
   f('open').onclick=()=>{
     id=getSelected();const p=getProject();if(!p?.clips.some(c=>c.id===id))return;
-    revision=p.revision;f('side').value='tail';f('scope').value='track';choose();dialog.showModal();
+    revision=p.revision;f('fps').value=p.frameRate??30;f('side').value='tail';f('scope').value='track';choose();dialog.showModal();
   };
   f('side').onchange=choose;f('scope').onchange=render;
   f('slider').oninput=()=>{f('offset').value=f('slider').value;render();};

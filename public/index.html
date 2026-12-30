@@ -127,7 +127,19 @@
         <button id="speech-open" type="button" title="Crear voz desde texto">Texto a voz</button>
         <input id="seek" type="range" min="0" max="1" value="0" aria-label="Posición de reproducción" style="flex:1">
         <span id="time">00:00.000</span>
+        <output id="timecode-display" aria-label="Código de tiempo del proyecto">00:00:00:00</output>
       </div>
+      <details class="proxy-controls" id="timebase-controls">
+        <summary>Base de tiempo del proyecto</summary>
+        <div class="scope-controls">
+          <label>Fotogramas por segundo<select id="timebase-rate"><option>23.976</option><option>24</option><option>25</option><option>29.97</option><option selected>30</option><option>50</option><option>59.94</option><option>60</option></select></label>
+          <label>Código de tiempo<select id="timebase-mode"><option value="nonDrop">No drop-frame</option><option value="drop">Drop-frame</option></select></label>
+          <button id="timebase-save" type="button">Guardar base de tiempo</button>
+          <label>Ir a código de tiempo<input id="timebase-code" placeholder="00:00:00:00" aria-label="Código de tiempo de destino"></label>
+          <button id="timebase-jump" type="button">Ir al fotograma</button>
+          <output id="timebase-status" class="muted" aria-live="polite"></output>
+        </div>
+      </details>
       <details class="proxy-controls" id="video-scopes">
         <summary>Monitores de color</summary>
         <div class="scope-controls">
