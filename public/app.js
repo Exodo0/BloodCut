@@ -1682,7 +1682,7 @@ $('transition-easing-apply').onclick=()=>selected&&command('setClipSettings',{cl
 $('audio-transition-form').onsubmit = e => {
   e.preventDefault();if(selected)command('audioCrossfade',{clipId:selected,durationMs:Math.round(+$('audio-transition-ms').value*1000),curve:$('audio-transition-curve').value});
 };
-async function startProcessing(route,options,label) {
+async function startProcessing(route,options,label,onComplete=null) {
   if(!selected||stabilizationJob)return;
   try {
     const result=await api(route,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({clipId:selected,...options})});
@@ -1697,6 +1697,7 @@ async function startProcessing(route,options,label) {
           $('processing-status').textContent=j.status==='complete'?(j.quality?
             'Aplicado · '+(j.quality.reacquired||0)+' recuperados · '+(j.quality.occluded||0)+' con oclusión'+
             (j.quality.lowConfidence?' · Añade referencias donde falle el seguimiento.':''):'Procesamiento aplicado'):j.error||'Procesamiento cancelado';
+          if(j.status==='complete'&&onComplete)onComplete(j);
         }
       } catch(e){clearInterval(stabilizationPoll);stabilizationJob=null;render();$('processing-status').textContent=e.message;}
     },700);
@@ -1704,7 +1705,8 @@ async function startProcessing(route,options,label) {
   } catch(e){$('processing-status').textContent=e.message;return false;}
 }
 setupSubjectEditor({getClip:()=>project?.clips.find(c=>c.id===selected),getMedia:c=>media(c.stabilizedId)||media(c.mediaId),prepare:()=>stop(),
-  run:(anchors,mode)=>startProcessing('/api/track-subject',{anchors,mode},'Seguimiento de sujeto')});
+  run:(anchors,mode,censor)=>startProcessing('/api/track-subject',{anchors,mode,...(censor?{censor}:{})},'Seguimiento de sujeto',
+    mode==='censor'?j=>{censorEditor.openPlan(j.result);$('processing-status').textContent='Censura preparada para revisión';}:null)});
 $('subject-link').onclick=()=>selected&&command('attachSubject',{sourceClipId:selected,overlayClipId:$('subject-overlay').value,
   offsetX:+$('subject-offset-x').value,offsetY:+$('subject-offset-y').value});
 $('subject-refresh').onclick=()=>{

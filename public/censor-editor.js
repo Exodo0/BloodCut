@@ -6,7 +6,7 @@ export function setupCensorEditor({getProject,getPosition,getSelected,getCanvas,
   const $=id=>document.getElementById(id),panel=$('censor-panel'),box=$('censor-box');
   const field=k=>$('censor-'+k),clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
   const geometry=['x','y','width','height','feather'];
-  let draft=null,editing=null,keyTime=0,drag=null,signature='';
+  let draft=null,editing=null,keyTime=0,drag=null,signature='',planRevision=null;
   const length=()=>draft.endMs-draft.startMs;
   const cursor=()=>clamp(Math.round(getPosition()-draft.startMs),0,length());
   function fit(k) {
@@ -41,12 +41,12 @@ export function setupCensorEditor({getProject,getPosition,getSelected,getCanvas,
     if(k)keyTime=k.timeMs;
     return k;
   }
-  function close() {draft=null;editing=null;drag=null;panel.hidden=true;box.hidden=true;signature='';publish();}
-  function open(layer=null) {
+  function close() {draft=null;editing=null;planRevision=null;drag=null;panel.hidden=true;box.hidden=true;signature='';publish();}
+  function open(layer=null,plan=null) {
     if(!getProject())return;
     const c=getSelected(),start=c?c.startMs:Math.round(getPosition());
-    editing=layer?.id||null;
-    draft=layer?structuredClone(layer):{...adjustmentDefaults(),name:'Censura',id:crypto.randomUUID(),
+    editing=plan?null:layer?.id||null;planRevision=plan?.revision??null;
+    draft=plan?{...structuredClone(layer),id:crypto.randomUUID()}:layer?structuredClone(layer):{...adjustmentDefaults(),name:'Censura',id:crypto.randomUUID(),
       startMs:start,endMs:start+(c?duration(c):3000),censor:defaultCensor()};
     for(const k of ['name','mode','shape','strength'])field(k).value=(k==='name'?draft:draft.censor)[k];
     field('enabled').checked=draft.enabled;
@@ -59,6 +59,7 @@ export function setupCensorEditor({getProject,getPosition,getSelected,getCanvas,
     field('delete').hidden=!editing;field('status').textContent='';
     panel.hidden=false;keyTime=draft.censor.keys[0].timeMs;signature='';
     seekTo(draft.startMs+keyTime);publish();sync();
+    if(plan)field('status').textContent='Revisa la cobertura en toda la línea de tiempo. '+(plan.quality?.occluded?'Hay '+plan.quality.occluded+' muestras con oclusión.':'El seguimiento puede perder el sujeto.');
   }
   $('add-censor').onclick=()=>open();
   for(const k of ['name','mode','shape','strength','enabled'])field(k).addEventListener('input',()=>{
@@ -124,10 +125,10 @@ export function setupCensorEditor({getProject,getPosition,getSelected,getCanvas,
     e.preventDefault();if(!draft)return;
     if(!validCensor(draft.censor,length())||!draft.name.trim()){field('status').textContent='Revisa los valores de la zona.';return;}
     const {id,...settings}=draft;
-    if(await command(editing?'updateAdjustment':'addAdjustment',{id,settings}))close();
+    if(await command(editing?'updateAdjustment':'addAdjustment',{id,settings,...(planRevision!=null?{expectedRevision:planRevision}:{})}))close();
     else field('status').textContent='No se pudo guardar la censura.';
   };
   field('delete').onclick=async()=>{if(editing&&await command('deleteAdjustment',{id:editing}))close();};
   field('cancel').onclick=close;
-  return {open,sync,close:()=>{if(draft)close();}};
+  return {open,openPlan:plan=>open(plan.settings,plan),sync,close:()=>{if(draft)close();}};
 }

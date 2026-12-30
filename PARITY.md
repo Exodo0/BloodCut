@@ -6,6 +6,7 @@ BloodCut busca cubrir la edición cotidiana de video corto con una interfaz y gr
 
 | Área | Alcance |
 | --- | --- |
+| Censura seguida | Análisis guiado que prepara claves de una zona de censura sobre el lienzo. Revisión y guardado explícitos, margen, forma y efecto configurables. MCP devuelve un plan sin modificar el proyecto. La cobertura requiere revisión ante oclusiones. |
 | Coincidencia de color | Comparación local de fotogramas originales mediante distribuciones RGB, vista previa, intensidad y corrección reversible independiente de las curvas existentes. Interfaz y MCP. Los colores recortados y escenas muy distintas limitan el resultado. |
 | Reducción de ruido | Filtro espectral local con intensidad ajustable, vista previa en caché, exportación con tono y curvas de velocidad, copia de atributos y MCP. La reducción fuerte puede alterar la voz. |
 | Cámara lenta fluida | Interpolación local por movimiento a 30 o 60 fps de reproducción, para velocidad fija. Vista previa, exportación, cancelación, restauración y MCP. Requiere reprocesar al ampliar el rango o cambiar velocidad. Puede generar artefactos y no admite transparencia. |

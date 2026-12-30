@@ -36,6 +36,7 @@ import {sliceLayerEffectKeys,validLayerEffectKeys,effectPasses,effectExpression}
 import {sliceGradeKeys,validGradeKeys,animatedGradeFilter} from './public/color-automation.js';
 import {validTrackingAnchors,validTrackingFrames} from './public/subject-tracking.js';
 import {subjectOverlayFrames} from './public/subject-projection.js';
+import {trackedCensorKeys,validCensor} from './public/censor.js';
 import {createProxyCache} from './proxy-cache.mjs';
 import {streamProjectBundle,receiveProjectBundle,importProjectBundle} from './project-bundle.mjs';
 import {renderBackground} from './background-removal.mjs';
@@ -1625,10 +1626,14 @@ async function autoReframe(clipId) {
   });
   return {id,status:job.status,kind:job.kind};
 }
-async function trackReframe(clipId,anchors,mode='reframe') {
+async function trackReframe(clipId,anchors,mode='reframe',censorOptions=null) {
   const clip=project.clips.find(c=>c.id===clipId),source=project.media.find(m=>m.id===clip?.mediaId);
   if(!clip||!source?.hasVideo||source.hasImage||project.tracks.find(t=>t.id===clip.trackId)?.kind!=='video'||
-    !['reframe','track'].includes(mode)||!validTrackingAnchors(anchors,clip.inMs,clip.outMs)||clip.outMs-clip.inMs<300)throw Error('Selecciona un video y referencias válidas de al menos 0,3 s');
+    !['reframe','track','censor'].includes(mode)||!validTrackingAnchors(anchors,clip.inMs,clip.outMs)||clip.outMs-clip.inMs<300)throw Error('Selecciona un video y referencias válidas de al menos 0,3 s');
+  if(mode==='censor'&&(!censorOptions||!['solid','blur'].includes(censorOptions.mode)||
+    !['rectangle','ellipse'].includes(censorOptions.shape)||!Number.isInteger(censorOptions.strength)||
+    censorOptions.strength<1||censorOptions.strength>100||!Number.isInteger(censorOptions.padding)||
+    censorOptions.padding<0||censorOptions.padding>100))throw Error('Ajustes de censura inválidos');
   const medium=project.media.find(m=>m.id===clip.stabilizedId&&m.derivedFrom===source.id)||source;
   const shape=resolveCanvas(project),canvas=JSON.stringify(shape),aspect=medium.width/medium.height,target=shape.width/shape.height;
   const cropW=Math.min(1,target/aspect),cropH=Math.min(1,aspect/target);
@@ -1677,6 +1682,14 @@ async function trackReframe(clipId,anchors,mode='reframe') {
         if(job.status!=='running')throw Error('Cancelado');
         const current=project.clips.find(c=>c.id===clipId);
         if(JSON.stringify(current)!==JSON.stringify(clip)||JSON.stringify(resolveCanvas(project))!==canvas)throw Error('El clip o el lienzo cambiaron');
+        if(mode==='censor') {
+          const keys=trackedCensorKeys({...clip,trackingFrames},medium,shape,censorOptions.padding);
+          const censor={mode:censorOptions.mode,shape:censorOptions.shape,strength:censorOptions.strength,keys};
+          const settings={...adjustmentDefaults(),name:'Censura seguida',startMs:clip.startMs,endMs:clip.startMs+duration(clip),censor};
+          if(!keys.length||!validCensor(censor,duration(clip)))throw Error('No se pudo proyectar la zona al lienzo');
+          job.result={clipId,revision:project.revision,settings,quality};
+          return;
+        }
         await save({...project,revision:project.revision+1,clips:project.clips.map(c=>c.id===clipId?{...c,...(mode==='reframe'?{fit:'cover',cropFrames:keys}:{}),trackingMode:mode,trackingAnchors:anchors,trackingFrames,trackingQuality:quality}:c)});
       });
       job.status='complete';job.progress=1;job.clipId=clipId;job.quality=quality;
@@ -2779,7 +2792,7 @@ const server=http.createServer(async(req,res)=>{
     if(p==='/api/normalize'&&req.method==='POST') {const b=await body(req);return json(res,200,await normalizeAudio(b.clipId,b.target));}
     if(p==='/api/duck'&&req.method==='POST') {const b=await body(req);return json(res,200,await duckAudio(b.clipId,b.voiceId,b.depth));}
     if(p==='/api/reframe'&&req.method==='POST') {const b=await body(req);return json(res,200,await autoReframe(b.clipId));}
-    if(p==='/api/track-subject'&&req.method==='POST') {const b=await body(req);return json(res,200,await trackReframe(b.clipId,b.anchors,b.mode));}
+    if(p==='/api/track-subject'&&req.method==='POST') {const b=await body(req);return json(res,200,await trackReframe(b.clipId,b.anchors,b.mode,b.censor));}
     if(p.startsWith('/api/jobs/')&&req.method==='GET') {const j=jobs.get(p.split('/').pop());return json(res,j?200:404,publicJob(j)||{});}
     if(p.startsWith('/api/cancel/')&&req.method==='POST') {const j=cancelJob(p.split('/').pop());return json(res,j?200:404,publicJob(j)||{});}
     if(p.startsWith('/api/export/')&&req.method==='GET') {const j=jobs.get(p.split('/').pop());if(j?.status!=='complete')return json(res,404,{});return serveFile(req,res,j.output);}

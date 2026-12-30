@@ -904,6 +904,18 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:240000,skip:
       const strength=await evaluate("(async()=>{const {token}=await (await fetch('/api/session')).json();const p=await (await fetch('/api/state',{headers:{'x-bloodcut-token':token}})).json();return p.clips.find(c=>c.id==='smooth-ui').colorMatch.strength})()");
       assert.equal(strength,65);
       }
+      {
+      await evaluate("document.getElementById('subject-open').click();true");
+      await waitFor(()=>evaluate("document.getElementById('subject-dialog').open"));
+      await evaluate("document.getElementById('subject-mode').value='censor';document.getElementById('subject-mode').dispatchEvent(new Event('change'));document.getElementById('subject-run').click();true");
+      await waitFor(()=>evaluate("!document.getElementById('censor-panel').hidden && document.getElementById('censor-name').value==='Censura seguida'"))
+        .catch(async e=>{throw Error(e.message+' · '+await evaluate("document.getElementById('processing-status').textContent"));});
+      assert.equal(await evaluate("document.getElementById('censor-mode').value==='blur'"),true);
+      await evaluate("document.getElementById('censor-panel').requestSubmit();true");
+      await waitFor(()=>evaluate("document.getElementById('censor-panel').hidden"));
+      const saved=await evaluate("(async()=>{const {token}=await (await fetch('/api/session')).json();const p=await (await fetch('/api/state',{headers:{'x-bloodcut-token':token}})).json();return p.adjustments.some(a=>a.name==='Censura seguida' && a.censor.keys.length>=2)})()");
+      assert.equal(saved,true);
+      }
     }
   }finally{
     ws?.close();browser?.kill();server.kill();

@@ -2788,6 +2788,19 @@ test('Seguimiento guiado local usa el sujeto elegido y guarda referencias reutil
     const added=await request(s,'/api/command',{type:'addClip',clip:{id:'c',mediaId:m.id,trackId:'video-1',startMs:0,inMs:0,outMs:2000}});assert.equal(added.status,200);
     const anchors=[{sourceMs:0,x:63,y:250,width:125,height:222},{sourceMs:1500,x:250,y:250,width:125,height:222}];
     assert.equal((await request(s,'/api/track-subject',{clipId:'c',anchors:[{...anchors[0],width:1000}]})).status,400);
+    const censor={mode:'blur',shape:'ellipse',strength:85,padding:20};
+    const planned=await request(s,'/api/track-subject',{clipId:'c',anchors,mode:'censor',censor});assert.equal(planned.status,200);
+    let planJob;for(let i=0;i<1200;i++){planJob=(await request(s,'/api/jobs/'+planned.value.id)).value;if(planJob.status!=='running')break;await delay(100);}
+    assert.equal(planJob.status,'complete',planJob.error);
+    const plan=planJob.result,unchanged=(await request(s,'/api/state')).value;
+    assert.equal(unchanged.revision,added.value.revision);assert.equal(unchanged.adjustments.length,0);
+    assert.ok(plan.settings.censor.keys.length>=2&&plan.settings.censor.keys.length<=32);
+    assert.ok(plan.settings.censor.keys.at(-1).x>plan.settings.censor.keys[0].x);
+    const applied=await request(s,'/api/command',{type:'addAdjustment',settings:plan.settings,expectedRevision:plan.revision});
+    assert.equal(applied.status,200,JSON.stringify(applied.value));assert.equal(applied.value.adjustments.length,1);
+    const undoPlan=await request(s,'/api/command',{type:'undo'});assert.equal(undoPlan.status,200);
+    assert.equal(undoPlan.value.adjustments.length,0);
+    assert.equal((await request(s,'/api/track-subject',{clipId:'c',anchors,mode:'censor',censor:{...censor,padding:101}})).status,400);
     const start=await request(s,'/api/track-subject',{clipId:'c',anchors});assert.equal(start.status,200);
     let job;for(let i=0;i<1200;i++){job=(await request(s,'/api/jobs/'+start.value.id)).value;if(job.status!=='running')break;await delay(100);}
     assert.equal(job.status,'complete',job.error);assert.ok(job.quality.frames>=10);

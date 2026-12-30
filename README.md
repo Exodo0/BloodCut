@@ -8,6 +8,8 @@ Editor de video local para Windows x64, con interfaz de escritorio WebView2, mot
 
 ## Funciones
 
+- Preparar una zona de censura que siga un sujeto y revisar su trayectoria antes de guardarla.
+
 - Igualar el color de un clip con un fotograma de referencia y ajustar la intensidad.
 
 - Reducir ruido de fondo de audio localmente con intensidad ajustable.
@@ -236,6 +238,8 @@ En el inspector, ajusta **Tono (semitonos)** entre −12 y 12 y pulsa **Aplicar 
 En el inspector, ajusta **Reducción de ruido (%)** y pulsa **Aplicar efectos**. El valor 0 desactiva el filtro. La vista previa prepara una copia de audio en caché y la exportación aplica el filtro al clip. Funciona con tono y curvas de velocidad. Una reducción alta puede afectar la voz. Codex puede enviar `noiseReduction` entre 0 y 100 mediante `clip_settings`.
 
 En **Corrección de color**, pulsa **Igualar color con referencia**. Elige una imagen o video de la biblioteca y los tiempos de los fotogramas originales. Analiza, revisa la comparación y ajusta la intensidad antes de aplicar. La corrección se conserva separada de las curvas de color existentes y puede quitarse desde el mismo diálogo. El análisis usa distribuciones RGB y puede perder precisión con colores recortados o escenas muy distintas. Codex puede llamar a `color_match_analyze` y enviar `colorMatch` y la revisión devuelta a `clip_settings` como `expectedRevision`.
+
+Para seguir una zona de censura, selecciona un video y abre **Elegir sujeto y seguir**. Elige **Preparar censura seguida**, dibuja el rectángulo y configura forma, efecto y margen. Tras el análisis se abre la censura para revisar y ajustar sus claves antes de guardarla. La cobertura puede fallar con oclusiones o sujetos similares. Codex puede usar `censor_track_analyze`, consultar `job_status` y enviar `settings` y `revision` a `adjustment_add` como `expectedRevision`.
 
 En **Efectos de capa animables**, ajusta las intensidades y añade un fotograma en el tiempo deseado. Al mover el tiempo y cambiar la intensidad se crea otra clave. Codex puede editar `layerEffects` y `layerEffectKeys` con `clip_settings`. El visor aproxima la textura del grano de la exportación.
 

@@ -38,6 +38,12 @@ export function setupSubjectEditor({getClip,getMedia,prepare,run}) {
   function coord(e) {
     const r=stage.getBoundingClientRect();return {x:clamp((e.clientX-r.left)*1000/r.width,0,1000),y:clamp((e.clientY-r.top)*1000/r.height,0,1000)};
   }
+  function updateMode() {
+    const mode=$('subject-mode').value;
+    $('subject-censor-fields').hidden=mode!=='censor';
+    $('subject-run').textContent=({reframe:'Seguir y reencuadrar',track:'Guardar trayectoria',censor:'Preparar censura'})[mode];
+  }
+  $('subject-mode').onchange=updateMode;
   $('subject-open').onclick=()=>{
     clip=getClip();if(!clip)return;const m=getMedia(clip);if(!m)return;
     prepare();anchors=(clip.trackingAnchors||[]).filter(a=>a.sourceMs>=clip.inMs&&a.sourceMs<clip.outMs).map(a=>({...a}));
@@ -45,6 +51,7 @@ export function setupSubjectEditor({getClip,getMedia,prepare,run}) {
     const ratio=m.width/m.height;stage.style.aspectRatio=m.width+' / '+m.height;stage.style.width='min(100%, '+(48*ratio)+'vh)';
     $('subject-time').max=Math.max(1,duration(clip)-1);$('subject-time').value=initial?clamp(sourceToTime(clip,initial.sourceMs-clip.inMs),0,duration(clip)-1):0;
     $('subject-mode').value=clip.trackingMode||'reframe';
+    updateMode();
     review=trackingReviewRanges(clip.trackingFrames,clip.inMs,clip.outMs);
     const reviewSelect=$('subject-review');reviewSelect.replaceChildren();
     $('subject-review-panel').hidden=!review.length;
@@ -97,5 +104,14 @@ export function setupSubjectEditor({getClip,getMedia,prepare,run}) {
   $('subject-add').onclick=add;
   $('subject-close').onclick=()=>dialog.close();
   dialog.addEventListener('close',()=>{video.pause();video.removeAttribute('src');video.load();clip=null;drag=null;review=[];});
-  $('subject-run').onclick=async()=>{if((dirty||!anchors.length)&&!add())return;if(await run(anchors,$('subject-mode').value))dialog.close();};
+  $('subject-run').onclick=async()=>{
+    const mode=$('subject-mode').value;
+    const censor=mode==='censor'?{mode:$('subject-censor-mode').value,shape:$('subject-censor-shape').value,
+      strength:+$('subject-censor-strength').value,padding:+$('subject-censor-padding').value}:null;
+    if(censor&&(!Number.isInteger(censor.padding)||censor.padding<0||censor.padding>100)){
+      $('subject-status').textContent='El margen debe estar entre 0 y 100.';return;
+    }
+    if((dirty||!anchors.length)&&!add())return;
+    if(await run(anchors,mode,censor))dialog.close();
+  };
 }

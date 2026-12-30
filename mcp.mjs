@@ -42,6 +42,12 @@ async function api(route,method='GET',payload) {
 }
 const schema=(properties={},required=[])=>({type:'object',properties,required,additionalProperties:false});
 const str={type:'string'},num={type:'integer',minimum:0};
+const trackingAnchors={type:'array',minItems:1,maxItems:16,items:schema({sourceMs:num,
+  x:{type:'integer',minimum:0,maximum:1000},y:{type:'integer',minimum:0,maximum:1000},
+  width:{type:'integer',minimum:30,maximum:1000},height:{type:'integer',minimum:30,maximum:1000}},
+  ['sourceMs','x','y','width','height'])};
+const trackedCensorOptions=schema({mode:{type:'string',enum:['solid','blur']},shape:{type:'string',enum:['rectangle','ellipse']},
+  strength:{type:'integer',minimum:1,maximum:100},padding:{type:'integer',minimum:0,maximum:100}},['mode','shape','strength','padding']);
 const montageFields={audioClipId:str,mediaIds:{type:'array',minItems:1,maxItems:100,items:str},
   every:{type:'integer',enum:[1,2,4,8]},minShotMs:{type:'integer',minimum:250,maximum:10000}};
 const montageConfig=schema({...montageFields,beatTimes:{type:'array',minItems:1,maxItems:1000,items:num}},
@@ -331,6 +337,7 @@ const tools=[
   ['audio_duck','Atenuar música según la voz de otro clip',schema({clipId:str,voiceId:str,depth:{type:'integer',enum:[12,18,24]}},['clipId','voiceId','depth'])],
   ['clip_reframe','Reencuadrar siguiendo movimiento en el video',schema({clipId:str},['clipId'])],
   ['subject_track','Seguir un sujeto definido por referencias de origen',schema({clipId:str,mode:{type:'string',enum:['reframe','track']},anchors:{type:'array',minItems:1,maxItems:16,items:{type:'object',properties:{sourceMs:num,x:{type:'integer',minimum:0,maximum:1000},y:{type:'integer',minimum:0,maximum:1000},width:{type:'integer',minimum:30,maximum:1000},height:{type:'integer',minimum:30,maximum:1000}},required:['sourceMs','x','y','width','height'],additionalProperties:false}}},['clipId','anchors'])],
+  ['censor_track_analyze','Preparar una censura seguida sin modificar el proyecto. Consultar job_status y revisar settings antes de usar adjustment_add con expectedRevision.',schema({clipId:str,anchors:trackingAnchors,censor:trackedCensorOptions},['clipId','anchors','censor'])],
   ['subject_attach','Vincular un clip superpuesto a una trayectoria guardada',schema({sourceClipId:str,overlayClipId:str,offsetX:{type:'number',minimum:-1,maximum:1},offsetY:{type:'number',minimum:-1,maximum:1},...rev},['sourceClipId','overlayClipId'])],
   ['subject_detach','Desvincular un gráfico conservando sus fotogramas clave',schema({clipId:str,...rev},['clipId'])],
   ['reframe_clear','Quitar el seguimiento de reencuadre',schema({clipId:str,...rev},['clipId'])],
@@ -522,6 +529,7 @@ async function call(name,a={}) {
   if(name==='smooth_motion_clear')return api('/api/command','POST',{type:'clearSmoothMotion',...a});
   if(name==='clip_reframe')return api('/api/reframe','POST',a);
   if(name==='subject_track')return api('/api/track-subject','POST',a);
+  if(name==='censor_track_analyze')return api('/api/track-subject','POST',{...a,mode:'censor'});
   if(name==='export_status')return api('/api/jobs/'+encodeURIComponent(a.id));
   if(name==='export_cancel')return api('/api/cancel/'+encodeURIComponent(a.id),'POST');
   if(['clip_roll','clip_ripple_trim','clip_slide'].includes(name))

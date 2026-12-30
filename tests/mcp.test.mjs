@@ -81,6 +81,7 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     assert.deepEqual(list.result.tools.find(t=>t.name==='clip_settings').inputSchema.properties.settings.properties.pitchSemitones,{type:'integer',minimum:-12,maximum:12});
     assert.deepEqual(list.result.tools.find(t=>t.name==='clip_settings').inputSchema.properties.settings.properties.noiseReduction,{type:'integer',minimum:0,maximum:100});
     assert.ok(list.result.tools.some(t=>t.name==='color_match_analyze'));
+    assert.ok(list.result.tools.some(t=>t.name==='censor_track_analyze'));
     assert.ok(list.result.tools.find(t=>t.name==='clip_settings').inputSchema.properties.settings.properties.colorMatch);
     assert.ok(list.result.tools.find(t=>t.name==='clip_settings').inputSchema.properties.settings.properties.canvasBackground);
     assert.ok(list.result.tools.find(t=>t.name==='clip_settings').inputSchema.properties.settings.properties.opacityKeyframes);
