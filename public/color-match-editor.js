@@ -4,13 +4,24 @@ import {sourceToTime,timeToSource} from './retiming.js';
 
 export function setupColorMatch({getProject,getClip,getPosition,seekTo,api,commit,preview,prepare}) {
   const $=id=>document.getElementById('match-'+id),dialog=$('dialog');
-  let clip=null,plan=null,serial=0,busy=false;
+  let clip=null,plan=null,serial=0,busy=false,imageSerial=0;
   const media=id=>getProject()?.media.find(m=>m.id===id);
   function showImages() {
     const reference=media($('reference').value),source=media(clip?.mediaId);
-    const frame=(m,ms)=>m?'/api/film-frame/'+encodeURIComponent(m.id)+'?at='+(m.hasImage?0:Math.max(0,Math.min(m.durationMs-1,Math.round(ms)))):'';
+    const generation=++imageSerial;
+    const frame=(m,ms)=>m?'/api/film-frame/'+encodeURIComponent(m.id)+'?at='+(m.hasImage?0:Math.max(0,Math.min(m.durationMs-1,Math.round(ms)))):null;
+    const load=(id,url,alt)=>{
+      const slot=$(id);
+      slot.textContent=url?'Cargando…':'Sin fotograma';
+      if(!url)return;
+      const img=new Image();img.alt=alt;
+      img.onload=()=>{if(generation===imageSerial)slot.replaceChildren(img);};
+      img.onerror=()=>{if(generation===imageSerial)slot.textContent='No se pudo cargar';};
+      img.src=url;
+    };
     const src=frame(source,Math.round(+$('source-time').value*1000));
-    $('before').src=src;$('after').src=src;$('reference-image').src=frame(reference,Math.round(+$('reference-time').value*1000));
+    load('before',src,'Origen sin corregir');load('after',src,'Origen con corrección');
+    load('reference-image',frame(reference,Math.round(+$('reference-time').value*1000)),'Fotograma de referencia');
   }
   function updatePreview() {
     const match=plan?{...plan.colorMatch,strength:+$('strength').value}:null;
@@ -30,7 +41,7 @@ export function setupColorMatch({getProject,getClip,getPosition,seekTo,api,commi
     $('reference-time').max=String(Math.max(0,(m?.durationMs??1)-1)/1000);
     $('reference-time').value='0';invalidate();
   }
-  function close() {serial++;plan=null;clip=null;preview(null,null);dialog.close();}
+  function close() {serial++;imageSerial++;plan=null;clip=null;preview(null,null);dialog.close();}
   $('open').onclick=()=>{
     clip=getClip();if(!clip)return;
     const source=media(clip.mediaId);if(!source||source.hasAlpha)return;

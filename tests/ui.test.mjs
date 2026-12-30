@@ -894,6 +894,7 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:240000,skip:
       await evaluate("document.getElementById('match-open').click();true");
       await waitFor(()=>evaluate("document.getElementById('match-dialog').open"));
       await evaluate("(()=>{const s=document.getElementById('match-reference');s.value=[...s.options].find(o=>o.textContent==='fx-pattern.png').value;s.dispatchEvent(new Event('change'));document.getElementById('match-analyze').click();return true})()");
+      await waitFor(()=>evaluate("[...document.querySelectorAll('.match-images img')].length===3 && [...document.querySelectorAll('.match-images img')].every(i=>i.complete && i.naturalWidth>0)"));
       await waitFor(()=>evaluate("!document.getElementById('match-apply').disabled"))
         .catch(async e=>{throw Error(e.message+' · '+await evaluate("document.getElementById('match-status').textContent"));});
       await evaluate("document.getElementById('match-strength').value='65';document.getElementById('match-strength').dispatchEvent(new Event('input'));true");

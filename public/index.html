@@ -803,9 +803,9 @@
     <label>Tiempo del origen (s)<input id="match-source-time" type="number" min="0" step=".001" value="0"></label>
   </div>
   <div class="match-images">
-    <figure><img id="match-before" alt="Origen sin corregir"><figcaption>Origen</figcaption></figure>
-    <figure><img id="match-reference-image" alt="Fotograma de referencia"><figcaption>Referencia</figcaption></figure>
-    <figure><img id="match-after" alt="Origen con corrección"><figcaption>Corregido</figcaption></figure>
+    <figure><div id="match-before" class="match-frame"></div><figcaption>Origen</figcaption></figure>
+    <figure><div id="match-reference-image" class="match-frame"></div><figcaption>Referencia</figcaption></figure>
+    <figure><div id="match-after" class="match-frame"></div><figcaption>Corregido</figcaption></figure>
   </div>
   <button id="match-analyze" type="button">Analizar fotogramas</button>
   <label>Intensidad <output id="match-strength-value">100 %</output><input id="match-strength" type="range" min="0" max="100" step="1" value="100"></label>
