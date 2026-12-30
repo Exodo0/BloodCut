@@ -160,6 +160,12 @@ const tools=[
     easing:{type:'string',enum:['linear','smooth']},...rev
   },['clipId','preset'])],
   ['project_inspect','Consultar el proyecto activo',schema()],
+  ['project_library_list','Listar proyectos locales',schema()],
+  ['project_library_create','Crear un proyecto local y conservar el actual',schema({name:str,...rev},['name','expectedRevision'])],
+  ['project_library_open','Abrir un proyecto local',schema({id:str,...rev},['id','expectedRevision'])],
+  ['project_library_rename','Renombrar un proyecto local',schema({id:str,name:str,...rev},['id','name','expectedRevision'])],
+  ['project_library_duplicate','Duplicar un proyecto local sin copiar sus medios',schema({id:str,name:str,...rev},['id','name','expectedRevision'])],
+  ['project_library_delete','Eliminar un proyecto inactivo de la biblioteca. Conserva los medios.',schema({id:str,...rev},['id','expectedRevision'])],
   ['recovery_list','Listar puntos locales de recuperación',schema()],
   ['recovery_checkpoint','Crear un punto de recuperación protegido',schema({label:str,...rev},['label','expectedRevision'])],
   ['recovery_restore','Restaurar un punto de recuperación',schema({id:str,...rev},['id','expectedRevision'])],
@@ -470,6 +476,11 @@ async function call(name,a={}) {
     return api('/api/command','POST',{type:'setClipSettings',clipId,expectedRevision,settings:{speedCurve:setRampEasing(points,0,easing,true)}});
   }
   if(name==='project_inspect')return api('/api/state');
+  if(name==='project_library_list')return api('/api/projects');
+  if(name.startsWith('project_library_')) {
+    const type={create:'newProject',open:'openLibraryProject',rename:'renameLibraryProject',duplicate:'duplicateLibraryProject',delete:'deleteLibraryProject'}[name.slice('project_library_'.length)];
+    if(type){const p=await api('/api/command','POST',{type,...a});return {activeProjectId:p.projectId,revision:p.revision,...await api('/api/projects')};}
+  }
   if(name==='caption_export_vtt'){const p=await api('/api/state');return {text:formatWebVtt(p.captions,p.webvttBlocks)};}
   if(name==='caption_import_vtt')return api('/api/command','POST',{type:'importVtt',...a});
   if(name==='recovery_list')return api('/api/recovery');
@@ -554,8 +565,8 @@ async function dispatch(m) {
   if(m.method==='ping')return {};
   if(m.method==='tools/list')return {tools:tools.map(([name,description,inputSchema])=>({
     name,description,inputSchema,
-    annotations:{readOnlyHint:['project_inspect','caption_export_vtt','recovery_list','export_status','export_queue_list','speed_ramp_list','color_lut_list','job_status','sticker_list','proxy_list','text_style_list','title_template_list','transition_batch_preview','export_encoders','export_alpha_encoders','export_hardware_encoders','speech_voices'].includes(name),
-      destructiveHint:['recovery_restore','recovery_delete','color_lut_delete','title_template_delete','clip_delete','clip_group_delete','clip_ripple_delete','compound_create','compound_unpack','multicam_cut','media_insert','media_bin_delete','media_remove','caption_delete','title_delete','text_style_delete','timeline_range_remove','project_undo','export_cancel','export_queue_action','proxy_cancel','job_cancel'].includes(name),
+    annotations:{readOnlyHint:['project_inspect','project_library_list','caption_export_vtt','recovery_list','export_status','export_queue_list','speed_ramp_list','color_lut_list','job_status','sticker_list','proxy_list','text_style_list','title_template_list','transition_batch_preview','export_encoders','export_alpha_encoders','export_hardware_encoders','speech_voices'].includes(name),
+      destructiveHint:['project_library_delete','project_library_open','project_library_create','recovery_restore','recovery_delete','color_lut_delete','title_template_delete','clip_delete','clip_group_delete','clip_ripple_delete','compound_create','compound_unpack','multicam_cut','media_insert','media_bin_delete','media_remove','caption_delete','title_delete','text_style_delete','timeline_range_remove','project_undo','export_cancel','export_queue_action','proxy_cancel','job_cancel'].includes(name),
       openWorldHint:false}
   }))};
   if(m.method==='tools/call'){try{const result=await call(m.params?.name,m.params?.arguments);return {content:[{type:'text',text:JSON.stringify(result)}]};}catch(e){return {isError:true,content:[{type:'text',text:e.message}]};}}

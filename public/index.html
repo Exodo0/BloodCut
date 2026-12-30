@@ -17,6 +17,7 @@
     <input id="project-file" type="file" accept=".json,.bloodcut" hidden>
     <button id="new-project">Nuevo</button>
     <button id="open-project">Abrir</button>
+    <button id="projects-open-dialog" type="button">Proyectos</button>
     <button id="save-project" title="Guardar proyecto con todos sus medios">Guardar</button>
     <button id="recovery-open" type="button" title="Consultar versiones locales del proyecto">Historial</button>
     <button id="undo" class="button">↶ Deshacer</button>
@@ -1310,5 +1311,21 @@
       <div class="dialog-actions"><button id="rtrim-close" type="button">Cancelar</button><button id="rtrim-save" type="submit" class="primary">Aplicar recorte</button></div>
     </form>
   </dialog>
+<dialog id="projects-dialog" class="editor-dialog" aria-labelledby="projects-heading">
+  <h2 id="projects-heading">Proyectos locales</h2>
+  <p class="muted">Los cambios se guardan automáticamente. Los medios permanecen en la biblioteca local.</p>
+  <label>Biblioteca<select id="projects-list" size="7" aria-describedby="projects-details"></select></label>
+  <p id="projects-details" class="muted"></p>
+  <label>Nombre para crear, renombrar o duplicar<input id="projects-name" maxlength="80"></label>
+  <div class="dialog-actions">
+    <button id="projects-new" type="button">Crear</button>
+    <button id="projects-open" type="button" class="primary">Abrir</button>
+    <button id="projects-rename" type="button">Renombrar</button>
+    <button id="projects-duplicate" type="button">Duplicar</button>
+    <button id="projects-delete" type="button">Eliminar</button>
+    <button id="projects-close" type="button">Cerrar</button>
+  </div>
+  <p id="projects-status" class="muted" role="status"></p>
+</dialog>
 </body>
 </html>

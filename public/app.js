@@ -35,6 +35,7 @@ import {sampleTransform,visualBounds,insideVisualBounds} from './visual-transfor
 import {setupVisualTransform} from './visual-transform-editor.js';
 import {setupCanvasGuides} from './canvas-guides-editor.js';
 import {setupVideoScopes} from './video-scopes-editor.js';
+import {setupProjectLibrary} from './project-library-editor.js';
 import {wavFromAudio} from './voiceover.js';
 import {setupKeyframeGraph} from './keyframe-graph-editor.js';
 import {stickers} from './stickers.js';
@@ -1463,7 +1464,11 @@ const openSource=setupSourceEditor({getProject:()=>project,getSelected:()=>proje
   saveRange:(mediaId,range)=>command('setSourceRange',{mediaId,range}),
   insert:async args=>{const clipId=uid();if(!await command('insertMedia',{...args,clipId,rememberSourceRange:true}))return false;selectOnly(clipId);position=project.clips.find(c=>c.id===clipId)?.startMs??args.startMs;render();return true;}});
 $('slip-form').onsubmit=async e=>{e.preventDefault();if(selected)await command('slip',{clipId:selected,offsetMs:Math.round(+$('slip-offset').value*1000)});};
-$('new-project').onclick = async () => {if(confirm('¿Crear un proyecto vacío? Puedes deshacer este cambio.')&&await command('newProject')){mediaLibrary?.reset();renderMedia();}};
+function afterProjectSwitch() {
+  timelineClipboard=null;attributeClipboard=null;mediaLibrary?.reset();selectOnly(null);position=0;render();status('Proyecto abierto');
+}
+const localProjects=setupProjectLibrary({api,command,getProject:()=>project,prepare:stop,afterSwitch:afterProjectSwitch});
+$('new-project').onclick = async () => {if(confirm('¿Crear un proyecto vacío? El actual se conservará en Proyectos.')&&await command('newProject')){stop();afterProjectSwitch();}};
 $('open-project').onclick = () => $('project-file').click();
 $('project-file').onchange = async e => {
   const file=e.target.files[0];

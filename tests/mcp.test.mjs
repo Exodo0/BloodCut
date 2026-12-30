@@ -84,6 +84,7 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     assert.ok(list.result.tools.some(t=>t.name==='censor_track_analyze'));
     assert.ok(list.result.tools.some(t=>t.name==='canvas_guides_set'));
     assert.ok(list.result.tools.some(t=>t.name==='video_scopes_analyze'));
+    assert.ok(list.result.tools.some(t=>t.name==='project_library_open'));
     assert.ok(list.result.tools.find(t=>t.name==='clip_settings').inputSchema.properties.settings.properties.audioEcho);
     assert.ok(list.result.tools.find(t=>t.name==='clip_settings').inputSchema.properties.settings.properties.colorMatch);
     assert.ok(list.result.tools.find(t=>t.name==='clip_settings').inputSchema.properties.settings.properties.canvasBackground);
@@ -459,6 +460,10 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
       {timeMs:0,scale:1,x:0,y:0,channelEasings:{x:{easing:'bezier',bezier:[.7,0,.9,1]}}},
       {timeMs:500,scale:1,x:.5,y:0}]}});
     assert.ok(!graph.result.isError,JSON.stringify(graph));
+    const libraryInspect=await rpc('tools/call',{name:'project_inspect',arguments:{}}),active=JSON.parse(libraryInspect.result.content[0].text);
+    const library=await rpc('tools/call',{name:'project_library_duplicate',arguments:{id:active.projectId,name:'Copia MCP',expectedRevision:active.revision}});
+    assert.ok(!library.result.isError,JSON.stringify(library));
+    assert.ok(JSON.parse(library.result.content[0].text).projects.some(p=>p.name==='Copia MCP'));
   } finally {
     reader?.close();mcp?.kill();server.kill();
     await new Promise(r=>server.exitCode!==null?r():server.once('close',r));

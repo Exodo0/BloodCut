@@ -40,6 +40,7 @@ import {subjectOverlayFrames} from './public/subject-projection.js';
 import {trackedCensorKeys,validCensor} from './public/censor.js';
 import {createProxyCache} from './proxy-cache.mjs';
 import {streamProjectBundle,receiveProjectBundle,importProjectBundle} from './project-bundle.mjs';
+import {createProjectLibrary,validProjectName} from './project-library.mjs';
 import {renderBackground} from './background-removal.mjs';
 import {audioMixFilters} from './public/audio-mix.js';
 import {appendEchoFilters} from './public/audio-echo.js';
@@ -194,9 +195,10 @@ async function analyzeVideoScopes({frameMs,kind='all',includeBins=false}={}) {
 }
 const projectFile = path.join(data,'project.json');
 const recovery=createProjectRecovery(path.join(data,'recovery'));
+const projectLibrary=createProjectLibrary(path.join(data,'projects'));
 const port = Number(process.env.BLOODCUT_PORT || 4317);
 const token = randomBytes(32).toString('hex');
-const initial = () => ({version:1,projectId:randomUUID(),revision:0,media:[],tracks:[{id:'video-1',kind:'video',name:'Video 1'},{id:'audio-1',kind:'audio',name:'Audio 1'}],clips:[],captions:[],titles:[],markers:[],adjustments:[]});
+const initial = () => ({version:1,projectId:randomUUID(),projectName:'Proyecto sin título',revision:0,media:[],tracks:[{id:'video-1',kind:'video',name:'Video 1'},{id:'audio-1',kind:'audio',name:'Audio 1'}],clips:[],captions:[],titles:[],markers:[],adjustments:[]});
 function validTitle(t) {
   return t&&typeof t.text==='string'&&t.text.trim().length>0&&t.text.length<=500&&
     Number.isSafeInteger(t.startMs)&&Number.isSafeInteger(t.endMs)&&t.startMs>=0&&t.endMs>t.startMs&&
@@ -310,6 +312,7 @@ function refreshSubjectLinks(next,previous) {
   return {...next,clips};
 }
 async function save(next, remember=true, replaceProject=false) {
+  if(next.projectName!=null&&!validProjectName(next.projectName))throw Error('Nombre de proyecto inválido');
   if(!validCanvasGuides(next.canvasGuides))throw Error('Guías del lienzo inválidas');
   if(!validCompoundLibrary(next))throw Error('Biblioteca de compuestos inválida');
   if(!validTitleTemplates(next.titleTemplates))throw Error('Biblioteca de títulos inválida');
@@ -328,6 +331,8 @@ async function save(next, remember=true, replaceProject=false) {
       if(JSON.stringify(before)!==JSON.stringify(after)||JSON.stringify(oldAdjust)!==JSON.stringify(newAdjust))throw Error('La pista está bloqueada: '+track.name);
     }
   }
+  if(next.projectId!==project.projectId&&(project.revision>0||project.media.length||project.clips.length||project.captions.length||
+    project.titles?.length||project.adjustments?.length||project.projectName&&project.projectName!=='Proyecto sin título'))await projectLibrary.put(project);
   if(project.revision>0||project.media.length||project.clips.length||project.captions.length||project.titles?.length||project.adjustments?.length)
     await recovery.save(project,{label:replaceProject?'Antes de cambiar el proyecto':'Edición automática'});
   const temp=projectFile+'.tmp';
@@ -566,6 +571,11 @@ async function command(c) {
   return serial(async()=>{
     if(!c || typeof c.type!=='string') throw Error('Comando inválido');
     if(c.expectedRevision!=null && c.expectedRevision!==project.revision) throw Error('Conflicto de revisión. Recarga el proyecto.');
+    if(c.type==='openLibraryProject') {
+      if(!Number.isSafeInteger(c.expectedRevision))throw Error('Se requiere la revisión del proyecto');
+      const stored=c.id===project.projectId?project:await projectLibrary.read(c.id);
+      c={type:'openProject',project:stored,expectedRevision:c.expectedRevision};
+    }
     if(c.type==='applyBeatMontage') {
       if(!Number.isSafeInteger(c.expectedRevision))throw Error('Se requiere la revisión del proyecto');
       const {sources}=validateMontageSources(project,c.config);
@@ -579,6 +589,22 @@ async function command(c) {
     if(c.type==='recoveryCheckpoint') {
       if(!Number.isSafeInteger(c.expectedRevision)||typeof c.label!=='string'||!c.label.trim()||c.label.trim().length>80)throw Error('Nombre o revisión inválidos');
       await recovery.save(project,{label:c.label.trim(),pinned:true});return project;
+    }
+    if(['renameLibraryProject','duplicateLibraryProject','deleteLibraryProject'].includes(c.type)) {
+      if(!Number.isSafeInteger(c.expectedRevision)||!validProjectId(c.id))throw Error('Proyecto o revisión inválidos');
+      if(c.type==='deleteLibraryProject') {
+        if(c.id===project.projectId)throw Error('No se puede eliminar el proyecto activo');
+        await projectLibrary.remove(c.id);
+        for(const stack of [history,future])for(let i=stack.length-1;i>=0;i--)if(stack[i].projectId===c.id)stack.splice(i,1);
+        return project;
+      }
+      if(!validProjectName(c.name))throw Error('Nombre de proyecto inválido');
+      const source=c.id===project.projectId?project:await projectLibrary.read(c.id);
+      if(c.type==='duplicateLibraryProject') {
+        await projectLibrary.put({...source,projectId:randomUUID(),projectName:c.name.trim(),revision:0});return project;
+      }
+      if(c.id!==project.projectId){await projectLibrary.put({...source,projectName:c.name.trim()});return project;}
+      return save({...project,projectName:c.name.trim(),revision:project.revision+1});
     }
     if(c.type==='deleteRecovery') {
       if(!Number.isSafeInteger(c.expectedRevision))throw Error('Se requiere la revisión del proyecto');
@@ -931,7 +957,10 @@ async function command(c) {
       if(!layers?.length||layers.some(t=>!validTitle(t)))throw Error('No se pudo crear el título de plantilla');
       return save({...project,revision:project.revision+1,titles:[...(project.titles||[]),...layers.map(t=>({...t,id:randomUUID()}))]});
     }
-    if(c.type==='newProject') return save({...initial(),revision:project.revision+1},true,true);
+    if(c.type==='newProject') {
+      if(c.name!=null&&!validProjectName(c.name))throw Error('Nombre de proyecto inválido');
+      return save({...initial(),...(c.name!=null?{projectName:c.name.trim()}:{}),revision:project.revision+1},true,true);
+    }
     if(c.type==='addSticker') {
       const sticker=stickers.find(s=>s.id===c.stickerId),startMs=c.startMs??0,len=c.durationMs??3000;
       const scale=c.scale??.3,x=c.x??0,y=c.y??0;
@@ -2716,6 +2745,7 @@ const server=http.createServer(async(req,res)=>{
     const bundleDownload=p==='/api/project/bundle'&&req.method==='GET'&&u.searchParams.get('key')===token;
     if(p.startsWith('/api/') && req.headers['x-bloodcut-token']!==token && !bundleDownload && !p.startsWith('/api/media/') && !p.startsWith('/api/proxy-media/') && !p.startsWith('/api/thumbnail/') && !p.startsWith('/api/film-frame/') && !p.startsWith('/api/export/')) return json(res,403,{error:'Acceso denegado'});
     if(p==='/api/state'&&req.method==='GET') return json(res,200,project);
+    if(p==='/api/projects'&&req.method==='GET')return json(res,200,{projects:await projectLibrary.list(project)});
     if(p==='/api/speech/voices'&&req.method==='GET')return json(res,200,await speech.voices());
     if(p==='/api/speech/preview'&&req.method==='POST')return json(res,200,await speech.preview(await body(req)));
     if(p==='/api/speech/commit'&&req.method==='POST')return json(res,200,await importSpeech((await body(req)).id));

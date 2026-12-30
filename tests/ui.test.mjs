@@ -945,6 +945,21 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:240000,skip:
       await evaluate("document.getElementById('echo-preset').value='slap';document.getElementById('echo-preset').dispatchEvent(new Event('change'));document.getElementById('effects-form').requestSubmit();true");
       await waitFor(()=>evaluate("(async()=>{const {token}=await (await fetch('/api/session')).json();const p=await (await fetch('/api/state',{headers:{'x-bloodcut-token':token}})).json();return p.clips.find(c=>c.id==='montage-ui-audio')?.audioEcho?.wet===30})()"));
       }
+      {
+      const original=await evaluate("(async()=>{const {token}=await (await fetch('/api/session')).json();return (await (await fetch('/api/state',{headers:{'x-bloodcut-token':token}})).json()).projectId})()");
+      await evaluate("document.getElementById('projects-open-dialog').click();true");
+      await waitFor(()=>evaluate("document.getElementById('projects-list').options.length>0"));
+      await evaluate("document.getElementById('projects-name').value='Proyecto UI nuevo';document.getElementById('projects-new').click();true");
+      await waitFor(()=>evaluate("!document.getElementById('projects-dialog').open"))
+        .catch(async e=>{throw Error(e.message+' · '+await evaluate("document.getElementById('projects-status').textContent+' · '+document.getElementById('status').textContent"));});
+      await evaluate("document.getElementById('projects-open-dialog').click();true");
+      await waitFor(()=>evaluate("[...document.getElementById('projects-list').options].some(o=>o.textContent==='Proyecto UI nuevo · Abierto')"));
+      await evaluate("document.getElementById('projects-list').value='"+original+"';document.getElementById('projects-list').dispatchEvent(new Event('change'));document.getElementById('projects-open').click();true");
+      await waitFor(()=>evaluate("!document.getElementById('projects-dialog').open"))
+        .catch(async e=>{throw Error(e.message+' · '+await evaluate("document.getElementById('projects-status').textContent+' · '+document.getElementById('status').textContent"));});
+      const restored=await evaluate("(async()=>{const {token}=await (await fetch('/api/session')).json();return (await (await fetch('/api/state',{headers:{'x-bloodcut-token':token}})).json()).projectId})()");
+      assert.equal(restored,original);
+      }
     }
   }finally{
     ws?.close();browser?.kill();server.kill();

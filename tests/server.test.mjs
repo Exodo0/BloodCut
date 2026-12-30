@@ -21,6 +21,40 @@ import {defaultClipSurface} from '../public/clip-surface.js';
 import {loopTypes,defaultLoopMotion} from '../public/loop-motion.js';
 import {validPitch,pitchFilters} from '../public/audio-pitch.js';
 
+test('Proyectos locales conservan edición, duplican y sobreviven al reinicio',{timeout:120000},async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-projects-'));let s;
+  try {
+    s=await startServer(dir);
+    const state=async()=> (await request(s,'/api/state')).value;
+    const cmd=async (type,args={})=>{const p=await state();return request(s,'/api/command',{type,expectedRevision:p.revision,...args});};
+    const create=await cmd('newProject',{name:'Luna'});assert.equal(create.status,200);const luna=create.value.projectId;
+    const track=await cmd('addTrack',{kind:'video',name:'Plano extra'});assert.equal(track.status,200);
+    const file=path.join(dir,'clip.mp4');
+    await exec(process.env.FFMPEG||'ffmpeg',['-v','error','-f','lavfi','-i','color=red:s=160x90:r=25:d=0.5','-c:v','libx264',file]);
+    const imp=await fetch(s.url+'/api/import?name=clip.mp4',{method:'POST',headers:{'x-bloodcut-token':s.token},body:await fs.readFile(file)});
+    assert.equal(imp.status,200);const medium=await imp.json();
+    assert.equal((await cmd('addClip',{clip:{id:'clip',mediaId:medium.id,trackId:'video-1',startMs:0,inMs:0,outMs:400}})).status,200);
+    const second=await cmd('newProject',{name:'Sol'});assert.equal(second.status,200);const sol=second.value.projectId;
+    let rows=(await request(s,'/api/projects')).value.projects;
+    assert.ok(rows.some(p=>p.id===luna&&p.name==='Luna'&&!p.active));assert.ok(rows.some(p=>p.id===sol&&p.active));
+    assert.equal((await cmd('deleteLibraryProject',{id:sol})).status,400);
+    assert.equal((await cmd('renameLibraryProject',{id:luna,name:'Luna azul'})).status,200);
+    assert.equal((await cmd('duplicateLibraryProject',{id:luna,name:'Copia'})).status,200);
+    rows=(await request(s,'/api/projects')).value.projects;const copy=rows.find(p=>p.name==='Copia').id;
+    const opened=await cmd('openLibraryProject',{id:luna});assert.equal(opened.status,200,JSON.stringify(opened.value));
+    assert.equal(opened.value.projectName,'Luna azul');assert.ok(opened.value.tracks.some(t=>t.name==='Plano extra'));
+    assert.equal(opened.value.clips[0].mediaId,medium.id);assert.equal(opened.value.media[0].offline,false);
+    s.child.kill();await new Promise(r=>s.child.exitCode!==null?r():s.child.once('close',r));s=await startServer(dir);
+    assert.equal((await state()).projectId,luna);
+    const duplicate=await cmd('openLibraryProject',{id:copy});assert.equal(duplicate.status,200);assert.equal(duplicate.value.projectName,'Copia');
+    assert.ok(duplicate.value.tracks.some(t=>t.name==='Plano extra'));
+    assert.equal(duplicate.value.media[0].path,opened.value.media[0].path);
+    assert.equal((await cmd('deleteLibraryProject',{id:sol})).status,200);
+    assert.ok(!(await request(s,'/api/projects')).value.projects.some(p=>p.id===sol));
+    assert.equal((await request(s,'/api/command',{type:'openLibraryProject',id:luna,expectedRevision:0})).status,400);
+  } finally {await cleanup(s,dir);}
+});
+
 test('Eco de audio se valida, exporta con retardos y conserva la duración',{timeout:120000},async()=>{
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'bloodcut-echo-'));let s;
   try {

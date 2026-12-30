@@ -4,9 +4,11 @@
   <img src="assets/blood-moon-hero.png" alt="Luna de sangre atravesada por un corte diagonal luminoso" width="900">
 </p>
 
-Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.99 incorpora eco de audio configurable por clip.
+Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.100 incorpora una biblioteca de proyectos locales.
 
 ## Funciones
+
+- Abrir **Proyectos** para crear, renombrar, duplicar, abrir y eliminar proyectos locales. Los cambios se guardan automáticamente y los duplicados comparten los archivos de medios. El proyecto activo debe cerrarse antes de eliminarlo de la biblioteca. **Guardar** sigue descargando un paquete portátil con sus medios. Codex puede administrar la biblioteca con las herramientas `project_library_*`.
 
 - Aplicar eco corto, reflexiones o eco rítmico al audio. Ajusta intervalo, repeticiones, decaimiento y mezcla desde **Eco de audio** y pulsa **Aplicar efectos**. También está disponible en `clip_settings` mediante `audioEcho`. Las repeticiones se recortan al final del clip.
 
