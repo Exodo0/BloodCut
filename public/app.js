@@ -663,8 +663,8 @@ function renderCurveEditor() {
       const wrap=el('label','',label),input=el('input');input.type='number';input.min=min;input.max=max;input.step=step;
       input.value=value;input.required=true;input.disabled=disabled;input.oninput=()=>change(+input.value);wrap.append(input);return wrap;
     };
-    row.append(field('Posición %',p.at/10,0,100,.1,v=>p.at=Math.round(v*10),i===0||i===curveDraft.length-1),
-      field('Velocidad %',p.rate,25,400,1,v=>p.rate=v));
+    row.append(field('Posición %',p.at/10,0,100,'any',v=>p.at=Math.round(v*10),i===0||i===curveDraft.length-1),
+      field('Velocidad %',p.rate,25,400,'any',v=>p.rate=v));
     if(i>0&&i<curveDraft.length-1) {
       const del=el('button','','×');del.type='button';del.title='Eliminar punto';del.onclick=()=>{curveDraft.splice(i,1);renderCurveEditor();};row.append(del);
     }

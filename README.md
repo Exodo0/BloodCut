@@ -4,7 +4,7 @@
   <img src="assets/blood-moon-hero.png" alt="Luna de sangre atravesada por un corte diagonal luminoso" width="900">
 </p>
 
-Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.75 incorpora tiradores temporales libres en el editor de curvas de movimiento y opacidad.
+Editor de video local para Windows x64, con interfaz de escritorio WebView2, motor de edición en Blood y servidor MCP para Codex. BloodCut 0.76 incorpora suavizado por tramo en las rampas de velocidad.
 
 ## Funciones
 
@@ -122,7 +122,7 @@ En el primer inicio aparece una guía breve para importar, montar y exportar. Pu
 
 **Recortar el origen.** Selecciona un clip de video y pulsa **Recortar origen** en el inspector. Arrastra el área o sus esquinas, elige una proporción o introduce medidas. El recorte se aplica antes del ajuste al lienzo y se puede restablecer. El archivo original permanece intacto. Puedes copiarlo con los atributos de transformación o usar `clip_settings` con `sourceCrop`, expresado en milésimas del origen.
 
-**Editar la velocidad.** Selecciona un clip y abre **Velocidad y efectos**, **Curva de velocidad**, **Editar gráfica de velocidad**. Arrastra los puntos, pulsa la gráfica para añadir otros o usa los campos numéricos. Los preajustes permiten ajustar la intensidad. La gráfica muestra la posición del origen y la duración calculada antes de aplicar. **Velocidad fija** restaura la velocidad fija del clip. Los clips vinculados se retiman juntos. MCP ofrece `speed_ramp_list` y `speed_ramp_apply`.
+**Editar la velocidad.** Selecciona un clip y abre **Velocidad y efectos**, **Curva de velocidad**, **Editar gráfica de velocidad**. Arrastra los puntos, pulsa la gráfica para añadir otros o usa los campos numéricos. Selecciona un punto para elegir la interpolación hacia el siguiente o pulsa **Suavizar todos los tramos**. Los preajustes permiten ajustar la intensidad. La gráfica muestra la posición del origen y la duración calculada antes de aplicar. **Velocidad fija** restaura la velocidad fija del clip. Los clips vinculados se retiman juntos. MCP ofrece `speed_ramp_list` y `speed_ramp_apply` con `easing: "smooth"` opcional. El suavizado se aproxima mediante segmentos lineales compartidos por la vista previa y la exportación.
 
 Activa **Solo sin usar**, selecciona los resultados y pulsa **Retirar medios**. BloodCut protege los medios usados por clips o efectos y conserva los archivos locales. La operación se puede deshacer. Codex puede usar `media_remove`.
 

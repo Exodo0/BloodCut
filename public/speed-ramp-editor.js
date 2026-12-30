@@ -1,5 +1,5 @@
 import {rampPresets,presetRamp,rampGraph,rampPosition,rampCoordinate,moveRampPoint,
-  insertRampPoint,rampDuration,rampPath} from './speed-ramp.js';
+  insertRampPoint,rampDuration,rampPath,setRampEasing} from './speed-ramp.js';
 import {rateAtSource} from './retiming.js';
 
 export function setupSpeedRamp({getClip,save}) {
@@ -29,9 +29,11 @@ export function setupSpeedRamp({getClip,save}) {
     });
     const select=field('point');select.replaceChildren();
     points.forEach((p,i)=>{const o=document.createElement('option');o.value=i;o.textContent=(i+1)+' · '+p.at/10+'%';select.append(o);});
-    select.value=index;field('at').value=points[index].at/10;field('rate').value=points[index].rate;
+    select.value=index;field('at').value=Number((points[index].at/10).toFixed(6));field('rate').value=Number(points[index].rate.toFixed(4));
     field('at').disabled=index===0||index===points.length-1;
     field('remove').disabled=field('at').disabled;field('add').disabled=points.length>=12;
+    field('easing').disabled=index===points.length-1;
+    field('easing').value=points[index].easing||'linear';
     field('strength').disabled=field('preset').value==='custom';
     field('strength-value').textContent=field('strength').value+'%';
     const original=clip.outMs-clip.inMs,old=rampDuration(clip,clip.speedCurve??null),next=rampDuration(clip,fixed?null:points);
@@ -86,6 +88,8 @@ export function setupSpeedRamp({getClip,save}) {
     insert(at,Math.round(rateAtSource({inMs:0,outMs:1000,speedCurve:points},at)*100));
   };
   field('remove').onclick=remove;
+  field('easing').onchange=()=>{points=setRampEasing(points,index,field('easing').value);custom();render();};
+  field('smooth-all').onclick=()=>{points=setRampEasing(points,0,'smooth',true);custom();render();};
   field('reset').onclick=()=>{const rate=clip.speedPct??100;points=[{at:0,rate},{at:1000,rate}];index=0;custom();fixed=true;render();};
   field('close').onclick=()=>dialog.close();
   field('save').onclick=async()=>{

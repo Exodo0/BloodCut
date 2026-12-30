@@ -276,9 +276,10 @@ test('MCP stdio: initialize, discover, edit shared project and reject invalid ca
     await rpc('tools/call',{name:'project_undo',arguments:{}});
     const ramps=await rpc('tools/call',{name:'speed_ramp_list',arguments:{}});
     assert.ok(JSON.parse(ramps.result.content[0].text).some(p=>p.id==='rise'));
-    const ramp=await rpc('tools/call',{name:'speed_ramp_apply',arguments:{clipId:'av',preset:'rise',strength:50}});
+    const ramp=await rpc('tools/call',{name:'speed_ramp_apply',arguments:{clipId:'av',preset:'rise',strength:50,easing:'smooth'}});
     assert.ok(!ramp.result.isError,JSON.stringify(ramp));
     assert.equal(JSON.parse(ramp.result.content[0].text).clips.find(c=>c.id==='av').speedCurve[0].rate,75);
+    assert.equal(JSON.parse(ramp.result.content[0].text).clips.find(c=>c.id==='av').speedCurve[0].easing,'smooth');
     await rpc('tools/call',{name:'project_undo',arguments:{}});
     const detected=await rpc('tools/call',{name:'scene_detect',arguments:{clipId:'av',threshold:.25,minGapMs:100}});
     assert.ok(!detected.result.isError,JSON.stringify(detected));

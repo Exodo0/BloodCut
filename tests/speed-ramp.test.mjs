@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {rampPresets,presetRamp,rampPosition,rampCoordinate,moveRampPoint,insertRampPoint,rampDuration,rampPath} from '../public/speed-ramp.js';
+import {rampPresets,presetRamp,rampPosition,rampCoordinate,moveRampPoint,insertRampPoint,rampDuration,rampPath,setRampEasing} from '../public/speed-ramp.js';
 import {validCurve,rateAtSource} from '../public/retiming.js';
 
 test('Preajustes e intensidad producen curvas válidas y duraciones coherentes',()=>{
@@ -14,6 +14,15 @@ test('Preajustes e intensidad producen curvas válidas y duraciones coherentes',
   assert.ok(rampDuration(clip,presetRamp('slow'))>4000);
   assert.ok(rampDuration(clip,presetRamp('fast'))<4000);
   assert.equal(presetRamp('missing'),null);assert.equal(presetRamp('slow',101),null);
+});
+
+test('Suavizado por tramo y al insertar puntos conserva la rampa',()=>{
+  const points=setRampEasing([{at:0,rate:50},{at:1000,rate:250}],0,'smooth',true);
+  const inserted=insertRampPoint(points,250,Math.round(rateAtSource({inMs:0,outMs:1000,speedCurve:points},250)*100));
+  assert.equal(inserted.points[0].easeTo,.25);assert.equal(inserted.points[1].easeFrom,.25);
+  assert.ok(validCurve(inserted.points));
+  assert.equal(moveRampPoint(inserted.points,1,{at:300,rate:100})[1].easing,'smooth');
+  assert.equal(setRampEasing(points,0,'linear')[0].easing,undefined);
 });
 
 test('La gráfica logarítmica permite editar sin cruzar puntos ni alterar extremos',()=>{

@@ -915,9 +915,11 @@
   <svg id="speed-ramp-graph" viewBox="0 0 520 240" role="img" tabindex="0" aria-label="Velocidad según la posición del origen"></svg>
   <div class="speed-ramp-fields">
     <label>Punto<select id="speed-ramp-point"></select></label>
-    <label>Posición del origen (%)<input id="speed-ramp-at" type="number" min="0" max="100" step=".1"></label>
-    <label>Velocidad (%)<input id="speed-ramp-rate" type="number" min="25" max="400" step="1"></label>
+    <label>Posición del origen (%)<input id="speed-ramp-at" type="number" min="0" max="100" step="any"></label>
+    <label>Velocidad (%)<input id="speed-ramp-rate" type="number" min="25" max="400" step="any"></label>
   </div>
+  <label>Tramo hacia el siguiente punto<select id="speed-ramp-easing"><option value="linear">Lineal</option><option value="smooth">Suave</option></select></label>
+  <button id="speed-ramp-smooth-all" type="button">Suavizar todos los tramos</button>
   <div class="dialog-actions"><button id="speed-ramp-add" type="button">Añadir punto</button><button id="speed-ramp-remove" type="button">Quitar punto</button><button id="speed-ramp-reset" type="button">Velocidad fija</button></div>
   <p id="speed-ramp-duration" class="muted" role="status"></p>
   <p id="speed-ramp-status" class="muted" role="status"></p>

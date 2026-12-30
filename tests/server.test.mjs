@@ -14,6 +14,7 @@ import {titleMotion} from '../public/title-motion.js';
 import {defaultTypography} from '../public/typography.js';
 import {sampleTransform} from '../public/visual-transform.js';
 import {opacityAt} from '../public/opacity.js';
+import {sourceToTime} from '../public/retiming.js';
 import fsSync from 'node:fs';
 import {ZipFile} from 'yazl';
 
@@ -1556,7 +1557,7 @@ test('Curva de velocidad: exportación con audio, división y recorte', {timeout
     const ducked=(await request(s,'/api/state')).value.clips[0];
     assert.ok(ducked.duckKeyframes.some(k=>k.volumePct<20));
     await cmd({type:'clearDucking',clipId:'c'});await cmd({type:'delete',clipId:'voice'});
-    const curve=[{at:0,rate:50},{at:1000,rate:200}];
+    const curve=[{at:0,rate:50,easing:'smooth'},{at:1000,rate:200}];
     await cmd({type:'setClipSettings',clipId:'c',settings:{speedCurve:curve}});
     await cmd({type:'setVolumeKeyframes',clipId:'c',keyframes:[{timeMs:0,volumePct:0},{timeMs:700,volumePct:100},{timeMs:1800,volumePct:0}]});
     const started=await request(s,'/api/export',{resolution:720,fps:30,quality:'small'});assert.equal(started.status,200);
@@ -1564,7 +1565,7 @@ test('Curva de velocidad: exportación con audio, división y recorte', {timeout
     assert.equal(job.status,'complete',job.error);
     const out=path.join(dir,'out.mp4');await fs.writeFile(out,Buffer.from(await (await fetch(s.url+job.download)).arrayBuffer()));
     const probe=JSON.parse((await exec(process.env.FFPROBE||'ffprobe',['-v','error','-show_format','-show_streams','-of','json',out])).stdout);
-    assert.ok(Math.abs(Number(probe.format.duration)-2*Math.log(4)/1.5)<.15,probe.format.duration);
+    assert.ok(Math.abs(Number(probe.format.duration)-sourceToTime({inMs:0,outMs:2000,speedCurve:curve},2000)/1000)<.15,probe.format.duration);
     assert.ok(probe.streams.some(x=>x.codec_type==='audio'));
     const rms=async(t)=>{
       const pcm=(await exec(process.env.FFMPEG||'ffmpeg',['-v','error','-ss',String(t),'-i',out,'-t','0.1','-vn','-ac','1','-ar','8000','-f','f32le','pipe:1'],{encoding:'buffer'})).stdout;

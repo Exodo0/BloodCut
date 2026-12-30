@@ -348,8 +348,11 @@ test('Interfaz web: carga proyecto y guarda un subtítulo',{timeout:240000,skip:
       await waitFor(()=>evaluate("!document.getElementById('color-lut-dialog').open"));
       await evaluate("document.getElementById('speed-ramp-open').click();document.getElementById('speed-ramp-preset').value='rise';document.getElementById('speed-ramp-preset').dispatchEvent(new Event('change'));true");
       assert.equal(await evaluate("document.getElementById('speed-ramp-dialog').open && document.querySelectorAll('#speed-ramp-graph .ramp-point').length===2"),true);
-      await evaluate("document.getElementById('speed-ramp-add').click();document.getElementById('speed-ramp-rate').value='125';document.getElementById('speed-ramp-rate').dispatchEvent(new Event('change'));document.getElementById('speed-ramp-save').click();true");
+      await evaluate("document.getElementById('speed-ramp-add').click();document.getElementById('speed-ramp-rate').value='125';document.getElementById('speed-ramp-rate').dispatchEvent(new Event('change'));document.getElementById('speed-ramp-smooth-all').click();document.getElementById('speed-ramp-save').click();true");
       await waitFor(()=>evaluate("!document.getElementById('speed-ramp-dialog').open"));
+      await evaluate("document.getElementById('speed-ramp-open').click();true");
+      assert.equal(await evaluate("document.getElementById('speed-ramp-easing').value==='smooth'"),true);
+      await evaluate("document.getElementById('speed-ramp-close').click();true");
       await evaluate("document.getElementById('source-crop-open').click();document.getElementById('source-crop-width').value='50';document.getElementById('source-crop-width').dispatchEvent(new Event('change'));document.getElementById('source-crop-x').value='50';document.getElementById('source-crop-x').dispatchEvent(new Event('change'));document.getElementById('source-crop-save').click();true");
       await waitFor(()=>evaluate("!document.getElementById('source-crop-dialog').open"));
       await waitFor(()=>evaluate("!!document.querySelector('.preview-layer canvas')"));

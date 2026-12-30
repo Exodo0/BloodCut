@@ -1814,8 +1814,17 @@ function tempoFilters(rate) {
 }
 function rampAudio(filters,n,clip) {
   const len=clip.outMs-clip.inMs,count=Math.min(48,Math.max(2,Math.ceil(len/400)));
-  const cuts=[...new Set([0,len,...Array.from({length:count-1},(_,i)=>Math.round(len*(i+1)/count)),
-    ...clip.speedCurve.map(p=>Math.round(len*p.at/1000))])].sort((a,b)=>a-b);
+  const smooth=clip.speedCurve.slice(0,-1).filter(p=>p.easing==='smooth').length;
+  const subdivisions=smooth?Math.min(8,Math.max(2,Math.floor(64/smooth))):1;
+  const smoothCuts=clip.speedCurve.slice(0,-1).flatMap((p,i)=>p.easing==='smooth'?
+    Array.from({length:subdivisions-1},(_,j)=>Math.round(len*(p.at+(clip.speedCurve[i+1].at-p.at)*(j+1)/subdivisions)/1000)):[]);
+  const candidates=[...new Set([0,len,...Array.from({length:count-1},(_,i)=>Math.round(len*(i+1)/count)),
+    ...clip.speedCurve.map(p=>Math.round(len*p.at/1000)),...smoothCuts])].sort((a,b)=>a-b);
+  const cuts=smooth?candidates.reduce((a,x)=>{
+    if(x===len){if(a.length>1&&len-a.at(-1)<40)a.pop();a.push(x);}
+    else if(!a.length||x-a.at(-1)>=40)a.push(x);
+    return a;
+  },[]):candidates;
   const parts=cuts.length-1,base='ramp'+n;
   filters.push('['+n+':a]aresample=48000,asetpts=PTS-STARTPTS,asplit='+parts+
     Array.from({length:parts},(_,i)=>'['+base+'in'+i+']').join(''));

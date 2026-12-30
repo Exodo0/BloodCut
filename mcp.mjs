@@ -10,7 +10,7 @@ import {clipMotionTypes} from './public/clip-motion.js';
 import {canvases} from './public/canvas-formats.js';
 import {attributeGroups} from './public/clip-attributes.js';
 import {videoRates,gifRates,videoCodecs,audioBitrates} from './public/export-settings.js';
-import {rampPresets,presetRamp} from './public/speed-ramp.js';
+import {rampPresets,presetRamp,setRampEasing} from './public/speed-ramp.js';
 import {envelopePreset} from './public/volume-envelope.js';
 import {duration} from './public/editing.js';
 import {transitionCuts,planTransitionBatch} from './public/transition-batch.js';
@@ -130,7 +130,8 @@ const tools=[
   ['color_lut_delete','Eliminar un look importado que no esté en uso',schema({id:str,...rev},['id'])],
   ['speed_ramp_list','Consultar preajustes de curvas de velocidad',schema()],
   ['speed_ramp_apply','Aplicar una curva de velocidad al clip y sus vínculos',schema({
-    clipId:str,preset:{type:'string',enum:rampPresets.map(p=>p.id)},strength:{type:'integer',minimum:0,maximum:100},...rev
+    clipId:str,preset:{type:'string',enum:rampPresets.map(p=>p.id)},strength:{type:'integer',minimum:0,maximum:100},
+    easing:{type:'string',enum:['linear','smooth']},...rev
   },['clipId','preset'])],
   ['project_inspect','Consultar el proyecto activo',schema()],
   ['recovery_list','Listar puntos locales de recuperación',schema()],
@@ -263,7 +264,8 @@ const tools=[
     },['x','y','width','height'])]},
     gainDb:{type:'number',minimum:-24,maximum:24},
     speedCurve:{anyOf:[{type:'null'},{type:'array',minItems:2,maxItems:12,items:{
-      type:'object',properties:{at:{type:'integer',minimum:0,maximum:1000},rate:{type:'integer',minimum:25,maximum:400}},
+      type:'object',properties:{at:{type:'number',minimum:0,maximum:1000},rate:{type:'number',minimum:25,maximum:400},
+        easing:{type:'string',enum:['smooth']},easeFrom:{type:'number',minimum:0,maximum:1},easeTo:{type:'number',minimum:0,maximum:1}},
       required:['at','rate'],additionalProperties:false
     }}]}
   },additionalProperties:false},...rev},['clipId','settings'])],
@@ -396,8 +398,10 @@ async function call(name,a={}) {
   }
   if(name==='speed_ramp_list')return rampPresets;
   if(name==='speed_ramp_apply'){
-    const {clipId,preset,strength=100,expectedRevision}=a;
-    return api('/api/command','POST',{type:'setClipSettings',clipId,expectedRevision,settings:{speedCurve:presetRamp(preset,strength)}});
+    const {clipId,preset,strength=100,easing='linear',expectedRevision}=a;
+    const points=presetRamp(preset,strength);
+    if(!points||!['linear','smooth'].includes(easing))throw Error('Preajuste de velocidad inválido');
+    return api('/api/command','POST',{type:'setClipSettings',clipId,expectedRevision,settings:{speedCurve:setRampEasing(points,0,easing,true)}});
   }
   if(name==='project_inspect')return api('/api/state');
   if(name==='caption_export_vtt'){const p=await api('/api/state');return {text:formatWebVtt(p.captions,p.webvttBlocks)};}

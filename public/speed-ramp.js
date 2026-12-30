@@ -25,7 +25,7 @@ export function rampCoordinate(x,y) {
 }
 export function moveRampPoint(points,index,{at,rate}) {
   if(!Array.isArray(points)||!validCurve(points)||!points[index]||!Number.isFinite(at)||!Number.isFinite(rate))return points;
-  return points.map((p,i)=>i!==index?{...p}:{at:i===0?0:i===points.length-1?1000:
+  return points.map((p,i)=>i!==index?{...p}:{...p,at:i===0?0:i===points.length-1?1000:
     Math.max(points[i-1].at+1,Math.min(points[i+1].at-1,Math.round(at))),
     rate:Math.max(25,Math.min(400,Math.round(rate)))});
 }
@@ -33,8 +33,21 @@ export function insertRampPoint(points,at,rate) {
   at=Math.round(at);rate=Math.round(rate);
   if(!Array.isArray(points)||!validCurve(points)||points.length>=12||at<=0||at>=1000||points.some(p=>p.at===at)||
     !Number.isFinite(at)||!Number.isFinite(rate)||rate<25||rate>400)return null;
-  const next=[...points,{at,rate}].sort((a,b)=>a.at-b.at);
+  const next=points.map(p=>({...p})),index=next.findIndex(p=>p.at>at),a=next[index-1],b=next[index],added={at,rate};
+  if(a.easing==='smooth') {
+    const lo=a.easeFrom??0,hi=a.easeTo??1,mid=lo+(hi-lo)*(at-a.at)/(b.at-a.at);
+    a.easeFrom=lo;a.easeTo=mid;Object.assign(added,{easing:'smooth',easeFrom:mid,easeTo:hi});
+  }
+  next.splice(index,0,added);
   return {points:next,index:next.findIndex(p=>p.at===at)};
+}
+export function setRampEasing(points,index,mode,all=false) {
+  if(!validCurve(points)||!['linear','smooth'].includes(mode)||index<0||index>=points.length-1)return points;
+  return points.map((p,i)=>{
+    if(i===points.length-1||(!all&&i!==index))return {...p};
+    const {easing,easeFrom,easeTo,...rest}=p;
+    return mode==='smooth'?{...rest,easing:'smooth'}:rest;
+  });
 }
 export function rampDuration(clip,points) {
   const c={...clip,speedCurve:points};
